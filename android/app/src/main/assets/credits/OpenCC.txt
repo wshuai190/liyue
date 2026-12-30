@@ -1,0 +1,8 @@
+OpenCC (Open Chinese Convert)
+https://github.com/BYVoid/OpenCC @ 85cd9bb
+Copyright 2010-2024 Carbo Kuo and contributors
+Licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+
+里乐 uses the single-character entries of data/dictionary/TSCharacters.txt and
+STCharacters.txt (first candidate only, identity pairs removed) in
+player/Hanzi.kt to match simplified and traditional spellings. No OpenCC code is included.

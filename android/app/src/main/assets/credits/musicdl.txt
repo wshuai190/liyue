@@ -1,0 +1,5 @@
+musicdl
+https://github.com/CharlesPikachu/musicdl
+
+里乐 can import a song list exported as musicdl SongInfo JSON (song_name, singers, duration_s).
+Only the file format is read. No musicdl code is included in this app.

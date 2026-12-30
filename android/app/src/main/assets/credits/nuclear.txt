@@ -1,0 +1,5 @@
+Nuclear
+https://github.com/nukeop/nuclear
+
+里乐 can import playlists exported by Nuclear (playlist.items[].track, artists[].name).
+Only the file format is read. No Nuclear code is included in this app.

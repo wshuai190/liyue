@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older. API keys are never included: they are encrypted with this phone's keystore. -->
+<full-backup-content>
+    <include domain="sharedpref" path="local_music.xml" />
+    <include domain="sharedpref" path="settings.xml" />
+    <include domain="sharedpref" path="discovery_filters.xml" />
+    <include domain="sharedpref" path="audio_effects.xml" />
+    <include domain="sharedpref" path="lyrics_prefs.xml" />
+    <include domain="file" path="playlists.json" />
+    <include domain="file" path="play_stats.jsonl" />
+    <include domain="file" path="radio_history.json" />
+    <include domain="file" path="lyrics3" />
+</full-backup-content>

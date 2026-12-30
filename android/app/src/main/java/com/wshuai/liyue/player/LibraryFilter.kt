@@ -1,0 +1,14 @@
+package com.wshuai.liyue.player
+
+import java.text.Normalizer
+import java.util.Locale
+
+internal fun localSearchKey(text: String): String =
+    toSimplified(Normalizer.normalize(text, Normalizer.Form.NFKC).lowercase(Locale.ROOT))
+        .replace("周杰倫", "周杰伦").replace("劉宇寧", "刘宇宁")
+        .replace("讓酒", "让酒").replace("凡人修仙傳", "凡人修仙传")
+        .replace("動畫", "动画").replace("王錚亮", "王铮亮")
+        .replace("jay chou", "周杰伦").replace("yuning liu", "刘宇宁")
+        .replace("原声带", "ost").replace("原聲帶", "ost")
+
+internal fun libraryTerms(query: String) = localSearchKey(query).split(Regex("\\s+")).filter(String::isNotBlank)

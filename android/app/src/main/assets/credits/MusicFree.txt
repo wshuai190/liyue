@@ -1,0 +1,5 @@
+MusicFree
+https://github.com/maotoumao/MusicFree
+
+里乐 can import playlists exported by MusicFree (the v2 backup layout, sections.musicSheets[].musicList).
+Only the file format is read. No MusicFree code is included in this app.
