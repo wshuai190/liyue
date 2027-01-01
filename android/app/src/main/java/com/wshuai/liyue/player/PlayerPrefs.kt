@@ -96,7 +96,7 @@ object PlayerPrefs {
             positionMs = p.getLong(K_POSITION, 0L).coerceAtLeast(0L),
             shuffle = p.getBoolean(K_SHUFFLE, false),
             repeatMode = p.getInt(K_REPEAT, Player.REPEAT_MODE_OFF)
-                .coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ONE),
+                .coerceIn(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL),
             volume = p.getFloat(K_VOLUME, 1f).coerceIn(0f, 1f),
         )
     }

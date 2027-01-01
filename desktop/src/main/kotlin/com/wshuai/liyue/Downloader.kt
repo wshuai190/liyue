@@ -1,0 +1,122 @@
+package com.wshuai.liyue
+
+import android.content.Context
+import android.net.Uri
+import com.mpatric.mp3agic.Mp3File
+import com.wshuai.liyue.player.LocalLibrary
+import com.yausername.youtubedl_android.YoutubeDL
+import com.yausername.youtubedl_android.YoutubeDLRequest
+import java.io.File
+import kotlin.math.abs
+import kotlinx.coroutines.CancellationException
+
+data class SaveResult(val uri: Uri, val existed: Boolean)
+
+/** Quality of a download that keeps the picture: "mp4-" and the largest height wanted. */
+internal const val VIDEO = "mp4-"
+internal fun videoHeight(quality: String): Int? = quality.removePrefix(VIDEO).takeIf { quality.startsWith(VIDEO) }?.toIntOrNull()
+
+/**
+ * H.264 with AAC first, because every player and phone opens that; then any MP4; then whatever
+ * there is, which is put into an MP4 file.
+ */
+internal fun videoFormat(height: Int) = listOf(
+    "bv*[vcodec^=avc1][height<=$height]+ba[ext=m4a]", "b[ext=mp4][height<=$height]", "bv*[height<=$height]+ba", "b[height<=$height]", "b",
+).joinToString("/")
+
+/** Downloads one track with yt-dlp, as an MP3 or as an MP4 video. */
+object Downloader {
+    private val session = System.currentTimeMillis().toString(36)
+    private const val SAME_LENGTH_SEC = 15
+    private fun processId(jobId: Long) = "job-$jobId"
+
+    /** Ends the yt-dlp process of a job, if it is running. */
+    internal fun kill(jobId: Long) { YoutubeDL.getInstance().destroyProcessById(processId(jobId)) }
+
+    /** Removes work files of an earlier run that was killed. Blocking. */
+    internal fun clearLeftovers(ctx: Context) {
+        File(ctx.cacheDir, "dl").listFiles().orEmpty().filterNot { it.name.startsWith("$session-") }.forEach { it.deleteRecursively() }
+    }
+
+    fun download(
+        ctx: Context, track: Track, quality: String, subfolder: String?, jobId: Long,
+        cancelled: () -> Boolean = { false }, onProgress: (Float, String) -> Unit,
+    ): SaveResult {
+        val tmp = File(ctx.cacheDir, "dl/$session-$jobId").apply { deleteRecursively(); mkdirs() }
+        try {
+            if (track.source == Source.ARCHIVE) return saveOpenFile(ctx, track, tmp, cancelled, onProgress)
+            val height = videoHeight(quality)
+            val displayName = safeFileName(track.fileName) + if (height != null) ".mp4" else ".mp3"
+            (Storage.find(ctx, displayName, subfolder) ?: findAnywhere(ctx, displayName, track.durationSec))?.let { return SaveResult(it, true) }
+            val request = YoutubeDLRequest(track.url ?: "ytsearch1:${track.youtubeQuery}")
+                .addOption("--embed-thumbnail").addOption("--convert-thumbnails", "jpg").addOption("--add-metadata")
+                .addOption("--no-playlist").addOption("--no-mtime").addOption("--no-warnings")
+                .addOption("--socket-timeout", "20").addOption("--retries", "3").addOption("--concurrent-fragments", "4")
+                .addOption("-o", "${tmp.absolutePath}/audio.%(ext)s")
+            if (height != null) request.addOption("-f", videoFormat(height)).addOption("--merge-output-format", "mp4").addOption("--remux-video", "mp4")
+            else request.addOption("-f", "bestaudio/best[height<=480]/best").addOption("-x").addOption("--audio-format", "mp3")
+                .addOption("--audio-quality", "${quality.ifBlank { DEFAULT_QUALITY }}K")
+            if (height == null && ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("normalize", false))
+                request.addOption("--postprocessor-args", "ExtractAudio:-af loudnorm=I=-16:TP=-1.5:LRA=11")
+            if (cancelled()) throw CancellationException()
+            onProgress(-1f, if (track.url == null) tr("正在找音源…", "Finding a source…") else tr("开始…", "Starting…"))
+            YoutubeDL.getInstance().execute(request, processId(jobId)) { progress, _, line ->
+                when {
+                    cancelled() -> kill(jobId)
+                    "[ExtractAudio]" in line -> onProgress(-1f, tr("转成 MP3…", "Converting to MP3…"))
+                    "[Merger]" in line -> onProgress(-1f, tr("合并画面和声音…", "Joining picture and sound…"))
+                    "[EmbedThumbnail]" in line -> onProgress(-1f, tr("写入封面…", "Adding cover…"))
+                    progress > 0f -> onProgress(progress.coerceAtMost(99f), tr("下载中 ${progress.toInt()}%", "Downloading ${progress.toInt()}%"))
+                }
+            }
+            val kind = if (height != null) "mp4" else "mp3"
+            var file = tmp.listFiles()?.firstOrNull { it.extension.equals(kind, true) }
+                ?: error(tr("没有生成 ${kind.uppercase()} 文件", "No ${kind.uppercase()} file was produced"))
+            tagsFor(track)?.let { file = if (height != null) writeVideoTags(file, it) else writeTags(file, it) }
+            if (cancelled()) throw CancellationException()
+            return SaveResult(Storage.save(ctx, file, displayName, subfolder), false)
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+
+    /** [writeTags] for an MP4; nothing is encoded again. [file] itself when that does not work out. */
+    private fun writeVideoTags(file: File, tags: CleanTags): File {
+        val out = File(file.parentFile, "tagged.mp4")
+        val fields = listOf("title" to tags.title, "artist" to tags.artist, "album" to tags.album, "comment" to tags.comment)
+            .filter { it.second != null }.flatMap { listOf("-metadata", "${it.first}=${it.second}") }
+        val p = Engine.ffmpeg(listOf("-v", "error", "-i", file.path, "-map", "0", "-c", "copy") + fields + listOf("-movflags", "+faststart", "-y", out.path))
+            .redirectErrorStream(true).start()
+        p.inputStream.readBytes()
+        return if (p.waitFor() == 0 && out.length() > file.length() / 2) out else file
+    }
+
+    /** The same file in any folder of the library; a different length means a different recording. */
+    private fun findAnywhere(ctx: Context, displayName: String, durationSec: Int?): Uri? =
+        LocalLibrary.scan(ctx).firstOrNull {
+            val seconds = (it.durationMs / 1000).toInt()
+            it.file.name == displayName &&
+                (durationSec == null || seconds <= 0 || abs(seconds - durationSec) <= SAME_LENGTH_SEC)
+        }?.uri
+
+    /** Deletes a file this app has just saved. Blocking. */
+    @Suppress("UNUSED_PARAMETER")
+    internal fun discard(ctx: Context, uri: Uri) { uri.path?.let { File(it).delete() } }
+
+    private fun saveOpenFile(
+        ctx: Context, track: Track, tmp: File, cancelled: () -> Boolean, progress: (Float, String) -> Unit,
+    ): SaveResult {
+        val link = requireNotNull(track.url)
+        val display = safeFileName(track.title, 48) + "-" + link.hashCode().toUInt().toString(16) + ".mp3"
+        Storage.find(ctx, display, "Open")?.let { return SaveResult(it, true) }
+        val file = File(tmp, "open.mp3")
+        DiscoveryLinks.audio(link, false).use { r ->
+            file.outputStream().use { out ->
+                copyOpenAudio(requireNotNull(r.body).byteStream(), out, track.expectedBytes, r.header("Content-Length")?.toLong(), cancelled, progress)
+            }
+        }
+        check(Mp3File(file.path).frameCount > 0) { tr("音频格式无效", "Invalid audio format") }
+        if (cancelled()) throw CancellationException()
+        return SaveResult(Storage.save(ctx, file, display, "Open"), false)
+    }
+}

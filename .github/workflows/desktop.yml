@@ -1,0 +1,56 @@
+name: Desktop
+
+on:
+  push:
+    branches: [main, desktop]
+    paths: ["desktop/**", "android/app/src/main/java/**", ".github/workflows/desktop.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, name: macOS-AppleSilicon, task: packageDmg, files: "main/dmg/*.dmg" }
+          - { os: macos-15-intel, name: macOS-Intel, task: packageDmg, files: "main/dmg/*.dmg" }
+          - { os: windows-latest, name: Windows-x64, task: packageMsi, files: "main/msi/*.msi" }
+          - { os: ubuntu-22.04, name: Linux-x64, task: packageDeb, files: "main/deb/*.deb" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults: { run: { working-directory: desktop, shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Test
+        run: ./gradlew --console plain test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "screens-${{ matrix.name }}", path: desktop/build/screens }
+      - name: Package
+        run: |
+          ./gradlew --console plain ${{ matrix.task }} createDistributable
+          mkdir -p out
+          for f in build/compose/binaries/${{ matrix.files }}; do cp "$f" "out/Liyue-Desktop-1.0.0-${{ matrix.name }}.${f##*.}"; done
+      - name: Portable version
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive build/compose/binaries/main/app/Liyue out/Liyue-Desktop-1.0.0-Windows-x64-portable.zip
+      - name: The packaged app starts and finds its engine
+        run: |
+          case "$RUNNER_OS" in
+            macOS) app=build/compose/binaries/main/app/Liyue.app/Contents/MacOS/Liyue ;;
+            Windows) app=build/compose/binaries/main/app/Liyue/Liyue.exe ;;
+            Linux) app=build/compose/binaries/main/app/Liyue/bin/Liyue ;;
+          esac
+          LIYUE_SELF_TEST="$PWD/self-test.txt" "$app" || true
+          for i in $(seq 60); do [ -s self-test.txt ] && break; sleep 1; done
+          cat self-test.txt
+          grep -q "^OK" self-test.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: "package-${{ matrix.name }}", path: desktop/out, if-no-files-found: error }

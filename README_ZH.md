@@ -1,0 +1,178 @@
+<div align="center">
+
+<img src="desktop/src/main/resources/icon.png" width="96" alt="里乐图标"/>
+
+# 里乐 Liyue
+
+**免费开源的音乐播放器，支持 Android、iOS、Windows、macOS 与 Linux。**<br/>
+在线搜索，即点即播，离线保存。
+
+[![Licence](https://img.shields.io/github/license/wshuai190/liyue?color=blue)](LICENSE)
+[![Desktop](https://github.com/wshuai190/liyue/actions/workflows/desktop.yml/badge.svg?branch=main)](https://github.com/wshuai190/liyue/actions/workflows/desktop.yml)
+[![iOS](https://github.com/wshuai190/liyue/actions/workflows/ios.yml/badge.svg?branch=main)](https://github.com/wshuai190/liyue/actions/workflows/ios.yml)
+
+[English](README.md) | **简体中文**
+
+<img src="docs/screenshots/desktop-home.png" width="76%" alt="里乐电脑版"/>
+
+<img src="docs/screenshots/home.png" width="18%" alt="安卓版发现页"/>
+<img src="docs/screenshots/player.png" width="18%" alt="安卓版播放页"/>
+<img src="docs/screenshots/lyrics.png" width="18%" alt="安卓版歌词"/>
+<img src="docs/screenshots/works.png" width="18%" alt="安卓版作品页"/>
+
+</div>
+
+## 下载
+
+| 平台 | 要求 | 下载 |
+|---|---|---|
+| **Android** | 8.0 及以上，arm64 | [APK](https://github.com/wshuai190/liyue/releases/latest) |
+| **iOS**（测试版） | 16 及以上，需自行签名 | [未签名 IPA](https://github.com/wshuai190/liyue/releases/download/ios-v1.0.0/Liyue-iOS-1.0.0-unsigned.ipa) |
+| **Windows** | 10 及以上，x64 | [安装包](https://github.com/wshuai190/liyue/releases/download/desktop-v1.0.0/Liyue-Desktop-1.0.0-Windows-x64.msi) · [免安装 ZIP](https://github.com/wshuai190/liyue/releases/download/desktop-v1.0.0/Liyue-Desktop-1.0.0-Windows-x64-portable.zip) |
+| **macOS** | 12 及以上 | [Apple 芯片](https://github.com/wshuai190/liyue/releases/download/desktop-v1.0.0/Liyue-Desktop-1.0.0-macOS-AppleSilicon.dmg) · [Intel](https://github.com/wshuai190/liyue/releases/download/desktop-v1.0.0/Liyue-Desktop-1.0.0-macOS-Intel.dmg) |
+| **Linux** | Debian 或 Ubuntu，x64 | [DEB](https://github.com/wshuai190/liyue/releases/download/desktop-v1.0.0/Liyue-Desktop-1.0.0-Linux-x64.deb) |
+
+应用没有使用付费的开发者证书签名，首次打开时系统会要求确认，见[安装说明](#安装说明)。
+
+## 功能
+
+| | Android | 电脑 | iOS |
+|---|:---:|:---:|:---:|
+| 在线搜索、即点即播、播放缓存 | ✓ | ✓ | ✓ |
+| 离线下载 | MP3 | MP3、MP4 视频 | M4A |
+| 随便听听（连续电台）、热门榜单 | ✓ | ✓ | ✓ |
+| 同步歌词、播放队列、倍速、睡眠定时 | ✓ | ✓ | ✓ |
+| 曲库、歌单、收藏 | ✓ | ✓ | ✓ |
+| 自动分类与归档 | ✓ | ✓ | – |
+| 均衡器 | ✓ | ✓ | – |
+| 批量下载、网页搜索 | ✓ | ✓ | – |
+| 听歌统计、备份与恢复 | ✓ | ✓ | – |
+| AI 功能（可选） | ✓ | 一句话挑歌、歌词翻译 | – |
+| 后台播放与系统媒体控制 | ✓ | – | ✓ |
+| 标签编辑、桌面小组件 | ✓ | – | – |
+| 中英文界面 | ✓ | ✓ | ✓ |
+
+**懂歌的搜索。** 结果按相关度排序；整集正片、合集和闲聊视频自动靠后；现场、伴奏、翻唱会标注出来。
+
+**自动整理的曲库。** 从杂乱的视频标题里识别歌名、歌手、作品和版本，用于写标签、归档、去重和匹配歌词。
+
+**随便听听。** 根据你常听的歌手和作品持续选新歌，30 天内不重复。
+
+**注重隐私。** 没有账号、广告、统计和崩溃上报，个人数据只保存在本机。
+
+## 安装说明
+
+<details>
+<summary><b>Android</b></summary>
+
+打开 APK，按提示允许浏览器安装未知应用。如果 Play 保护机制提醒开发者未知，选择「更多详情 → 仍然安装」。新版可以直接覆盖安装，数据会保留。
+</details>
+
+<details>
+<summary><b>iOS</b></summary>
+
+用 [AltStore](https://altstore.io) 或 [Sideloadly](https://sideloadly.io) 以自己的 Apple ID 签名安装。免费 Apple ID 每 7 天需要重新签名，数据会保留。歌曲可以在「文件」App 中找到。
+</details>
+
+<details>
+<summary><b>Windows</b></summary>
+
+如果出现 SmartScreen 提示，选择「更多信息 → 仍要运行」。免安装版解压后运行 `Liyue.exe` 即可。
+</details>
+
+<details>
+<summary><b>macOS</b></summary>
+
+把 Liyue 拖进「应用程序」后打开。如果被系统拦截，到「系统设置 → 隐私与安全性」点「仍要打开」。
+</details>
+
+<details>
+<summary><b>Linux</b></summary>
+
+```bash
+sudo apt install ./Liyue-Desktop-1.0.0-Linux-x64.deb
+```
+</details>
+
+### 电脑版快捷键
+
+| 按键 | 作用 |
+|---|---|
+| 空格 | 播放或暂停 |
+| ← / → | 后退或前进 10 秒 |
+| Ctrl 或 ⌘ + ← / → | 上一首或下一首 |
+| Ctrl 或 ⌘ + ↑ / ↓ | 音量 |
+
+## 配置
+
+开箱即用，以下各项都是可选的，在「设置」中调整。
+
+| 配置项 | 默认值 | 说明 |
+|---|---|---|
+| 语言 | 跟随系统 | 中文或英文 |
+| MP3 音质 | 192 kbps | |
+| MP4 视频（电脑版） | 1080p | 来源提供时最高 4K |
+| 音乐文件夹（电脑版） | `Music/Liyue` | 放进去的音乐会自动进入曲库 |
+| 统一响度 | 关闭 | 下载时按 EBU R128 归一化 |
+| [Keenable](https://keenable.ai) Key | 未设置 | 网页搜索默认用免费公开接口；个人 Key 可在 Android 版启用更多搜索模式 |
+| AI 服务 | 关闭 | 任一 OpenAI 兼容接口 |
+
+各类 Key 加密保存。Android 版的加密密钥在系统密钥库中；电脑版的存放在只有当前用户可读的文件里。
+
+## 从源码构建
+
+```bash
+git clone https://github.com/wshuai190/liyue.git
+```
+
+| 应用 | 环境 | 命令 |
+|---|---|---|
+| Android | JDK 17、Android SDK 35 | `cd android && VERSION_CODE=1 ./gradlew testReleaseUnitTest assembleRelease` |
+| 电脑版 | JDK 21 | `cd desktop && ./gradlew run`<br/>安装包：`packageDmg`、`packageMsi`、`packageDeb` |
+| iOS | Xcode、[XcodeGen](https://github.com/yonaskolb/XcodeGen) | `cd ios && xcodegen generate && open Liyue.xcodeproj` |
+
+Android 的 APK 需用自己的密钥签名后安装。电脑版构建时会从官方发布页下载 yt-dlp、FFmpeg 和 QuickJS，并校验 SHA-256。
+
+### 测试
+
+| 应用 | 命令 | 覆盖范围 |
+|---|---|---|
+| Android | `./gradlew testReleaseUnitTest` | 排序、歌曲识别、歌词、曲库、备份 |
+| 电脑版 | `./gradlew test` | 共用逻辑，以及真实窗口中的播放、跳转、视频、歌单和语言切换 |
+| iOS | 在 `ios/LiyueCore` 中运行 `swift test` | 核心逻辑；界面测试在 CI 中运行 |
+
+## 架构
+
+| 目录 | 内容 |
+|---|---|
+| [`android/`](android/) | Android 应用，以及与电脑版共用的 Kotlin 代码（搜索、识别、下载队列、歌词、电台、统计） |
+| [`desktop/`](desktop/) | 电脑版，基于 Compose Multiplatform。直接编译共用代码，用少量替身实现其中用到的 Android 类 |
+| [`ios/`](ios/) | iOS 应用（SwiftUI）与核心逻辑包 `LiyueCore` |
+
+架构图见[英文版](README.md#architecture)。
+
+## 隐私
+
+只有在使用相应功能时才会联网：
+
+- **搜索与播放**：搜索词发送给搜索服务，音频来自你播放的网站。
+- **歌词**：歌名与歌手发送给 LRCLIB 或网易云音乐。
+- **榜单与目录**：读取 Apple 的公开接口。
+- **AI**：仅在你配置后，把所需文字发送给你指定的服务。
+- **引擎更新**：Android 与电脑版每天检查一次 yt-dlp 新版本。
+
+## 参与贡献
+
+欢迎提交 Issue 和 Pull Request。请让每次改动保持聚焦，为新逻辑补充测试，并确保所改应用的测试通过。改动共用的 Kotlin 文件时，Android 与电脑版的测试都要通过。
+
+## 免责声明
+
+里乐仅供个人学习与研究使用，不存储、不分发任何音乐；所有内容均来自用户自行访问的第三方网站。使用者应遵守当地法律与各平台条款，只保存自己有权保存的内容，并自行承担责任。请支持正版音乐与创作者。
+
+## 致谢
+
+Android 版由 [hyperdargo/MusicDownloader](https://github.com/hyperdargo/MusicDownloader) 发展而来（[原项目说明](docs/UPSTREAM_README.md)）。完整的参考项目、依赖与许可证说明见[英文版](README.md#acknowledgements)和 [`desktop/THIRD_PARTY.md`](desktop/THIRD_PARTY.md)。
+
+## 许可证
+
+[MIT](LICENSE)
