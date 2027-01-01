@@ -62,7 +62,7 @@ struct PlayerView: View {
             HStack {
                 button("quote.bubble", tr("歌词", "Lyrics"), on: page == .lyrics) { page = page == .lyrics ? .cover : .lyrics }.accessibilityIdentifier("lyrics")
                 Spacer()
-                button("slider.horizontal.3", tr("均衡器", "Equalizer"), on: player.gains != Equalizer.Preset.off.gains) { showEqualizer = true }.accessibilityIdentifier("equalizer")
+                button("slider.horizontal.3", tr("均衡器", "Equalizer"), on: player.equalizerOn) { showEqualizer = true }.accessibilityIdentifier("equalizer")
                 Spacer()
                 Menu {
                     Picker("", selection: $player.speed) { ForEach([0.5, 0.75, 1, 1.25, 1.5, 2] as [Float], id: \.self) { Text("\($0, specifier: "%g")×").tag($0) } }

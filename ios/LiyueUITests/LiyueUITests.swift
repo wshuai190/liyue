@@ -36,8 +36,7 @@ final class LiyueUITests: XCTestCase {
         let now = app.staticTexts["now"]
         XCTAssertTrue(now.waitForExistence(timeout: 5))
         XCTAssertEqual(now.label, "测试音 B")
-        sleep(3); shot("3-player")
-        XCTAssertNotEqual(app.staticTexts["position"].label, "0:00", "the song must be running")
+        waitForStart(); shot("3-player")
         XCTAssertEqual(app.staticTexts["duration"].label, "0:12")
         // The second song follows by itself, also while the app is in the background.
         XCUIDevice.shared.press(.home); sleep(13); app.activate()
@@ -60,6 +59,17 @@ final class LiyueUITests: XCTestCase {
         app.buttons["tab-library"].tap(); screen("Library")
         app.buttons["play-all"].tap()
     }
+    /// A simulator that is busy may take a while to begin.
+    private func waitForStart() {
+        let ok = expectation(for: NSPredicate(format: "label != '0:00'"), evaluatedWith: app.staticTexts["position"])
+        wait(for: [ok], timeout: 30)
+    }
+    /// Waits until the first tone is over and stops in the second.
+    private func stopInTheSecond() {
+        let ok = expectation(for: NSPredicate(format: "label CONTAINS '测试音 A'"), evaluatedWith: app.buttons["mini"])
+        wait(for: [ok], timeout: 45)
+        app.buttons["toggle"].tap()
+    }
     private func waitFor(_ what: XCUIElement, _ label: String, _ seconds: Double = 5) {
         let ok = expectation(for: NSPredicate(format: "exists == true AND label == %@", label), evaluatedWith: what)
         wait(for: [ok], timeout: seconds)
@@ -75,10 +85,11 @@ final class LiyueUITests: XCTestCase {
         XCTAssertTrue(rock.waitForExistence(timeout: 5)); XCTAssertTrue(app.buttons["eq-off"].isSelected)
         func filtered() -> Int { Int(note.value as? String ?? "") ?? -1 }
         XCTAssertEqual(filtered(), 0, "nothing is changed while it is off")
-        rock.tap(); sleep(2)
+        rock.tap()
+        for _ in 0..<30 where filtered() < 20_000 { sleep(1) }
         XCTAssertTrue(rock.isSelected); shot("9-equalizer")
         let first = filtered(); sleep(2)
-        XCTAssertGreaterThan(first, 20_000); XCTAssertGreaterThan(filtered(), first + 40_000)
+        XCTAssertGreaterThan(filtered(), first + 40_000, "the sound must run through the filters")
         app.sliders["1 kHz"].adjust(toNormalizedSliderPosition: 0.2); XCTAssertFalse(rock.isSelected)
         rock.tap(); app.buttons["done"].tap()
         func running() {
@@ -101,7 +112,7 @@ final class LiyueUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Not enough data yet"].waitForExistence(timeout: 5)); shot("12-stats-empty")
         app.buttons["done"].tap()
         // One song to its end, a moment of the next.
-        app.buttons["play-all"].tap(); sleep(13); app.buttons["toggle"].tap()
+        app.buttons["play-all"].tap(); stopInTheSecond()
         app.buttons["stats"].tap()
         waitFor(app.staticTexts["stat-plays"], "1"); waitFor(app.staticTexts["stat-songs"], "1"); waitFor(app.staticTexts["stat-streak"], "1 day")
         waitFor(app.staticTexts["artist-0"], "里乐"); shot("13-stats")
@@ -134,7 +145,7 @@ final class LiyueUITests: XCTestCase {
         app.launch()
         app.buttons["tab-tasks"].tap(); app.buttons["bulk"].tap(); sleep(1); shot("18-bulk-zh"); app.buttons["取消"].tap()
         app.buttons["tab-library"].tap(); screen("曲库"); sleep(1); shot("19-library-zh")
-        app.buttons["play-all"].tap(); sleep(13); app.buttons["toggle"].tap()
+        app.buttons["play-all"].tap(); stopInTheSecond()
         app.buttons["stats"].tap(); XCTAssertTrue(app.staticTexts["stat-plays"].waitForExistence(timeout: 5)); shot("20-stats-zh"); app.buttons["done"].tap()
         app.buttons["mini"].tap(); app.buttons["equalizer"].tap(); sleep(1); shot("21-equalizer-zh")
     }

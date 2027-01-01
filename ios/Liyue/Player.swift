@@ -21,8 +21,9 @@ enum RepeatMode: String { case off, all, one }
     @Published var speed: Float = 1 { didSet { if isPlaying { av.rate = speed }; publishNowPlaying() } }
     /// The equalizer's ten bands in dB, kept between launches.
     @Published var gains = Equalizer.valid((UserDefaults.standard.array(forKey: "equalizer") as? [Double])?.map { Float($0) }) {
-        didSet { Equalizer.use(gains); UserDefaults.standard.set(gains.map { Double($0) }, forKey: "equalizer") }
+        didSet { Equalizer.use(gains); UserDefaults.standard.set(gains.map { Double($0) }, forKey: "equalizer"); equalize() }
     }
+    var equalizerOn: Bool { gains != Equalizer.Preset.off.gains }
     @Published private(set) var sleepAt: Date?
     @Published private(set) var sleepAfterSong = false
 
@@ -115,8 +116,11 @@ enum RepeatMode: String { case off, all, one }
                 guard !Task.isCancelled, current?.id == track.id else { return }
                 let asset = AVURLAsset(url: file), item = AVPlayerItem(asset: asset)
                 item.audioTimePitchAlgorithm = .timeDomain
-                item.audioMix = await Equalizer.mix(for: asset)
-                guard !Task.isCancelled, current?.id == track.id else { return }
+                // Only when it is wanted, because a song with filters starts a third of a second later.
+                if equalizerOn {
+                    item.audioMix = await Equalizer.mix(for: asset)
+                    guard !Task.isCancelled, current?.id == track.id else { return }
+                }
                 av.replaceCurrentItem(with: item)
                 if seconds > 0 { await av.seek(to: CMTime(seconds: seconds, preferredTimescale: 600)) }
                 if let d = try? await item.asset.load(.duration).seconds, d.isFinite, d > 0 { duration = d }
@@ -131,6 +135,12 @@ enum RepeatMode: String { case off, all, one }
                 if failures < 3, index + 1 < queue.count, isPlaying { begin(index + 1) } else { isPlaying = false; publishNowPlaying() }
             }
         }
+    }
+
+    /// Gives the song that is already playing its filters. Once they are there, `Equalizer.use` is enough.
+    private func equalize() {
+        guard equalizerOn, let item = av.currentItem, item.audioMix == nil else { return }
+        Task { if let mix = await Equalizer.mix(for: item.asset), item.audioMix == nil { item.audioMix = mix } }
     }
 
     /// A local file for the track: saved, cached, or fetched now.
