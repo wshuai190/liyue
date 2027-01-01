@@ -49,15 +49,20 @@ public enum Search {
         return ranked(parse(try await ask(query)), for: query)
     }
 
-    private static func ask(_ query: String) async throws -> Data {
+    /// One page of about twenty results, unranked, and what asks for the page after it.
+    static func page(_ query: String, after token: String?) async throws -> (rows: [Track], next: String?) {
+        let data = try await ask(query, after: token)
+        return (parse(data), next(in: data))
+    }
+
+    private static func ask(_ query: String, after token: String? = nil) async throws -> Data {
         var r = URLRequest(url: URL(string: "https://www.youtube.com/youtubei/v1/search?prettyPrint=false")!)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         // "params" limits the answer to videos.
-        r.httpBody = try JSONSerialization.data(withJSONObject: [
-            "query": query, "params": "EgIQAQ==",
-            "context": ["client": ["clientName": "WEB", "clientVersion": "2.20261201.00.00", "hl": "zh-CN", "gl": "US"]],
-        ] as [String: Any])
+        var body: [String: Any] = token.map { ["continuation": $0] } ?? ["query": query, "params": "EgIQAQ=="]
+        body["context"] = ["client": ["clientName": "WEB", "clientVersion": "2.20261201.00.00", "hl": "zh-CN", "gl": "US"]]
+        r.httpBody = try JSONSerialization.data(withJSONObject: body)
         return try await Net.data(r)
     }
 
@@ -82,6 +87,18 @@ public enum Search {
         }
         if let root = try? JSONSerialization.jsonObject(with: data) { walk(root) }
         return out
+    }
+
+    /// The token for more results. Filters and menus carry tokens too, so only the one at the end of the list counts.
+    static func next(in data: Data) -> String? {
+        func find(_ x: Any) -> String? {
+            if let list = x as? [Any] { return list.lazy.compactMap(find).first }
+            guard let o = x as? [String: Any] else { return nil }
+            if let end = o["continuationItemRenderer"] as? [String: Any], let go = end["continuationEndpoint"] as? [String: Any],
+               let token = (go["continuationCommand"] as? [String: Any])?["token"] as? String { return token }
+            return o.keys.sorted().lazy.compactMap { find(o[$0]!) }.first
+        }
+        return (try? JSONSerialization.jsonObject(with: data)).flatMap(find)
     }
 }
 

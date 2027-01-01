@@ -42,12 +42,24 @@ struct DownloadItem: Identifiable {
     var isOpen: Bool { switch state { case .waiting, .running: return true; default: return false } }
 }
 
+/// A bulk download: the keywords, how far the search for songs is, and which songs it added.
+struct BulkRun {
+    let words: [String]
+    var at = 0
+    var searching = true
+    var ids: [String] = []
+    var empty: [String] = [], failed: [String] = []
+    var error = ""
+}
+
 /// Saves songs one after another.
 @MainActor final class Downloads: ObservableObject {
     @Published private(set) var items: [DownloadItem] = []
     private let library: Library
     private var worker: Task<Void, Never>?
     private var current: Task<Void, Error>?
+    @Published private(set) var bulk: BulkRun?
+    private var bulkTask: Task<Void, Never>?
 
     init(library: Library) { self.library = library }
 
@@ -70,6 +82,66 @@ struct DownloadItem: Identifiable {
     }
     func cancelAll() { current?.cancel(); items.removeAll(where: \.isOpen) }
     func clearFinished() { items.removeAll { !$0.isOpen } }
+
+    // MARK: Bulk
+
+    /// Searches the keywords in turn and queues the best `each` songs for every one.
+    func startBulk(_ words: [String], each: Int) {
+        guard !bulkActive, !words.isEmpty else { return }
+        let taken = library.songs.map(\.track) + items.filter { $0.isOpen || $0.state == .done }.map(\.track)
+        bulk = BulkRun(words: words)
+        bulkTask = Task {
+            let extra = UIApplication.shared.beginBackgroundTask(expirationHandler: nil)
+            defer { UIApplication.shared.endBackgroundTask(extra) }
+            var ids = Set(taken.map(\.id))
+            var known = await Task.detached { taken.map { SongID(title: $0.title, artist: $0.artist) } }.value
+            for (i, word) in words.enumerated() {
+                guard !Task.isCancelled else { return }
+                bulk?.at = i
+                do {
+                    let found = try await Bulk.find(word, limit: each, known: known, ids: ids)
+                    guard !Task.isCancelled else { return }
+                    if found.isEmpty { bulk?.empty.append(word) }
+                    known += found.map { SongID(title: $0.title, artist: $0.artist) }; ids.formUnion(found.map(\.id))
+                    add(found); bulk?.ids += found.map(\.id)
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    bulk?.failed.append(word); bulk?.error = error.localizedDescription
+                }
+            }
+            bulk?.searching = false
+        }
+    }
+
+    /// Ends the search and drops this batch's songs that are not saved yet.
+    func stopBulk() {
+        bulkTask?.cancel()
+        let mine = Set(bulk?.ids ?? [])
+        bulk = nil
+        for i in items where mine.contains(i.id) && i.isOpen { cancel(i.id) }
+    }
+
+    var bulkActive: Bool {
+        guard let bulk else { return false }
+        return bulk.searching || items.contains { $0.isOpen && bulk.ids.contains($0.id) }
+    }
+
+    var bulkText: String {
+        guard let b = bulk else { return "" }
+        let n = b.ids.count
+        if b.searching {
+            let word = b.words[b.at]
+            return tr("正在查找 \(b.at + 1)/\(b.words.count) · \(word)（已加入 \(n) 首）", "Searching \(b.at + 1) of \(b.words.count) · \(word) (\(n) added)")
+        }
+        let saved = b.ids.filter { library.song($0) != nil }.count
+        let broken = b.ids.filter { if case .failed = state($0) { return true } else { return false } }.count
+        func names(_ words: [String]) -> String { words.prefix(3).joined(separator: tr("、", ", ")) + (words.count > 3 ? "…" : "") }
+        var parts = [n == 0 ? tr("没有找到新歌", "No new songs found") : tr("已保存 \(saved)/\(n) 首", "Saved \(saved) of \(n)")]
+        if broken > 0 { parts.append(tr("\(broken) 首失败", "\(broken) failed")) }
+        if !b.empty.isEmpty, n > 0 { parts.append(tr("没有新歌：", "nothing new for ") + names(b.empty)) }
+        if !b.failed.isEmpty { parts.append(tr("没查成：", "search failed for ") + names(b.failed) + tr("（", " (") + b.error + tr("）", ")")) }
+        return parts.joined(separator: tr("；", "; "))
+    }
 
     private func set(_ id: String, _ state: DownloadItem.State) {
         if let i = items.firstIndex(where: { $0.id == id }) { items[i].state = state }
