@@ -1,5 +1,5 @@
 **Smaller**
-- The installers are less than half their former size, and the installed app takes about 90 MB less.
+- The Mac installers are less than half their former size, the others at least a third smaller. The installed app takes about 90 MB less.
 
 **Faster**
 - Searching takes under a second instead of two to five.
@@ -26,4 +26,4 @@ Install it over the previous version; your library, playlists and settings are k
 
 ---
 
-**更小**：安装包不到原来的一半。**更快**：搜索不到一秒；YouTube 拒绝当前网络时立即改用另一来源，并在后台重试 YouTube；哔哩哔哩的歌和视频直接获取，某台服务器拒绝时自动换下一台。**音质更好**：下载默认保留原始音质（M4A，带封面和标签），不再二次压缩，MP3 仍可在设置中选择，已有的文件不受影响。**修复**：高于 1080p 的视频按所选清晰度保存；更多写法的歌名能找到备用来源。直接覆盖安装即可。
+**更小**：Mac 安装包不到原来的一半，其他系统至少小三分之一。**更快**：搜索不到一秒；YouTube 拒绝当前网络时立即改用另一来源，并在后台重试 YouTube；哔哩哔哩的歌和视频直接获取，某台服务器拒绝时自动换下一台。**音质更好**：下载默认保留原始音质（M4A，带封面和标签），不再二次压缩，MP3 仍可在设置中选择，已有的文件不受影响。**修复**：高于 1080p 的视频按所选清晰度保存；更多写法的歌名能找到备用来源。直接覆盖安装即可。
