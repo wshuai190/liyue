@@ -43,7 +43,7 @@ struct BulkView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextEditor(text: $words).frame(height: 170).autocorrectionDisabled().textInputAutocapitalization(.never).accessibilityIdentifier("bulk-words")
+                    TextEditor(text: $words).frame(height: 140).autocorrectionDisabled().textInputAutocapitalization(.never).accessibilityIdentifier("bulk-words")
                 } header: { Text(tr("歌手、作品或歌名，每行一个", "Artists, shows or songs, one per line")).textCase(nil) } footer: {
                     Text(tr("自动挑最匹配的单曲，跳过整集、合集、翻唱、现场和已有的歌，同一首只下一个版本。", "Picks the best matching single songs, one version of each. Skips full episodes, compilations, covers, live versions and songs you have."))
                 }
@@ -66,7 +66,7 @@ struct BulkView: View {
 
     /// YouTube's audio takes about 4 MB for a song of four minutes.
     private func size(_ songs: Int) -> String {
-        tr("最多 \(songs) 首，约 \(songs * 4) MB。iOS 会暂停后台应用：下载时请停在里乐里，或者放着歌。",
-           "Up to \(songs) songs, about \(songs * 4) MB. iOS pauses apps in the background: stay in Liyue while it downloads, or keep music playing.")
+        (songs == 0 ? "" : tr("最多 \(songs) 首，约 \(songs * 4) MB。", "Up to \(songs) songs, about \(songs * 4) MB. "))
+            + tr("iOS 会暂停后台应用：下载时请停在里乐里，或者放着歌。", "iOS pauses apps in the background: stay in Liyue while it downloads, or keep music playing.")
     }
 }

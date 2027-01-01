@@ -42,12 +42,23 @@ struct DownloadItem: Identifiable {
     var isOpen: Bool { switch state { case .waiting, .running: return true; default: return false } }
 }
 
+/// The short time iOS grants after leaving the app. It must be handed back when it runs out: iOS
+/// then pauses the app and the work goes on later, instead of ending it with everything in the queue.
+@MainActor final class ExtraTime {
+    private var id = UIBackgroundTaskIdentifier.invalid
+    init() { id = UIApplication.shared.beginBackgroundTask { [weak self] in MainActor.assumeIsolated { self?.end() } } }
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id); id = .invalid
+    }
+}
+
 /// A bulk download: the keywords, how far the search for songs is, and which songs it added.
 struct BulkRun {
     let words: [String]
     var at = 0
     var searching = true
-    var ids: [String] = []
+    var ids = Set<String>()
     var empty: [String] = [], failed: [String] = []
     var error = ""
 }
@@ -91,8 +102,8 @@ struct BulkRun {
         let taken = library.songs.map(\.track) + items.filter { $0.isOpen || $0.state == .done }.map(\.track)
         bulk = BulkRun(words: words)
         bulkTask = Task {
-            let extra = UIApplication.shared.beginBackgroundTask(expirationHandler: nil)
-            defer { UIApplication.shared.endBackgroundTask(extra) }
+            let extra = ExtraTime()
+            defer { extra.end() }
             var ids = Set(taken.map(\.id))
             var known = await Task.detached { taken.map { SongID(title: $0.title, artist: $0.artist) } }.value
             for (i, word) in words.enumerated() {
@@ -103,7 +114,7 @@ struct BulkRun {
                     guard !Task.isCancelled else { return }
                     if found.isEmpty { bulk?.empty.append(word) }
                     known += found.map { SongID(title: $0.title, artist: $0.artist) }; ids.formUnion(found.map(\.id))
-                    add(found); bulk?.ids += found.map(\.id)
+                    add(found); bulk?.ids.formUnion(found.map(\.id))
                 } catch {
                     guard !Task.isCancelled else { return }
                     bulk?.failed.append(word); bulk?.error = error.localizedDescription
@@ -116,7 +127,7 @@ struct BulkRun {
     /// Ends the search and drops this batch's songs that are not saved yet.
     func stopBulk() {
         bulkTask?.cancel()
-        let mine = Set(bulk?.ids ?? [])
+        let mine = bulk?.ids ?? []
         bulk = nil
         for i in items where mine.contains(i.id) && i.isOpen { cancel(i.id) }
     }
@@ -133,8 +144,8 @@ struct BulkRun {
             let word = b.words[b.at]
             return tr("正在查找 \(b.at + 1)/\(b.words.count) · \(word)（已加入 \(n) 首）", "Searching \(b.at + 1) of \(b.words.count) · \(word) (\(n) added)")
         }
-        let saved = b.ids.filter { library.song($0) != nil }.count
-        let broken = b.ids.filter { if case .failed = state($0) { return true } else { return false } }.count
+        let saved = library.songs.filter { b.ids.contains($0.id) }.count
+        let broken = items.filter { if case .failed = $0.state { return b.ids.contains($0.id) } else { return false } }.count
         func names(_ words: [String]) -> String { words.prefix(3).joined(separator: tr("、", ", ")) + (words.count > 3 ? "…" : "") }
         var parts = [n == 0 ? tr("没有找到新歌", "No new songs found") : tr("已保存 \(saved)/\(n) 首", "Saved \(saved) of \(n)")]
         if broken > 0 { parts.append(tr("\(broken) 首失败", "\(broken) failed")) }
@@ -148,9 +159,9 @@ struct BulkRun {
     }
 
     private func run() async {
-        // iOS allows a short time to finish after leaving the app; music playing extends it.
-        let extra = UIApplication.shared.beginBackgroundTask(expirationHandler: nil)
-        defer { worker = nil; UIApplication.shared.endBackgroundTask(extra) }
+        // Music playing extends it.
+        let extra = ExtraTime()
+        defer { worker = nil; extra.end() }
         while let next = items.first(where: { $0.state == .waiting })?.track {
             set(next.id, .running(0))
             let work = Task { try await save(next) }

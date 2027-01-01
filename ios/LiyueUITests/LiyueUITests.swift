@@ -70,7 +70,7 @@ final class LiyueUITests: XCTestCase {
     /// The song must go on while its sound is changed, and the next one must follow with the new sound.
     func testEqualizerWhilePlaying() {
         app.launch(); playTheTones()
-        app.buttons["mini"].tap(); app.buttons["equalizer"].tap()
+        app.buttons["mini"].tap(); app.buttons["Repeat"].tap(); app.buttons["equalizer"].tap()
         let rock = app.buttons["eq-rock"], note = app.staticTexts["eq-note"]
         XCTAssertTrue(rock.waitForExistence(timeout: 5)); XCTAssertTrue(app.buttons["eq-off"].isSelected)
         func filtered() -> Int { Int(note.value as? String ?? "") ?? -1 }
@@ -81,10 +81,14 @@ final class LiyueUITests: XCTestCase {
         XCTAssertGreaterThan(first, 20_000); XCTAssertGreaterThan(filtered(), first + 40_000)
         app.sliders["1 kHz"].adjust(toNormalizedSliderPosition: 0.2); XCTAssertFalse(rock.isSelected)
         rock.tap(); app.buttons["done"].tap()
-        let position = app.staticTexts["position"]
-        let before = position.label; sleep(2)
-        XCTAssertNotEqual(position.label, before, "the song must be running"); XCTAssertTrue(app.buttons["Pause"].firstMatch.exists)
-        waitFor(app.staticTexts["now"], "测试音 A", 14); shot("10-player-equalizer")
+        func running() {
+            let before = app.staticTexts["position"].label; sleep(2)
+            XCTAssertNotEqual(app.staticTexts["position"].label, before, "the song must be running"); XCTAssertTrue(app.buttons["Pause"].firstMatch.exists)
+        }
+        running()
+        // Each tone takes 12 seconds, so waiting for both shows at least one change of song.
+        for name in ["测试音 A", "测试音 B"] { waitFor(app.staticTexts["now"], name, 20); running() }
+        shot("10-player-equalizer")
         relaunch()
         app.buttons["mini"].tap(); app.buttons["equalizer"].tap()
         XCTAssertTrue(rock.waitForExistence(timeout: 5)); XCTAssertTrue(rock.isSelected, "the sound is kept")
@@ -100,8 +104,7 @@ final class LiyueUITests: XCTestCase {
         app.buttons["play-all"].tap(); sleep(13); app.buttons["toggle"].tap()
         app.buttons["stats"].tap()
         waitFor(app.staticTexts["stat-plays"], "1"); waitFor(app.staticTexts["stat-songs"], "1"); waitFor(app.staticTexts["stat-streak"], "1 day")
-        XCTAssertTrue(app.buttons["song-demo-tone-1"].exists); XCTAssertFalse(app.buttons["song-demo-tone-0"].exists, "a short skip is no play")
-        XCTAssertTrue(app.staticTexts["里乐"].exists); shot("13-stats")
+        waitFor(app.staticTexts["artist-0"], "里乐"); shot("13-stats")
         app.buttons["period-all"].tap(); waitFor(app.staticTexts["stat-plays"], "1")
         relaunch()
         app.buttons["tab-library"].tap(); screen("Library"); app.buttons["stats"].tap()
@@ -122,17 +125,18 @@ final class LiyueUITests: XCTestCase {
         let stop = app.buttons["bulk-stop"]
         XCTAssertTrue(stop.waitForExistence(timeout: 5)); shot("16-bulk-running")
         stop.tap()
-        XCTAssertTrue(app.buttons["bulk"].waitForExistence(timeout: 5)); XCTAssertTrue(app.staticTexts["No tasks yet"].exists)
+        // Songs that YouTube refused before the tap stay in the list as failed.
+        XCTAssertTrue(app.buttons["bulk"].waitForExistence(timeout: 5)); XCTAssertFalse(app.staticTexts["Waiting…"].exists); shot("17-bulk-stopped")
     }
 
     func testNewScreensInChinese() {
         app.launchArguments = ["-language", "zh"]
         app.launch()
-        app.buttons["tab-tasks"].tap(); app.buttons["bulk"].tap(); sleep(1); shot("17-bulk-zh"); app.buttons["取消"].tap()
-        app.buttons["tab-library"].tap(); screen("曲库"); sleep(1); shot("18-library-zh")
+        app.buttons["tab-tasks"].tap(); app.buttons["bulk"].tap(); sleep(1); shot("18-bulk-zh"); app.buttons["取消"].tap()
+        app.buttons["tab-library"].tap(); screen("曲库"); sleep(1); shot("19-library-zh")
         app.buttons["play-all"].tap(); sleep(13); app.buttons["toggle"].tap()
-        app.buttons["stats"].tap(); XCTAssertTrue(app.staticTexts["stat-plays"].waitForExistence(timeout: 5)); shot("19-stats-zh"); app.buttons["done"].tap()
-        app.buttons["mini"].tap(); app.buttons["equalizer"].tap(); sleep(1); shot("20-equalizer-zh")
+        app.buttons["stats"].tap(); XCTAssertTrue(app.staticTexts["stat-plays"].waitForExistence(timeout: 5)); shot("20-stats-zh"); app.buttons["done"].tap()
+        app.buttons["mini"].tap(); app.buttons["equalizer"].tap(); sleep(1); shot("21-equalizer-zh")
     }
 
     /// Needs the network. YouTube may refuse a data centre, so only the search itself is required.

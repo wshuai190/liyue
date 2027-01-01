@@ -106,10 +106,10 @@ enum RepeatMode: String { case off, all, one }
         for (id, task) in fetches where id != track.id { task.cancel(); fetches[id] = nil }
         loadLyrics(track); save(); publishNowPlaying()
         // Without sound the app may be suspended; this keeps it awake while the next song is fetched.
-        let extra = UIApplication.shared.beginBackgroundTask(expirationHandler: nil)
+        let extra = ExtraTime()
         starting?.cancel()
         starting = Task {
-            defer { UIApplication.shared.endBackgroundTask(extra) }
+            defer { extra.end() }
             do {
                 let file = try await file(for: track)
                 guard !Task.isCancelled, current?.id == track.id else { return }

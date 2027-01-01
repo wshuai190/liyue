@@ -35,7 +35,8 @@ struct StatsView: View {
     }
 
     private func page(_ s: Stats) -> some View {
-        LazyVStack(alignment: .leading, spacing: 10) {
+        // Not lazy: there the rows of the two lists, both numbered from 0, are taken for each other.
+        VStack(alignment: .leading, spacing: 10) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack { ForEach(StatsPeriod.allCases) { p in Chip(text: p.label, selected: p == period) { period = p }.accessibilityIdentifier("period-\(p.rawValue)") } }.padding(1)
             }
@@ -52,7 +53,7 @@ struct StatsView: View {
             artists(s.topArtists)
             Text(tr("听满 30 秒或听完才算一次播放。记录只保存在这台手机上，最多保留最近 \(PlayHistory.limit) 次。",
                     "A play counts after 30 seconds or when the song ends. The history stays on this phone and keeps the latest \(String(PlayHistory.limit)) plays."))
-                .font(.caption).foregroundStyle(.tertiary).padding(.top, 12)
+                .font(.caption).foregroundStyle(.secondary).padding(.top, 12)
         }.padding(.horizontal, 16).padding(.vertical, 12)
     }
 
@@ -86,7 +87,7 @@ struct StatsView: View {
             ForEach(Array(top.enumerated()), id: \.offset) { i, a in
                 HStack(spacing: 8) {
                     rank(i)
-                    Text(a.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(a.name).font(.subheadline.weight(.semibold)).lineLimit(1).accessibilityIdentifier("artist-\(i)")
                     Spacer()
                     Text(playsText(a.plays) + " · " + span(a.seconds)).font(.caption).foregroundStyle(.secondary)
                 }.padding(.vertical, 6)

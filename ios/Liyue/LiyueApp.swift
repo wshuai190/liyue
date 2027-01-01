@@ -93,7 +93,7 @@ struct RootView: View {
                         Image(systemName: t.icon).font(.system(size: 19, weight: .medium)).frame(height: 22)
                             .overlay(alignment: .topTrailing) {
                                 if t == .tasks, downloads.openCount > 0 {
-                                    Text("\(downloads.openCount)").font(.caption2.bold()).padding(.horizontal, 5).background(Color.red, in: Capsule())
+                                    Text("\(downloads.openCount)").font(.caption2.bold()).fixedSize().padding(.horizontal, 5).background(Color.red, in: Capsule())
                                         .foregroundStyle(.white).offset(x: 14, y: -5)
                                 }
                             }
