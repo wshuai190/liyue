@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.*
@@ -82,7 +83,7 @@ internal fun PlayerBar(side: Side, onSide: (Side) -> Unit) {
                 panel(Side.LYRICS, Icons.Filled.Lyrics, tr("歌词", "Lyrics"))
                 panel(Side.QUEUE, Icons.AutoMirrored.Filled.QueueMusic, tr("播放队列", "Queue"))
                 panel(Side.SOUND, if (sleep != null) Icons.Filled.Bedtime else Icons.Filled.Tune, tr("音效、倍速与睡眠定时", "Sound, speed and sleep timer"))
-                Act(if (s.volume == 0f) Icons.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, tr("静音", "Mute")) { PlayerConnection.setVolume(if (s.volume == 0f) 0.7f else 0f) }
+                Act(if (s.volume == 0f) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp, tr("静音", "Mute")) { PlayerConnection.setVolume(if (s.volume == 0f) 0.7f else 0f) }
                 Bar(s.volume, Modifier.width(96.dp), true, PlayerConnection::setVolume) {}
             }
         }

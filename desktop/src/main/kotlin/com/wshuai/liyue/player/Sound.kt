@@ -3,6 +3,7 @@ package com.wshuai.liyue.player
 import android.content.Context
 import com.wshuai.liyue.App
 import com.wshuai.liyue.Engine
+import com.wshuai.liyue.SecondSource
 import com.wshuai.liyue.tr
 import java.io.File
 import java.io.IOException
@@ -146,7 +147,7 @@ private class Silence : Output {
  * the speakers, all on its own thread. Use it once; seeking and changing the speed start a new one.
  */
 internal class Sound(
-    private val mediaId: String, private val startMs: Long, private val speed: Float,
+    private val mediaId: String, private val title: String, private val artist: String, private val startMs: Long, private val speed: Float,
     @Volatile var volume: Float, @Volatile private var paused: Boolean, private val events: Events,
 ) {
     /** Called on the playing thread. */
@@ -165,6 +166,7 @@ internal class Sound(
     /** Where in the song the current decoder began. */
     @Volatile private var base = startMs
     @Volatile private var baseFrames = 0L
+    private val seconds get() = pageSeconds.get(streamPage(mediaId))
     private val gate = Object()
 
     val positionMs: Long get() {
@@ -207,9 +209,9 @@ internal class Sound(
                         break
                     } catch (e: IOException) {
                         // Stream addresses are refused now and then; a fresh one usually works.
-                        if (closed || !isStreamId(mediaId) || ++attempt >= 3) throw e
+                        if (closed || !isStreamId(mediaId) || SecondSource.refused(e) || ++attempt >= 3) throw e
                         android.util.Log.w("Sound", "Attempt $attempt failed: ${e.message?.replace(Regex("https?://\\S+"), "…")}")
-                        StreamResolver.invalidate(streamPage(mediaId))
+                        streamPage(mediaId).let { StreamResolver.invalidate(SecondSource.known(it) ?: it) }
                     }
                 }
                 if (!closed) { out.drain(); events.ended(this) }
@@ -223,6 +225,20 @@ internal class Sound(
         }
     }
 
+    /** The address of a page, or of the same song elsewhere when YouTube turns this network away. */
+    private fun resolve(page: String): StreamAddress {
+        SecondSource.known(page)?.let { return StreamResolver.resolve(it) }
+        return try {
+            StreamResolver.resolve(page)
+        } catch (e: IOException) {
+            if (!SecondSource.refused(e)) throw e
+            val other = runCatching { SecondSource.find(page, title, artist, seconds) }.getOrNull() ?: throw e
+            android.util.Log.i("Sound", "YouTube refused; playing $other instead")
+            com.wshuai.liyue.ui.Notices.show(tr("YouTube 暂时不放行，已改放哔哩哔哩的同一首", "YouTube refused; playing the same song from Bilibili"))
+            StreamResolver.resolve(other)
+        }
+    }
+
     private fun play(out: Output, from: Long) {
         val eq = EqualizerFilter()
         val page = if (isStreamId(mediaId)) streamPage(mediaId) else null
@@ -230,7 +246,7 @@ internal class Sound(
         var part: File? = null
         val arguments = mutableListOf("-v", "info", "-nostats")
         if (page != null && cached == null) {
-            val address = StreamResolver.resolve(page)
+            val address = resolve(page)
             if (closed) return
             arguments += listOf("-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_delay_max", "5", "-rw_timeout", "20000000")
             address.headers.entries.firstOrNull { it.key.equals("User-Agent", true) }?.let { arguments += listOf("-user_agent", it.value) }
@@ -303,6 +319,9 @@ internal class Sound(
         }
     }
 }
+
+/** Lengths of pages as the search gave them. */
+internal val pageSeconds = android.util.LruCache<String, Int>(1_000)
 
 internal class NoSpeakers : Exception()
 

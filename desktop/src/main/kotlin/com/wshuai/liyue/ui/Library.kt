@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.automirrored.filled.Sort
@@ -124,7 +125,7 @@ internal fun LibraryScreen(main: MainViewModel) {
                 SongRow(t.title, listOfNotNull(t.artist.ifBlank { null }, t.album, if (t.isVideo) tr("视频", "Video") else null).joinToString(" · "), t.id.toString(), length(t.durationMs),
                     player.current?.mediaId == t.id.toString(), { if (selected.isEmpty()) main.play(shown, i) else selected = selected.flip(t.id) }, t.id in selected,
                     menu = listOf(tr("选择", "Select") to { selected = selected.flip(t.id) }) + songMenu(main, t) { deleting = listOf(it) }) { hovered ->
-                    if (hovered) Act(Icons.Filled.PlaylistAdd, tr("加入队列", "Add to queue")) { PlayerConnection.addToQueue(app, t) }
+                    if (hovered) Act(Icons.AutoMirrored.Filled.PlaylistAdd, tr("加入队列", "Add to queue")) { PlayerConnection.addToQueue(app, t) }
                     if (hovered || star) Act(if (star) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, tr("收藏", "Favourite"), tint = if (star) MaterialTheme.colorScheme.primary else Muted) { Favourites.toggle(app, t.uri.toString()) }
                 }
             }

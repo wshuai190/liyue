@@ -91,6 +91,16 @@ class DesktopTest {
         assertEquals(606 to 1080, com.wshuai.liyue.ui.fitVideo(1080, 1920))
     }
 
+    @Test fun secondSourceMustBeTheSameRecording() {
+        fun c(title: String, seconds: Int, id: String) = SecondSource.Candidate(title, "", seconds, id)
+        val rows = listOf(c("周杰伦《晴天》演唱会现场", 270, "live"), c("晴天 翻唱 小明", 268, "cover"), c("周杰伦 - 稻香", 269, "other"),
+            c("周杰伦《晴天》一小时循环", 3600, "loop"), c("周杰伦 - 晴天 完整版", 269, "right"))
+        assertEquals("right", SecondSource.pick(rows, "晴天 周杰伦 (歌词版)", "", 270))
+        assertNull(SecondSource.pick(rows, "晴天 周杰伦", "", 120))
+        assertTrue(SecondSource.refused(java.io.IOException("x", Exception("Sign in to confirm you’re not a bot"))))
+        assertFalse(SecondSource.refused(java.io.IOException("HTTP Error 403: Forbidden")))
+    }
+
     @Test fun readsChecksums() {
         val sums = "aa  yt-dlp\nbb  yt-dlp_macos.zip\ncc  yt-dlp_macos\n"
         assertEquals("bb", Engine.checksum(sums, "yt-dlp_macos.zip"))

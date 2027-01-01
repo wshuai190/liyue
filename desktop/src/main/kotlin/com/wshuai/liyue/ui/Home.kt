@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -88,7 +89,7 @@ private fun Results(main: MainViewModel, ui: SearchUi) {
                 if (there) Icon(Icons.Filled.CheckCircle, tr("已下载", "Downloaded"), Modifier.padding(7.dp).size(20.dp), tint = MaterialTheme.colorScheme.primary)
                 else Act(Icons.Filled.Download, tr("下载 MP3", "Download MP3")) { main.download(listOf(t)); Notices.show(tr("已加入下载", "Added to downloads")) }
                 if (t.source != Source.ARCHIVE) Act(Icons.Filled.Videocam, tr("下载 MP4 视频", "Download MP4 video")) { saveVideo(t) }
-                if (t.url != null) Act(Icons.Filled.PlaylistAdd, tr("加入队列", "Add to queue")) { PlayerConnection.addStreams(app, listOfNotNull(t.stream())) }
+                if (t.url != null) Act(Icons.AutoMirrored.Filled.PlaylistAdd, tr("加入队列", "Add to queue")) { PlayerConnection.addStreams(app, listOfNotNull(t.stream())) }
             }
         }
     }
@@ -103,7 +104,7 @@ private fun saveVideo(t: Track) {
     Notices.show(tr("已加入下载（MP4 视频）", "Added to downloads (MP4 video)"))
 }
 
-private fun Track.stream() = url?.takeIf { source != Source.ARCHIVE }?.let { rememberPicture(it, thumbnail); StreamItem(title, artist, it) }
+private fun Track.stream() = url?.takeIf { source != Source.ARCHIVE }?.let { rememberPicture(it, thumbnail); durationSec?.let { s -> pageSeconds.put(it, s) }; StreamItem(title, artist, it) }
 
 /** Plays a result: the saved copy when there is one, else straight from its page. */
 internal fun MainViewModel.listen(t: Track, there: Boolean) {
@@ -129,7 +130,7 @@ private fun WebResults(main: MainViewModel, result: DiscoveryResult?, busy: Bool
             SongRow(p.title, p.source, streamThumbnail(p.link), "", player.current?.mediaId == streamMediaId(p.link), { PlayerConnection.playStreams(App.instance, listOf(item)) }) {
                 Act(Icons.Filled.Download, tr("下载 MP3", "Download MP3")) { main.download(listOf(Track(p.title, url = p.link))); Notices.show(tr("已加入下载", "Added to downloads")) }
                 Act(Icons.Filled.Videocam, tr("下载 MP4 视频", "Download MP4 video")) { saveVideo(Track(p.title, url = p.link)) }
-                Act(Icons.Filled.PlaylistAdd, tr("加入队列", "Add to queue")) { PlayerConnection.addStreams(App.instance, listOf(item)) }
+                Act(Icons.AutoMirrored.Filled.PlaylistAdd, tr("加入队列", "Add to queue")) { PlayerConnection.addStreams(App.instance, listOf(item)) }
             }
         }
     }
@@ -147,7 +148,7 @@ private fun Start(main: MainViewModel, web: DiscoveryVM, history: List<String>, 
     val finished by DownloadQueue.items.collectAsState()
     val chart by produceState(Charts.latest) {
         value = Charts.cached(app)
-        while (true) { Charts.refresh(app)?.let { value = it }; delay(30 * 60_000L) }
+        withContext(Dispatchers.Default) { while (true) { Charts.refresh(app)?.let { value = it }; delay(30 * 60_000L) } }
     }
     val shelf by produceState(emptyList<LocalTrack>(), library, finished.size) {
         val songs = library.orEmpty()

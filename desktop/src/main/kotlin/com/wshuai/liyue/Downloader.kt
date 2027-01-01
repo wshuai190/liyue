@@ -48,26 +48,14 @@ object Downloader {
             val height = videoHeight(quality)
             val displayName = safeFileName(track.fileName) + if (height != null) ".mp4" else ".mp3"
             (Storage.find(ctx, displayName, subfolder) ?: findAnywhere(ctx, displayName, track.durationSec))?.let { return SaveResult(it, true) }
-            val request = YoutubeDLRequest(track.url ?: "ytsearch1:${track.youtubeQuery}")
-                .addOption("--embed-thumbnail").addOption("--convert-thumbnails", "jpg").addOption("--add-metadata")
-                .addOption("--no-playlist").addOption("--no-mtime").addOption("--no-warnings")
-                .addOption("--socket-timeout", "20").addOption("--retries", "3").addOption("--concurrent-fragments", "4")
-                .addOption("-o", "${tmp.absolutePath}/audio.%(ext)s")
-            if (height != null) request.addOption("-f", videoFormat(height)).addOption("--merge-output-format", "mp4").addOption("--remux-video", "mp4")
-            else request.addOption("-f", "bestaudio/best[height<=480]/best").addOption("-x").addOption("--audio-format", "mp3")
-                .addOption("--audio-quality", "${quality.ifBlank { DEFAULT_QUALITY }}K")
-            if (height == null && ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("normalize", false))
-                request.addOption("--postprocessor-args", "ExtractAudio:-af loudnorm=I=-16:TP=-1.5:LRA=11")
-            if (cancelled()) throw CancellationException()
-            onProgress(-1f, if (track.url == null) tr("正在找音源…", "Finding a source…") else tr("开始…", "Starting…"))
-            YoutubeDL.getInstance().execute(request, processId(jobId)) { progress, _, line ->
-                when {
-                    cancelled() -> kill(jobId)
-                    "[ExtractAudio]" in line -> onProgress(-1f, tr("转成 MP3…", "Converting to MP3…"))
-                    "[Merger]" in line -> onProgress(-1f, tr("合并画面和声音…", "Joining picture and sound…"))
-                    "[EmbedThumbnail]" in line -> onProgress(-1f, tr("写入封面…", "Adding cover…"))
-                    progress > 0f -> onProgress(progress.coerceAtMost(99f), tr("下载中 ${progress.toInt()}%", "Downloading ${progress.toInt()}%"))
-                }
+            val source = track.url ?: "ytsearch1:${track.youtubeQuery}"
+            try {
+                fetch(ctx, SecondSource.known(source) ?: source, height, quality, tmp, jobId, cancelled, onProgress)
+            } catch (e: java.io.IOException) {
+                if (!SecondSource.refused(e) || cancelled()) throw e
+                onProgress(-1f, tr("YouTube 不放行，换个来源…", "YouTube refused, trying another source…"))
+                val other = runCatching { SecondSource.find(source, track.title, track.artist, track.durationSec) }.getOrNull() ?: throw e
+                fetch(ctx, other, height, quality, tmp, jobId, cancelled, onProgress)
             }
             val kind = if (height != null) "mp4" else "mp3"
             var file = tmp.listFiles()?.firstOrNull { it.extension.equals(kind, true) }
@@ -77,6 +65,34 @@ object Downloader {
             return SaveResult(Storage.save(ctx, file, displayName, subfolder), false)
         } finally {
             tmp.deleteRecursively()
+        }
+    }
+
+    /** Runs yt-dlp; the finished file is in [tmp] afterwards. */
+    private fun fetch(
+        ctx: Context, source: String, height: Int?, quality: String, tmp: File, jobId: Long,
+        cancelled: () -> Boolean, onProgress: (Float, String) -> Unit,
+    ) {
+        val request = YoutubeDLRequest(source)
+            .addOption("--embed-thumbnail").addOption("--convert-thumbnails", "jpg").addOption("--add-metadata")
+            .addOption("--no-playlist").addOption("--no-mtime").addOption("--no-warnings")
+            .addOption("--socket-timeout", "20").addOption("--retries", "3").addOption("--concurrent-fragments", "4")
+            .addOption("-o", "${tmp.absolutePath}/audio.%(ext)s")
+        if (height != null) request.addOption("-f", videoFormat(height)).addOption("--merge-output-format", "mp4").addOption("--remux-video", "mp4")
+        else request.addOption("-f", "bestaudio/best[height<=480]/best").addOption("-x").addOption("--audio-format", "mp3")
+            .addOption("--audio-quality", "${quality.ifBlank { DEFAULT_QUALITY }}K")
+        if (height == null && ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("normalize", false))
+            request.addOption("--postprocessor-args", "ExtractAudio:-af loudnorm=I=-16:TP=-1.5:LRA=11")
+        if (cancelled()) throw CancellationException()
+        onProgress(-1f, if (source.startsWith("ytsearch")) tr("正在找音源…", "Finding a source…") else tr("开始…", "Starting…"))
+        YoutubeDL.getInstance().execute(request, processId(jobId)) { progress, _, line ->
+            when {
+                cancelled() -> kill(jobId)
+                "[ExtractAudio]" in line -> onProgress(-1f, tr("转成 MP3…", "Converting to MP3…"))
+                "[Merger]" in line -> onProgress(-1f, tr("合并画面和声音…", "Joining picture and sound…"))
+                "[EmbedThumbnail]" in line -> onProgress(-1f, tr("写入封面…", "Adding cover…"))
+                progress > 0f -> onProgress(progress.coerceAtMost(99f), tr("下载中 ${progress.toInt()}%", "Downloading ${progress.toInt()}%"))
+            }
         }
     }
 

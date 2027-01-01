@@ -55,7 +55,9 @@ class YoutubeDL private constructor() {
             val code = p.waitFor()
             errorReader.join(2_000)
             if (killed.remove(id)) throw CanceledException()
-            if (code != 0) throw java.io.IOException(synchronized(errors) { errors.toString() }.trim().takeLast(4_000).ifEmpty { "yt-dlp exit code $code" })
+            // With --ignore-errors one bad search result is reported by the exit code, next to the good ones.
+            val partial = "--ignore-errors" in request.arguments() && out.startsWith("{")
+            if (code != 0 && !partial) throw java.io.IOException(synchronized(errors) { errors.toString() }.trim().takeLast(4_000).ifEmpty { "yt-dlp exit code $code" })
             return YoutubeDLResponse(out.toString())
         } catch (e: InterruptedException) {
             p.destroyForcibly()

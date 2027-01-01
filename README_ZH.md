@@ -56,6 +56,8 @@
 
 **自动整理的曲库。** 从杂乱的视频标题里识别歌名、歌手、作品和版本，用于写标签、归档、去重和匹配歌词。
 
+**第二来源。** YouTube 拒绝当前网络时，电脑版会自动到哔哩哔哩找同一首歌来播放。
+
 **随便听听。** 根据你常听的歌手和作品持续选新歌，30 天内不重复。
 
 **注重隐私。** 没有账号、广告、统计和崩溃上报，个人数据只保存在本机。
@@ -90,7 +92,7 @@
 <summary><b>Linux</b></summary>
 
 ```bash
-sudo apt install ./Liyue-Desktop-1.0.0-Linux-x64.deb
+sudo apt install libpulse0 ./Liyue-Desktop-1.0.0-Linux-x64.deb
 ```
 </details>
 

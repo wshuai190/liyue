@@ -214,7 +214,7 @@ object PlayerConnection {
         }
         resumeAt = at
         buffering = true
-        sound = Sound(item.mediaId, at, speed, volume, !wanted, events).also { it.start() }
+        sound = Sound(item.mediaId, item.title, item.artist, at, speed, volume, !wanted, events).also { it.start() }
         publish()
         save()
     }

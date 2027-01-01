@@ -57,6 +57,8 @@ The apps are not signed with a paid developer certificate, so each system asks f
 
 **A library that files itself.** Liyue reads the song, artist, show and version from messy video titles. It uses them for tags, folders, duplicate detection and lyrics.
 
+**A second source.** When YouTube turns your network away, the desktop app looks for the same recording on Bilibili and plays that instead.
+
 **Radio.** Radio keeps choosing new songs from the artists and shows you listen to, without repeating any for 30 days.
 
 **Private by design.** No account, ads, analytics or crash reporting. Your data stays on your device.
@@ -91,7 +93,7 @@ Drag Liyue to Applications and open it. If macOS blocks it, go to *System Settin
 <summary><b>Linux</b></summary>
 
 ```bash
-sudo apt install ./Liyue-Desktop-1.0.0-Linux-x64.deb
+sudo apt install libpulse0 ./Liyue-Desktop-1.0.0-Linux-x64.deb
 ```
 </details>
 
