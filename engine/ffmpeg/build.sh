@@ -54,7 +54,7 @@ decoders=aac,aac_latm,mp3float,mp3,opus,vorbis,flac,alac,ac3,eac3,wmav2,pcm_s16l
 filters=aresample,aformat,anull,atempo,loudnorm,volume,atrim,asetpts,scale,format,null,fps,crop,copy,trim,setpts,transpose,hflip,vflip
 case $target in
   android-*) ;;   # The app plays with Android's own decoders and yt-dlp does the downloading.
-  *) protocols=$protocols,https,tls; decoders=$decoders,h264,hevc,vp9,mpeg4 ;;
+  *) protocols=$protocols,https,tls,udp; decoders=$decoders,h264,hevc,vp9,mpeg4 ;;
 esac
 cd ffmpeg-$ffmpeg
 ./configure --prefix="$prefix" "${opts[@]}" \
