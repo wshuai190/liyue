@@ -49,7 +49,7 @@ import com.wshuai.liyue.player.tagSuggestions
 import com.wshuai.liyue.tr
 import kotlinx.coroutines.launch
 
-/** Edits the title, artist and album stored in an MP3. [onDone] runs after a successful save. */
+/** Edits the title, artist and album stored in a song. [onDone] runs after a successful save. */
 @Composable
 fun TagEditorDialog(track: LocalTrack, onDone: () -> Unit, onDismiss: () -> Unit) {
     val ctx = LocalContext.current

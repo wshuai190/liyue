@@ -1,5 +1,20 @@
 package com.wshuai.liyue.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -90,13 +105,42 @@ internal fun PlayerBar(side: Side, onSide: (Side) -> Unit) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * A slider drawn with two plain bars and a dot. Material's own draws paths, for which the graphics
+ * library keeps some 150 MB of buffers as long as they change, and the song's position always does.
+ */
 @Composable
-private fun Bar(value: Float, modifier: Modifier, enabled: Boolean, onChange: (Float) -> Unit, onDone: () -> Unit) = Slider(
-    value, onChange, modifier.height(20.dp), enabled, onValueChangeFinished = onDone,
-    thumb = { Box(Modifier.size(12.dp).background(if (enabled) Color.White else Muted, CircleShape)) },
-    track = { SliderDefaults.Track(it, Modifier.height(4.dp), enabled, drawStopIndicator = null, thumbTrackGapSize = 0.dp) },
-)
+private fun Bar(value: Float, modifier: Modifier, enabled: Boolean, onChange: (Float) -> Unit, onDone: () -> Unit) {
+    val set by rememberUpdatedState(onChange)
+    val done by rememberUpdatedState(onDone)
+    val on = MaterialTheme.colorScheme.primary
+    val rest = MaterialTheme.colorScheme.secondaryContainer
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    Canvas(modifier.height(20.dp).hoverable(source).semantics {
+        progressBarRangeInfo = ProgressBarRangeInfo(value, 0f..1f)
+        if (enabled) setProgress { set(it.coerceIn(0f, 1f)); done(); true }
+    }.pointerInput(enabled) {
+        if (!enabled) return@pointerInput
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            fun at(x: Float) = ((x - DOT.toPx()) / (size.width - 2 * DOT.toPx())).coerceIn(0f, 1f)
+            set(at(down.position.x))
+            down.consume()
+            drag(down.id) { set(at(it.position.x)); it.consume() }
+            done()
+        }
+    }) {
+        val r = DOT.toPx()
+        val line = 4.dp.toPx()
+        val round = CornerRadius(line / 2)
+        val x = r + (size.width - 2 * r) * value.coerceIn(0f, 1f)
+        drawRoundRect(rest, Offset(r, (size.height - line) / 2), Size(size.width - 2 * r, line), round)
+        drawRoundRect(if (enabled) on else Muted, Offset(r, (size.height - line) / 2), Size(x - r, line), round)
+        drawCircle(if (enabled) Color.White else Muted, if (hovered) r * 1.15f else r, Offset(x, size.height / 2))
+    }
+}
+private val DOT = 6.dp
 
 // ---------------------------------------------------------------------- right-hand panels
 

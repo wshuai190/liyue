@@ -2,8 +2,10 @@ package com.wshuai.liyue
 
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -48,7 +50,55 @@ object Sources {
         }
     }
 
-    private fun youtubeSearch(query: String, limit: Int = 25): SearchResult {
+    /** Asks YouTube's own search page directly, which takes a fraction of a second; yt-dlp is the way when that fails. */
+    private fun youtubeSearch(query: String): SearchResult {
+        try {
+            val body = JSONObject().put("query", query).put("params", "EgIQAQ==")   // videos only
+                .put("context", JSONObject().put("client", JSONObject().put("clientName", "WEB").put("clientVersion", "2.20261201.00.00").put("hl", "zh-CN").put("gl", "US")))
+            val request = Request.Builder().url("https://www.youtube.com/youtubei/v1/search?prettyPrint=false")
+                .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+            val tracks = quick.newCall(request).execute().use { r ->
+                if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
+                searchRows(r.body!!.string())
+            }
+            if (tracks.isNotEmpty()) return SearchResult("“$query”", tracks)
+        } catch (e: java.io.InterruptedIOException) {
+            if (Thread.currentThread().isInterrupted) throw e
+        } catch (e: java.io.IOException) {
+            // Below.
+        } catch (e: org.json.JSONException) {
+            // Below.
+        }
+        return slowSearch(query)
+    }
+
+    private val quick = http.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
+
+    /** The videos in a search answer, wherever in it they are. */
+    internal fun searchRows(json: String): List<Track> {
+        val out = mutableListOf<Track>()
+        fun text(o: JSONObject?): String = o?.str("simpleText")?.ifBlank { null }
+            ?: o?.optJSONArray("runs")?.let { r -> (0 until r.length()).joinToString("") { r.optJSONObject(it)?.str("text").orEmpty() } }.orEmpty()
+        fun walk(x: Any?) {
+            when (x) {
+                is JSONArray -> for (i in 0 until x.length()) walk(x.opt(i))
+                is JSONObject -> {
+                    val v = x.optJSONObject("videoRenderer")
+                    if (v == null) { for (k in x.keys()) walk(x.opt(k)); return }
+                    val id = v.str("videoId")
+                    val title = text(v.optJSONObject("title"))
+                    // Without a length it is a live broadcast.
+                    val seconds = text(v.optJSONObject("lengthText")).split(':').fold(0) { sum, n -> sum * 60 + (n.trim().toIntOrNull() ?: return) }
+                    if (id.length == 11 && title.isNotBlank() && seconds > 0) out += Track(title, text(v.optJSONObject("ownerText")).ifBlank { text(v.optJSONObject("longBylineText")) },
+                        seconds, "https://www.youtube.com/watch?v=$id", "https://i.ytimg.com/vi/$id/mqdefault.jpg")
+                }
+            }
+        }
+        walk(JSONObject(json))
+        return out.distinctBy { it.url }
+    }
+
+    private fun slowSearch(query: String, limit: Int = 25): SearchResult {
         val info = ytJson("ytsearch$limit:$query")
         val tracks = info.optJSONArray("entries").toTracks()
         return SearchResult("“$query”", tracks)

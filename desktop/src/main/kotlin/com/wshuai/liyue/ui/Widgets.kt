@@ -60,27 +60,41 @@ object Notices {
 
 /** Cover pictures, from a web address or from inside a music file. */
 internal object Covers {
-    private val memory = LruCache<String, ImageBitmap>(300)
+    /** Pictures are kept in the two sizes they are drawn in, up to a fixed amount of memory. */
+    private val memory = object : LinkedHashMap<String, ImageBitmap>(64, 0.75f, true) {
+        private var bytes = 0L
+        override fun put(key: String, value: ImageBitmap): ImageBitmap? {
+            bytes += size(value)
+            val old = super.put(key, value)?.also { bytes -= size(it) }
+            val eldest = entries.iterator()
+            while (bytes > MAX_MEMORY && eldest.hasNext()) { val e = eldest.next(); if (e.key == key) break; bytes -= size(e.value); eldest.remove() }
+            return old
+        }
+        private fun size(p: ImageBitmap) = p.width * p.height * 4L
+    }
     private val missing = LruCache<String, Boolean>(2_000)
     private val slots = Semaphore(6)
     private val http = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
     private const val MAX_BYTES = 6_000_000L
+    private const val MAX_MEMORY = 24_000_000L
+    /** Side in pixels for a picture drawn [pixels] wide: list rows share one size, everything else the other. */
+    private fun side(pixels: Int) = if (pixels <= 128) 128 else 320
 
-    fun ready(key: String): ImageBitmap? = memory.get(key)
+    fun ready(key: String, pixels: Int): ImageBitmap? = synchronized(memory) { memory["${side(pixels)} $key"] }
 
     /** [key] is an https address or the media id of a song. */
-    suspend fun load(key: String): ImageBitmap? = memory.get(key) ?: if (missing.get(key) == true) null else withContext(Dispatchers.IO) {
+    suspend fun load(key: String, pixels: Int): ImageBitmap? = ready(key, pixels) ?: if (missing.get(key) == true) null else withContext(Dispatchers.IO) {
         slots.withPermit {
             val picture = try {
                 val bytes = if (key.startsWith("https://")) fetch(key)
                     else LocalLibrary.fileOf(key.toLongOrNull() ?: -1)?.let(LocalLibrary::cover)
-                bytes?.let(::shrink)
+                bytes?.let { shrink(it, side(pixels)) }
             } catch (e: IOException) {
                 return@withContext null   // no connection: try again next time
             } catch (e: Exception) {
                 null
             }
-            if (picture == null) missing.put(key, true) else memory.put(key, picture)
+            if (picture == null) missing.put(key, true) else synchronized(memory) { memory["${side(pixels)} $key"] = picture }
             picture
         }
     }
@@ -91,16 +105,17 @@ internal object Covers {
         if (!r.isSuccessful || source == null || source.request(MAX_BYTES + 1)) null else source.readByteArray()
     }
 
-    /** The middle square, no larger than it is ever drawn. */
-    private fun shrink(bytes: ByteArray): ImageBitmap {
+    /** The middle square, no larger than it is drawn. */
+    private fun shrink(bytes: ByteArray, most: Int): ImageBitmap {
         val image = SkiaImage.makeFromEncoded(bytes)
         val side = minOf(image.width, image.height).toFloat()
-        val size = side.toInt().coerceIn(1, 480)
+        val size = side.toInt().coerceIn(1, most)
         val x = (image.width - side) / 2
         val y = (image.height - side) / 2
         val surface = SkiaSurface.makeRasterN32Premul(size, size)
         surface.canvas.drawImageRect(image, Rect.makeXYWH(x, y, side, side), Rect.makeWH(size.toFloat(), size.toFloat()), SamplingMode.MITCHELL, Paint(), true)
-        return surface.makeImageSnapshot().toComposeImageBitmap()
+        // The decoded original can be many times larger; it must not wait for the garbage collector.
+        return surface.makeImageSnapshot().toComposeImageBitmap().also { surface.close(); image.close() }
     }
 }
 
@@ -115,7 +130,8 @@ internal fun coverKey(mediaId: String): String? =
 
 @Composable
 internal fun Cover(key: String?, size: Dp, modifier: Modifier = Modifier, corner: Dp = 8.dp) {
-    val picture by produceState(key?.let(Covers::ready), key) { value = key?.let { Covers.load(it) } }
+    val pixels = with(androidx.compose.ui.platform.LocalDensity.current) { size.roundToPx() }
+    val picture by produceState(key?.let { Covers.ready(it, pixels) }, key) { value = key?.let { Covers.load(it, pixels) } }
     Box(modifier.size(size).clip(RoundedCornerShape(corner)).background(Color(0xFF282A33)), Alignment.Center) {
         val p = picture
         if (p != null) Image(p, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)

@@ -35,7 +35,7 @@ sealed interface TagWriteResult {
 }
 
 internal const val MAX_TAG_LENGTH = 200
-internal val ONLY_MP3: String get() = tr("仅支持 MP3", "Only MP3 files are supported")
+internal val ONLY_MP3: String get() = tr("仅支持 MP3 和 M4A", "Only MP3 and M4A files are supported")
 
 internal enum class TagField(private val zh: String, private val en: String) {
     TITLE("歌名", "Title"), ARTIST("歌手", "Artist"), ALBUM("专辑", "Album");
@@ -64,6 +64,9 @@ internal fun tagProblem(tags: SongTags): String? {
 internal fun isMp3(mime: String?, name: String?): Boolean =
     mime?.lowercase(Locale.ROOT) in setOf("audio/mpeg", "audio/mp3") ||
         name.orEmpty().endsWith(".mp3", ignoreCase = true)
+
+internal fun isM4a(mime: String?, name: String?): Boolean =
+    name.orEmpty().endsWith(".m4a", ignoreCase = true) || mime?.lowercase(Locale.ROOT) in setOf("audio/mp4", "audio/m4a", "audio/x-m4a")
 
 /** [found] comes from a lower-cased, simplified search key; returns it as [source] spells it. */
 private fun asWritten(found: String, source: String): String {
@@ -110,7 +113,7 @@ object TagWriter {
     }
 
     /**
-     * Writes [tags] into the MP3 at [uri]. The new file is built and checked in the cache first;
+     * Writes [tags] into the MP3 or M4A at [uri]. The new file is built and checked in the cache first;
      * if copying it back fails, the original bytes are put back.
      */
     suspend fun write(ctx: Context, uri: Uri, tags: SongTags): TagWriteResult = withContext(Dispatchers.IO) {
@@ -118,19 +121,20 @@ object TagWriter {
         val wanted = cleanTags(tags)
         var dir: File? = null
         try {
-            if (!isMp3(ctx.contentResolver.getType(uri), column(ctx, uri, MediaStore.MediaColumns.DISPLAY_NAME)))
-                return@withContext TagWriteResult.Failed(ONLY_MP3)
+            val type = ctx.contentResolver.getType(uri)
+            val name = column(ctx, uri, MediaStore.MediaColumns.DISPLAY_NAME)
+            val kind = if (isMp3(type, name)) "mp3" else if (isM4a(type, name)) "m4a" else return@withContext TagWriteResult.Failed(ONLY_MP3)
             val work = File(ctx.cacheDir, "tags/${System.nanoTime()}").also { dir = it }
             check(work.mkdirs()) { tr("无法创建临时文件", "couldn't create a temporary file") }
-            val original = File(work, "original.mp3")
+            val original = File(work, "original.$kind")
             ctx.contentResolver.openInputStream(uri)?.use { input ->
                 original.outputStream().use { input.copyTo(it) }
             } ?: error(tr("无法读取文件", "couldn't read the file"))
-            val tagged = retag(original, File(work, "tagged.mp3"), wanted)
+            val tagged = if (kind == "mp3") retag(original, File(work, "tagged.mp3"), wanted) else retagM4a(ctx, original, File(work, "tagged.m4a"), wanted)
             // Closing the editor must not stop a write half way.
             withContext(NonCancellable) {
                 writeBack(ctx, uri, tagged, original)
-                refreshIndex(ctx, uri, wanted)
+                refreshIndex(ctx, uri, wanted, type ?: "audio/mpeg")
             }
             TagWriteResult.Saved
         } catch (e: CancellationException) {
@@ -151,6 +155,17 @@ object TagWriter {
         Build.VERSION.SDK_INT == Build.VERSION_CODES.Q && e is RecoverableSecurityException ->
             e.userAction.actionIntent.intentSender
         else -> null
+    }
+
+    /** The sound is copied as it is; the new file is read once more before it replaces the old one. */
+    private fun retagM4a(ctx: Context, source: File, target: File, tags: SongTags): File {
+        check(com.wshuai.liyue.FfmpegTool.run(ctx, com.wshuai.liyue.tagArguments(source.path, target.path, tags.title, tags.artist, tags.album))) { tr("无法写入标签", "couldn't write the tags") }
+        fun read(f: File, vararg keys: Int): List<String?> = MediaMetadataRetriever().let { r -> try { r.setDataSource(f.path); keys.map(r::extractMetadata) } finally { r.release() } }
+        val length = MediaMetadataRetriever.METADATA_KEY_DURATION
+        val (title, after) = read(target, MediaMetadataRetriever.METADATA_KEY_TITLE, length)
+        val before = read(source, length).first()
+        check(same(title, tags.title) && kotlin.math.abs((after?.toLongOrNull() ?: 0) - (before?.toLongOrNull() ?: 0)) < 1_000) { tr("新文件校验未通过", "the new file failed its check") }
+        return target
     }
 
     private fun retag(source: File, target: File, raw: SongTags): File {
@@ -215,14 +230,14 @@ object TagWriter {
             val restored = runCatching { put(original) }.isSuccess
             if (restored) throw IllegalStateException(tr("写入失败，已恢复原文件", "writing failed, and the original file was put back"), e)
             // The file on the phone may be damaged and this copy is the only good one: keep it.
-            val rescue = java.io.File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "rescued-" + System.currentTimeMillis() + ".mp3")
+            val rescue = java.io.File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "rescued-" + System.currentTimeMillis() + "." + original.extension)
             val kept = runCatching { original.copyTo(rescue, overwrite = true) }.isSuccess
             throw IllegalStateException(tr("写入失败，原文件可能已损坏", "writing failed, and the original file may be damaged") + if (kept) tr("。完好的副本已保存到 ${rescue.path}", ". An intact copy was saved to ${rescue.path}") else "", e)
         }
     }
 
     /** Newer Android versions ignore the direct update and take the values from a rescan instead. */
-    private suspend fun refreshIndex(ctx: Context, uri: Uri, tags: SongTags) {
+    private suspend fun refreshIndex(ctx: Context, uri: Uri, tags: SongTags, type: String) {
         val values = ContentValues().apply {
             put(MediaStore.Audio.Media.TITLE, tags.title)
             if (tags.artist.isNotEmpty()) put(MediaStore.Audio.Media.ARTIST, tags.artist)
@@ -233,7 +248,7 @@ object TagWriter {
         val path = column(ctx, uri, MediaStore.MediaColumns.DATA) ?: return
         withTimeoutOrNull(5_000) {
             suspendCancellableCoroutine<Unit> { done ->
-                MediaScannerConnection.scanFile(ctx.applicationContext, arrayOf(path), arrayOf("audio/mpeg")) { _, _ ->
+                MediaScannerConnection.scanFile(ctx.applicationContext, arrayOf(path), arrayOf(type)) { _, _ ->
                     if (done.isActive) done.resume(Unit)
                 }
             }

@@ -66,7 +66,7 @@ private fun Results(main: MainViewModel, ui: SearchUi) {
     val app = App.instance
     val selected by main.selected.collectAsState()
     val have by main.downloaded.collectAsState()
-    val player by PlayerConnection.state.collectAsState()
+    val currentId by PlayerConnection.currentId.collectAsState()
     val waiting by app.prepStatus.collectAsState()
     if (ui.loading) return Column(Modifier.fillMaxWidth().padding(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         CircularProgressIndicator(Modifier.size(30.dp)); Hint(waiting ?: tr("正在搜索…", "Searching…"))
@@ -84,10 +84,10 @@ private fun Results(main: MainViewModel, ui: SearchUi) {
             val there = libraryKey(t.fileName) in have
             val hint = versionHint(t.title)?.let(::label)
             SongRow(t.title, listOfNotNull(t.artist.ifBlank { null }, hint).joinToString(" · "), t.thumbnail?.let(::secure), formatDuration(t.durationSec),
-                t.url != null && player.current?.mediaId == streamMediaId(t.url), { main.listen(t, there) }, t.id in selected,
+                t.url != null && currentId == streamMediaId(t.url), { main.listen(t, there) }, t.id in selected,
                 leading = { Checkbox(t.id in selected, { main.toggle(t.id) }, Modifier.size(30.dp)) }) {
                 if (there) Icon(Icons.Filled.CheckCircle, tr("已下载", "Downloaded"), Modifier.padding(7.dp).size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                else Act(Icons.Filled.Download, tr("下载 MP3", "Download MP3")) { main.download(listOf(t)); Notices.show(tr("已加入下载", "Added to downloads")) }
+                else Act(Icons.Filled.Download, tr("下载", "Download")) { main.download(listOf(t)); Notices.show(tr("已加入下载", "Added to downloads")) }
                 if (t.source != Source.ARCHIVE) Act(Icons.Filled.Videocam, tr("下载 MP4 视频", "Download MP4 video")) { saveVideo(t) }
                 if (t.url != null) Act(Icons.AutoMirrored.Filled.PlaylistAdd, tr("加入队列", "Add to queue")) { PlayerConnection.addStreams(app, listOfNotNull(t.stream())) }
             }
@@ -117,14 +117,14 @@ internal fun MainViewModel.listen(t: Track, there: Boolean) {
 private fun WebResults(main: MainViewModel, result: DiscoveryResult?, busy: Boolean) {
     if (busy) return Hint(tr("正在搜索网页…", "Searching the web…"))
     val rows = result?.rows.orEmpty()
-    val player by PlayerConnection.state.collectAsState()
+    val currentId by PlayerConnection.currentId.collectAsState()
     Heading(tr("可以播放的网页结果", "Playable web results")) { Text(result?.info.orEmpty(), color = Muted, style = MaterialTheme.typography.bodySmall) }
     if (rows.isEmpty()) return Hint(result?.info.orEmpty())
     ScrollList(Modifier.fillMaxSize()) {
         items(rows, key = { it.identity }) { p ->
             val item = StreamItem(p.title, "", p.link)
-            SongRow(p.title, p.source, streamThumbnail(p.link), "", player.current?.mediaId == streamMediaId(p.link), { PlayerConnection.playStreams(App.instance, listOf(item)) }) {
-                Act(Icons.Filled.Download, tr("下载 MP3", "Download MP3")) { main.download(listOf(Track(p.title, url = p.link))); Notices.show(tr("已加入下载", "Added to downloads")) }
+            SongRow(p.title, p.source, streamThumbnail(p.link), "", currentId == streamMediaId(p.link), { PlayerConnection.playStreams(App.instance, listOf(item)) }) {
+                Act(Icons.Filled.Download, tr("下载", "Download")) { main.download(listOf(Track(p.title, url = p.link))); Notices.show(tr("已加入下载", "Added to downloads")) }
                 Act(Icons.Filled.Videocam, tr("下载 MP4 视频", "Download MP4 video")) { saveVideo(Track(p.title, url = p.link)) }
                 Act(Icons.AutoMirrored.Filled.PlaylistAdd, tr("加入队列", "Add to queue")) { PlayerConnection.addStreams(App.instance, listOf(item)) }
             }

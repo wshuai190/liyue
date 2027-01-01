@@ -15,6 +15,7 @@ class StreamResolverTest {
         assertEquals(1_800_000_000_000L-120_000,streamExpiry("https://rr1.googlevideo.com/videoplayback?expire=1800000000&id=x",5))
         assertEquals(1_800_000_000_000L-120_000,streamExpiry("https://x.googlevideo.com/videoplayback/expire/1800000000/ei/a",5))
         assertEquals(5+20*60_000L,streamExpiry("https://upos-sz.bilivideo.com/a.m4s?deadline=1",5))
+        assertEquals(1_800_000_000_000L-120_000,streamExpiry("https://upos-sz.bilivideo.com/a.m4s?e=1&deadline=1800000000&gen=x",5))
     }
     @Test fun parse(){
         val top="""{"url":"https://a.example/audio.m4a?expire=1800000000","http_headers":{"User-Agent":"UA","Referer":"https://www.bilibili.com/","Empty":""}}"""

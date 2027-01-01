@@ -38,8 +38,8 @@ class PlaybackService : MediaSessionService() {
         val resolving = androidx.media3.datasource.ResolvingDataSource.Factory(http) { spec ->
             val page = spec.uri.takeIf(::isStreamUri)?.let(::pageOf) ?: return@Factory spec
             // Once YouTube has refused, the next songs go elsewhere at once, see playElsewhere.
-            if (isYouTube(page) && SecondSource.refusing() && runCatching { SecondSource.find(page) }.getOrNull() != null)
-                throw java.io.IOException("Sign in to confirm you're not a bot (remembered)")
+            if (isYouTube(page) && StreamResolver.instead(page) != null)
+                throw java.io.IOException(SecondSource.REMEMBERED)
             val stream = StreamResolver.resolve(page)
             // Some hosts (Bilibili's overseas mirrors answer 567) refuse a request without a
             // Range header, which the HTTP source leaves out when reading from the start.
@@ -51,7 +51,13 @@ class PlaybackService : MediaSessionService() {
         // what is not on the phone yet; local files are read directly.
         val sources = StreamCache.factory(this, androidx.media3.datasource.DefaultDataSource.Factory(this), resolving)
         val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(sources))
+            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(sources).setLoadErrorHandlingPolicy(
+                // A refusal stays one when asked again at once; the other source gets its turn without that.
+                object : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy() {
+                    override fun getRetryDelayMsFor(info: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long =
+                        if (SecondSource.refused(info.exception)) C.TIME_UNSET else super.getRetryDelayMsFor(info)
+                },
+            ))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)

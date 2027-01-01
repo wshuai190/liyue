@@ -111,7 +111,10 @@ private fun shortcut(e: KeyEvent): Boolean {
 /** Lets the build check a finished package: writes what the shipped programs answer to a file, then quits. */
 private fun selfTest(report: java.io.File) {
     val text = try {
-        val ffmpeg = Engine.ffmpeg(listOf("-v", "error", "-f", "lavfi", "-i", "sine=duration=1", "-f", "mp3", "pipe:1")).start().inputStream.readBytes().size
+        val ffmpeg = Engine.ffmpeg(listOf("-v", "error", "-f", "s16le", "-ar", "44100", "-ac", "1", "-i", "pipe:0", "-f", "mp3", "pipe:1")).start().run {
+            outputStream.use { it.write(ByteArray(88_200)) }
+            inputStream.readBytes().size
+        }
         val probe = Engine.ffprobe(listOf("-version")).start().inputStream.bufferedReader().readLine()
         check(ffmpeg > 1_000 && probe.startsWith("ffprobe"))
         // Needs parts of Java that a packaged app could be missing.

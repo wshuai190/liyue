@@ -51,7 +51,7 @@ Android · iOS · Windows · macOS · Linux
 ### 下载和整理
 
 - **下载即整理。** 从杂乱的视频标题里识别歌名、歌手、作品和版本，自动命名、写标签、归档。
-- **音频或视频。** 可存 MP3（音质可选），也可存 MP4 视频，最高 4K。
+- **原始音质。** 来源是什么音质就存成什么，格式为 M4A，带封面和标签，不再二次压缩。需要时也可以存 MP3，或最高 4K 的 MP4 视频。
 - **不重复。** 同一首歌换了标题也认得出来，批量下载会跳过已有的。
 
 ### 听歌
@@ -76,7 +76,7 @@ Android · iOS · Windows · macOS · Linux
 | 曲库、歌单、收藏 | ✓ | ✓ | ✓ |
 | 系统媒体控制 | ✓ | ✓ | ✓ |
 | 中英文界面 | ✓ | ✓ | ✓ |
-| 下载 | MP3、MP4 | MP3、MP4 | M4A |
+| 下载 | M4A、MP3、MP4 | M4A、MP3、MP4 | M4A |
 | 均衡器、批量下载、听歌统计 | ✓ | ✓ | ✓ |
 | 自动归档、网页搜索、备份 | ✓ | ✓ | – |
 | AI 功能（可选） | ✓ | 一句话挑歌、歌词翻译 | – |
@@ -133,7 +133,7 @@ sudo apt install libpulse0 libxcb-shm0 ./Liyue-Desktop-1.1.1-Linux-x64.deb
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
 | 语言 | 跟随系统 | 中文或英文 |
-| MP3 音质 | 192 kbps | |
+| 音频格式（Android、电脑版） | 原始音质 M4A | 可改为 128–320 kbps 的 MP3，适合不支持 M4A 的设备 |
 | MP4 视频（Android、电脑版） | 1080p | 来源提供时最高 4K |
 | 音乐文件夹（电脑版） | `Music/Liyue` | 放进去的音乐会自动进入曲库 |
 | 统一响度 | 关闭 | 下载时按 EBU R128 归一化 |
@@ -150,11 +150,11 @@ git clone https://github.com/wshuai190/liyue.git
 
 | 应用 | 环境 | 命令 |
 |---|---|---|
-| Android | JDK 17、Android SDK 35 | `cd android && VERSION_CODE=1 ./gradlew testReleaseUnitTest assembleRelease` |
+| Android | JDK 17、Android SDK 35 | `cd android && ./gradlew testReleaseUnitTest assembleRelease` |
 | 电脑版 | JDK 21 | `cd desktop && ./gradlew run`<br/>安装包：`packageDmg`、`packageMsi`、`packageDeb` |
 | iOS | Xcode、[XcodeGen](https://github.com/yonaskolb/XcodeGen) | `cd ios && xcodegen generate && open Liyue.xcodeproj` |
 
-Android 的 APK 需用自己的密钥签名后安装。电脑版构建时会从官方发布页下载 yt-dlp、FFmpeg 和 QuickJS，并校验 SHA-256。
+Android 的 APK 需用自己的密钥签名后安装。构建时会下载所需组件并校验 SHA-256：yt-dlp 和 QuickJS 来自官方发布页；精简版 FFmpeg 由 [`engine/ffmpeg/build.sh`](engine/ffmpeg/build.sh) 编译，来自[本仓库的发布页](https://github.com/wshuai190/liyue/releases/tag/engine-2)。
 
 ### 测试
 

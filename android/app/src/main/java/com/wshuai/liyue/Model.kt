@@ -46,7 +46,7 @@ data class DownloadItem(
     val progress: Float = -1f,        // 0..100, or -1 = busy / unknown
     val status: String = tr("排队中…", "Waiting…"),
     val uri: String? = null,
-    val quality: String = "",         // MP3 kbps it was asked for
+    val quality: String = "",         // what it is saved as, see ORIGINAL
     val batch: Boolean = false,       // gives way to downloads the user is waiting for
     val attempts: Int = 0,
     val finishedAt: Long = 0,         // wall clock, 0 while unfinished

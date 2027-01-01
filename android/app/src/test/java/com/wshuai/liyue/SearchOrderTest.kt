@@ -54,7 +54,8 @@ class VersionHintTest {
 
 class QualityTest {
     @org.junit.Test fun estimate() {
-        org.junit.Assert.assertEquals("192", DEFAULT_QUALITY)
+        org.junit.Assert.assertEquals("m4a", DEFAULT_QUALITY)
+        org.junit.Assert.assertEquals(80, estimateMb(21, DEFAULT_QUALITY))
         org.junit.Assert.assertEquals(80, estimateMb(21, "128"))
         org.junit.Assert.assertEquals(201, estimateMb(21, "320"))
         org.junit.Assert.assertEquals(3, estimateMb(1, "oops"))

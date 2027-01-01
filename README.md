@@ -51,7 +51,7 @@ The apps are not signed with a paid developer certificate, so each system asks f
 ### Keep
 
 - **Downloads that arrive tidy.** Liyue works out song, artist, show and version from messy video titles, then names, tags and files each download.
-- **Audio or video.** Save MP3 at the bitrate you choose, or MP4 video up to 4K.
+- **Original quality.** Songs are saved as the source has them, in M4A with cover and tags, and are not compressed a second time. MP3 and MP4 video up to 4K are there when you want them.
 - **No duplicates.** The same song is recognised under different titles. Bulk download skips what you already have.
 
 ### Listen
@@ -76,7 +76,7 @@ The apps are not signed with a paid developer certificate, so each system asks f
 | Library, playlists, favourites | ✓ | ✓ | ✓ |
 | System media controls | ✓ | ✓ | ✓ |
 | English and Chinese interface | ✓ | ✓ | ✓ |
-| Downloads | MP3, MP4 | MP3, MP4 | M4A |
+| Downloads | M4A, MP3, MP4 | M4A, MP3, MP4 | M4A |
 | Equalizer, bulk download, statistics | ✓ | ✓ | ✓ |
 | Automatic filing, web search, backup | ✓ | ✓ | – |
 | Optional AI features | ✓ | Library filter, lyric translation | – |
@@ -133,7 +133,7 @@ Liyue works without any setup. Everything here is optional and found in Settings
 | Setting | Default | Notes |
 |---|---|---|
 | Language | System | English or Chinese |
-| MP3 quality | 192 kbps | |
+| Audio format (Android, desktop) | Original, M4A | Or MP3 at 128 to 320 kbps, for devices that cannot play M4A |
 | MP4 video (Android, desktop) | 1080p | Up to 4K, when the source offers it |
 | Music folder (desktop) | `Music/Liyue` | Any music you put there joins the library |
 | Even out loudness | Off | EBU R128 normalisation while downloading |
@@ -150,11 +150,11 @@ git clone https://github.com/wshuai190/liyue.git
 
 | App | Requires | Commands |
 |---|---|---|
-| Android | JDK 17, Android SDK 35 | `cd android && VERSION_CODE=1 ./gradlew testReleaseUnitTest assembleRelease` |
+| Android | JDK 17, Android SDK 35 | `cd android && ./gradlew testReleaseUnitTest assembleRelease` |
 | Desktop | JDK 21 | `cd desktop && ./gradlew run`<br/>Installers: `packageDmg`, `packageMsi`, `packageDeb` |
 | iOS | Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) | `cd ios && xcodegen generate && open Liyue.xcodeproj` |
 
-Sign the Android APK with your own key before installing it. The desktop build downloads yt-dlp, FFmpeg and QuickJS from their official releases and checks their SHA-256 hashes.
+Sign the Android APK with your own key before installing it. The builds download what they include and check its SHA-256 hash: yt-dlp and QuickJS from their official releases, and a small FFmpeg made by [`engine/ffmpeg/build.sh`](engine/ffmpeg/build.sh) from [this repository's releases](https://github.com/wshuai190/liyue/releases/tag/engine-2).
 
 ### Tests
 

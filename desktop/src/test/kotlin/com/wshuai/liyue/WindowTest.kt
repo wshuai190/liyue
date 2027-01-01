@@ -161,10 +161,8 @@ class WindowTest {
 
     @Test fun f2_videoShowsItsPicture() {
         val file = File(Storage.root(App.instance), "clip.mp4")
-        val p = Engine.ffmpeg(listOf("-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=size=640x360:rate=25:duration=12", "-f", "lavfi", "-i", "sine=frequency=330:duration=12",
-            "-c:v", "libopenh264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-metadata", "title=Harbour Walk", file.path)).redirectErrorStream(true).start()
-        val text = p.inputStream.bufferedReader().readText()
-        check(p.waitFor() == 0) { text }
+        // A test picture with a tone, 12 seconds, made with FFmpeg's testsrc and sine.
+        javaClass.getResourceAsStream("/clip.mp4")!!.use { input -> file.outputStream().use { input.copyTo(it) } }
         window(Page.LIBRARY) {
             onNodeWithContentDescription("Scan again").performClick()
             click("Harbour Walk")
@@ -246,6 +244,23 @@ class WindowTest {
             I18n.setMode(App.instance, I18n.CHINESE)
         }
 
+        private fun picture(file: File, colours: List<Int>) {
+            val image = java.awt.image.BufferedImage(400, 400, java.awt.image.BufferedImage.TYPE_INT_RGB)
+            image.createGraphics().run { paint = java.awt.GradientPaint(0f, 0f, java.awt.Color(colours[0]), 400f, 400f, java.awt.Color(colours[1])); fillRect(0, 0, 400, 400); dispose() }
+            javax.imageio.ImageIO.write(image, "png", file)
+        }
+
+        private fun tone(file: File, hertz: Int, seconds: Int) {
+            val rate = 44_100
+            val bytes = ByteArray(rate * seconds * 2)
+            for (n in 0 until rate * seconds) {
+                val v = (kotlin.math.sin(2 * Math.PI * hertz * n / rate) * 4_000).toInt()
+                bytes[2 * n] = v.toByte(); bytes[2 * n + 1] = (v shr 8).toByte()
+            }
+            val format = javax.sound.sampled.AudioFormat(rate.toFloat(), 16, 1, true, false)
+            javax.sound.sampled.AudioSystem.write(javax.sound.sampled.AudioInputStream(bytes.inputStream(), format, (rate * seconds).toLong()), javax.sound.sampled.AudioFileFormat.Type.WAVE, file)
+        }
+
         @BeforeClass @JvmStatic fun music() {
             val root = Storage.root(App.instance)
             check("liyue-test" in root.path) { "refusing to write test music to $root" }
@@ -258,8 +273,10 @@ class WindowTest {
             val songs = listOf(Triple("Morning Rain", 6, "0x4F378B:0x1D6F8A"), Triple("River Lights", 8, "0xE07A5F:0x3D405B"), Triple("Paper Lanterns", 8, "0xC1440E:0xF2CC8F"))
             songs.forEachIndexed { i, (name, seconds, colours) ->
                 val cover = File(App.instance.cacheDir, "cover$i.png")
-                make("-f", "lavfi", "-i", "gradients=size=400x400:c0=${colours.substringBefore(':')}:c1=${colours.substringAfter(':')}:x0=0:y0=0:x1=400:y1=400:duration=1:speed=0.00001", "-frames:v", "1", "-update", "1", cover.path)
-                make("-f", "lavfi", "-i", "sine=frequency=${440 + i * 110}:duration=$seconds", "-i", cover.path, "-map", "0:a", "-map", "1:v", "-c:v", "mjpeg", "-id3v2_version", "3",
+                picture(cover, colours.split(':').map { it.removePrefix("0x").toInt(16) })
+                val sound = File(App.instance.cacheDir, "sound$i.wav")
+                tone(sound, 440 + i * 110, seconds)
+                make("-i", sound.path, "-i", cover.path, "-map", "0:a", "-map", "1:v", "-c:v", "mjpeg", "-id3v2_version", "3",
                     "-disposition:v", "attached_pic", "-metadata", "title=$name", "-metadata", "artist=Liyue Demo", File(root, "$name.mp3").path)
             }
             I18n.setMode(App.instance, I18n.ENGLISH)

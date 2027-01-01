@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -159,17 +160,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         searchJob = viewModelScope.launch {
             _search.value = SearchUi(loading = true)
             try {
-                App.instance.ready.await()
+                // Words are searched without the engine; links need it.
+                if (!plain) App.instance.ready.await()
                 val r = withContext(Dispatchers.IO) { orderResults(q, Sources.resolve(q)) }
                 if (plain && r.collection == null && r.tracks.size in 1..50)
                     recent.put(q, android.os.SystemClock.elapsedRealtime() to r)
                 _selected.value = emptySet()
                 _search.value = SearchUi(result = r)
+                prepare(r.tracks)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val msg = YouTubeCookies.friendlyError(e)
                 _search.value = _search.value.copy(loading = false, error = msg.take(200))
+            }
+        }
+    }
+
+    private var preparing: Job? = null
+
+    /** While YouTube refuses, finds the first results elsewhere ahead of time, so that they start at a tap. */
+    private fun prepare(found: List<Track>) {
+        preparing?.cancel()
+        if (!SecondSource.refusing()) return
+        preparing = viewModelScope.launch(Dispatchers.IO) {
+            for (t in found.filter { it.source != Source.ARCHIVE && it.url != null }.take(2)) {
+                ensureActive()
+                SecondSource.note(t.url!!, t.title, t.artist, t.durationSec)
+                runCatching { com.wshuai.liyue.player.StreamResolver.run { instead(t.url)?.let(::resolve) } }
             }
         }
     }
@@ -238,8 +256,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-/** MP3 bitrate used until the user picks another (192 kbps: small files, good enough for phone listening). */
-internal const val DEFAULT_QUALITY = "192"
+/** Used until the user picks another, see [ORIGINAL]. */
+internal const val DEFAULT_QUALITY = ORIGINAL
 
 /** Rough size of [songs] downloads at [quality] kbps, assuming four-minute songs. */
 internal fun estimateMb(songs: Int, quality: String): Int =

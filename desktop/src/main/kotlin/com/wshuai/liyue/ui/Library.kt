@@ -55,7 +55,7 @@ internal fun LibraryScreen(main: MainViewModel) {
     val scope = rememberCoroutineScope()
     val library by main.library.collectAsState()
     val stars by Favourites.stars(app).collectAsState()
-    val player by PlayerConnection.state.collectAsState()
+    val currentId by PlayerConnection.currentId.collectAsState()
     val prefs = remember { app.getSharedPreferences("local_music", 0) }
     var sort by remember { mutableStateOf(LibrarySort.of(prefs.getString("sort", null))) }
     var filter by remember { mutableStateOf("") }
@@ -123,7 +123,7 @@ internal fun LibraryScreen(main: MainViewModel) {
             itemsIndexed(shown, key = { _, t -> t.id }) { i, t ->
                 val star = t.uri.toString() in stars
                 SongRow(t.title, listOfNotNull(t.artist.ifBlank { null }, t.album, if (t.isVideo) tr("视频", "Video") else null).joinToString(" · "), t.id.toString(), length(t.durationMs),
-                    player.current?.mediaId == t.id.toString(), { if (selected.isEmpty()) main.play(shown, i) else selected = selected.flip(t.id) }, t.id in selected,
+                    currentId == t.id.toString(), { if (selected.isEmpty()) main.play(shown, i) else selected = selected.flip(t.id) }, t.id in selected,
                     menu = listOf(tr("选择", "Select") to { selected = selected.flip(t.id) }) + songMenu(main, t) { deleting = listOf(it) }) { hovered ->
                     if (hovered) Act(Icons.AutoMirrored.Filled.PlaylistAdd, tr("加入队列", "Add to queue")) { PlayerConnection.addToQueue(app, t) }
                     if (hovered || star) Act(if (star) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, tr("收藏", "Favourite"), tint = if (star) MaterialTheme.colorScheme.primary else Muted) { Favourites.toggle(app, t.uri.toString()) }
@@ -154,7 +154,7 @@ internal fun PlaylistsScreen(main: MainViewModel) {
     val app = App.instance
     val lists by PlaylistStore.state.collectAsState()
     val library = main.library.collectAsState().value.orEmpty()
-    val player by PlayerConnection.state.collectAsState()
+    val currentId by PlayerConnection.currentId.collectAsState()
     var open by remember { mutableStateOf<String?>(null) }
     var naming by remember { mutableStateOf<Playlist?>(null) }
     val smart by produceState(emptyMap<SmartKind, List<Int>>(), library) {
@@ -193,7 +193,7 @@ internal fun PlaylistsScreen(main: MainViewModel) {
             ScrollList(Modifier.fillMaxSize().padding(top = 8.dp)) {
                 itemsIndexed(rows) { i, (ref, t) ->
                     SongRow(t?.title ?: ref!!.title, t?.artist ?: tr("文件不在曲库里", "File is not in the library"), t?.id?.toString(), t?.let { length(it.durationMs) }.orEmpty(),
-                        t != null && player.current?.mediaId == t.id.toString(), { if (t != null) main.play(playable, playable.indexOf(t)) }) { hovered ->
+                        t != null && currentId == t.id.toString(), { if (t != null) main.play(playable, playable.indexOf(t)) }) { hovered ->
                         if (hovered && own != null && ref != null) {
                             Act(Icons.Filled.KeyboardArrowUp, tr("上移", "Move up"), i > 0) { PlaylistStore.update(app) { moveInPlaylist(it, own.id, i, -1, ref) } }
                             Act(Icons.Filled.KeyboardArrowDown, tr("下移", "Move down"), i < rows.lastIndex) { PlaylistStore.update(app) { moveInPlaylist(it, own.id, i, 1, ref) } }

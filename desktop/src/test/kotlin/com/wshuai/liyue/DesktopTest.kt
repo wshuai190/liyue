@@ -101,6 +101,36 @@ class DesktopTest {
         assertEquals(606 to 1080, com.wshuai.liyue.ui.fitVideo(1080, 1920))
     }
 
+    @Test fun anUnusualTitleNeedsItsWordsAndTheSameLength() {
+        val page = "https://www.bilibili.com/video/BV1"
+        fun pick(title: String, seconds: Int, found: String, length: Int) = SecondSource.pick(listOf(SecondSource.Candidate(found, "someone", length, page)), title, "Some Channel", seconds)
+        val title = "Scheming Weasel Faster (Kevin Macleod) - Background Music (HD)"
+        assertEquals(page, pick(title, 90, "Kevin MacLeod《Scheming Weasel (faster version)》", 90))
+        assertNull("another length", pick(title, 90, "Kevin MacLeod《Scheming Weasel (faster version)》", 97))
+        assertNull("another song", pick(title, 90, "Kevin MacLeod《Sneaky Snitch》", 90))
+        assertNull("a cover version", pick(title, 90, "Kevin MacLeod Scheming Weasel faster 翻唱", 90))
+    }
+
+    @Test fun theLargestPictureThatFits() {
+        fun row(w: Int, h: Int, codec: String) = """{"width":$w,"height":$h,"bandwidth":${w * h},"codecs":"$codec","baseUrl":"https://a.example/$codec-$h"}"""
+        val json = """{"data":{"dash":{"video":[${row(1920, 1080, "avc1.64")},${row(852, 480, "avc1.64")},${row(852, 480, "hev1.1")},${row(480, 852, "av01.0")}]}}}"""
+        assertEquals(listOf("https://a.example/avc1.64-1080"), SecondSource.parseVideo(json, 1080))
+        assertEquals(listOf("https://a.example/avc1.64-480"), SecondSource.parseVideo(json, 720))
+        assertEquals(emptyList<String>(), SecondSource.parseVideo(json, 360))
+    }
+
+    @Test fun theBestSoundComesFromARegularServer() {
+        fun row(rate: Int, url: String, spare: String = "", codec: String = "mp4a.40.2") = """{"bandwidth":$rate,"codecs":"$codec","baseUrl":"$url","backupUrl":[$spare]}"""
+        fun answer(vararg rows: String) = """{"code":0,"data":{"dash":{"audio":[${rows.joinToString(",")}]}}}"""
+        val good = "https://upos-sz-mirror.bilivideo.com/b.m4s"
+        val odd = "https://x.mcdn.bilivideo.cn:4483/b.m4s"
+        val abroad = "https://upos-hz-mirrorakam.akamaized.net/b.m4s"
+        assertEquals(listOf(good, abroad, odd), SecondSource.parseSounds(answer(row(67, "https://upos-sz-mirror.bilivideo.com/a.m4s"), row(255, odd, "\"$abroad\",\"$good\""), row(900, "https://a/c.m4s", codec = "fLaC"))))
+        assertEquals(emptyList<String>(), SecondSource.parseSounds("""{"code":-404,"message":"gone"}"""))
+        assertEquals(emptyList<String>(), SecondSource.parseSounds(answer(row(1, "http://plain.example/a.m4s"))))
+        assertEquals("other sites are left to yt-dlp", emptyList<String>(), SecondSource.sounds("https://www.youtube.com/watch?v=abcdefghijk"))
+    }
+
     @Test fun namesInTitlesOfAnyLanguage() {
         fun names(title: String, artist: String = "") = songNames(title, artist)
         names("ILLIT (아일릿) '체포하겠어 (You’re Under Arrest)’ Official MV", "HYBE LABELS and ILLIT").let {
@@ -114,6 +144,8 @@ class DesktopTest {
         assertEquals(SongNames(listOf("米津玄師"), listOf("Lemon")), names("米津玄師 - Lemon"))
         assertEquals("晴天", names("周杰倫 Jay Chou【晴天 Sunny Day】-Official Music Video", "周杰倫 Jay Chou").songs.first())
         assertEquals(listOf("Despacito"), names("Luis Fonsi - Despacito ft. Daddy Yankee").songs)
+        assertEquals(SongNames(listOf("Kevin Macleod", "Kevin MacLeod Archive"), listOf("Carefree")), names("Kevin Macleod: Carefree", "Kevin MacLeod Archive"))
+        assertEquals(SongNames(listOf("Kevin MacLeod", "EricArchive"), listOf("Scheming Weasel")), names("Kevin MacLeod ~ Scheming Weasel (faster version)", "EricArchive").let { it.copy(songs = it.songs.take(1)) })
     }
 
     @Test fun secondSourceMustBeTheSameSong() {

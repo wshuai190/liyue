@@ -10,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.thread
 
 // Playing before a download has finished: a public video page is resolved to its audio stream
 // with the same engine that downloads it, and the player reads that stream directly.
@@ -39,10 +40,10 @@ internal fun streamThumbnail(pageUrl: String): String? =
 
 /**
  * When a resolved address stops working: stream addresses carry their own expiry in an
- * `expire=` parameter (epoch seconds); two minutes are kept in hand. Without one, 20 minutes.
+ * `expire=` or `deadline=` parameter (epoch seconds); two minutes are kept in hand. Without one, 20 minutes.
  */
 internal fun streamExpiry(url: String, now: Long): Long {
-    val stated = Regex("[?&/]expire[=/](\\d{9,11})").find(url)?.groupValues?.get(1)?.toLongOrNull()
+    val stated = Regex("[?&/](?:expire|deadline)[=/](\\d{9,11})").find(url)?.groupValues?.get(1)?.toLongOrNull()
     return if (stated != null) stated * 1000 - 120_000 else now + 20 * 60_000
 }
 
@@ -72,8 +73,8 @@ internal object StreamResolver {
     @Volatile var onSecondSource: (page: String) -> Unit = {}
 
     fun invalidate(pageUrl: String) {
-        cache.remove(pageUrl)
-        SecondSource.known(pageUrl)?.let(cache::remove)
+        // Whatever went wrong there, another server gets the next try.
+        listOfNotNull(pageUrl, SecondSource.known(pageUrl)).forEach { p -> cache.remove(p)?.let { SecondSource.avoid(it.url) } }
     }
 
     /**
@@ -84,11 +85,22 @@ internal object StreamResolver {
     @Throws(IOException::class)
     fun resolve(pageUrl: String): StreamAddress = lookUp(pageUrl)
 
+    /** The same song elsewhere, while YouTube refuses this network; null to ask the page itself. Blocking. */
+    fun instead(pageUrl: String): String? = SecondSource.known(pageUrl) ?: if (isYouTube(pageUrl) && SecondSource.refusing()) {
+        tryAgain(pageUrl)
+        runCatching { SecondSource.find(pageUrl) }.getOrNull()
+    } else null
+
+    /** Asks YouTube in the background now and then while it refuses, so that it is used again once it answers. */
+    fun tryAgain(pageUrl: String) {
+        if (isYouTube(pageUrl) && SecondSource.timeToTry())
+            thread(isDaemon = true) { try { lookUp(pageUrl) } catch (e: Exception) { SecondSource.refused(e) } }
+    }
+
     /** Like [resolve], but falls back to the same song elsewhere when YouTube refuses this network. */
     @Throws(IOException::class)
     fun resolveAnywhere(pageUrl: String): StreamAddress {
-        // Once YouTube has refused, waiting for it to refuse every other song too only takes time.
-        val instead = SecondSource.known(pageUrl) ?: if (isYouTube(pageUrl) && SecondSource.refusing()) runCatching { SecondSource.find(pageUrl) }.getOrNull() else null
+        val instead = instead(pageUrl)
         if (instead != null) return lookUp(instead)
         return try {
             lookUp(pageUrl)
@@ -104,7 +116,8 @@ internal object StreamResolver {
         synchronized(locks.getOrPut(pageUrl) { Any() }) {
             cache[pageUrl]?.takeIf { it.expiresAt > System.currentTimeMillis() }?.let { return it }
             val began = System.currentTimeMillis()
-            val found = try {
+            val direct = SecondSource.sounds(pageUrl).firstOrNull()?.let { StreamAddress(it, SecondSource.headers, streamExpiry(it, System.currentTimeMillis())) }
+            val found = direct ?: try {
                 runBlocking { App.instance.ready.await() }
                 fun ask(vararg extra: String): StreamAddress? {
                     val request = YoutubeDLRequest(pageUrl)
@@ -127,6 +140,7 @@ internal object StreamResolver {
             } ?: throw IOException(tr("这个页面没有可播放的音频", "This page has no playable audio"))
             android.util.Log.i("LiyueStream", "resolved in ${System.currentTimeMillis() - began} ms: ${Uri.parse(found.url).host} headers=${found.headers.keys}")
             cache[pageUrl] = found
+            if (isYouTube(pageUrl)) SecondSource.welcome()
             if (cache.size > 64) cache.entries.removeIf { it.value.expiresAt < System.currentTimeMillis() }
             return found
         }

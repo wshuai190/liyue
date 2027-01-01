@@ -3,17 +3,17 @@ import java.security.MessageDigest
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
-    id("org.jetbrains.kotlin.jvm") version "2.1.0"
-    id("org.jetbrains.kotlin.plugin.compose") version "2.1.0"
-    id("org.jetbrains.compose") version "1.7.3"
+    id("org.jetbrains.kotlin.jvm") version "2.2.21"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.2.21"
+    id("org.jetbrains.compose") version "1.10.3"
 }
 
-val appVersion = "1.1.1"
+val appVersion = "1.2.0"
 
 // ---- Code shared with the Android app: these files are compiled from its source folder as they are. ----
 val androidSources = "../android/app/src/main/java"
 val sharedFiles = listOf(
-    "BulkDownload", "Backup", "Catalog", "Charts", "CleanTags", "DiscoveryLinks", "DownloadQueue", "DownloadStore",
+    "BulkDownload", "Backup", "Catalog", "Charts", "CleanTags", "DirectDownload", "DiscoveryLinks", "DownloadQueue", "DownloadStore",
     "I18n", "Keenable", "MainViewModel", "MediaError", "Model", "OpenSearch", "OpenTransfer", "RadioHistory", "Recommend",
     "SearchHistory", "SearchOrder", "SecondSource", "Sources", "VideoQuality", "YouTubeCookies", "ai/AiEngine", "ai/AiFeatures",
     "player/Browse", "player/Categories", "player/Favourites", "player/Format", "player/Hanzi", "player/LakeTime",
@@ -50,10 +50,31 @@ kotlin {
     }
 }
 
+val allIcons = "org.jetbrains.compose.material:material-icons-extended-desktop:1.7.3"
+val iconLibrary by configurations.creating { isTransitive = false }
+
+/** The icons that the compiled app refers to, taken out of the 36 MB library. */
+val slimIcons by tasks.registering(Jar::class) {
+    val classes = tasks.named("compileKotlin").map { it.outputs.files }
+    inputs.files(classes)
+    archiveFileName = "icons.jar"
+    destinationDirectory = layout.buildDirectory.dir("slim")
+    val used by lazy {
+        val name = Regex("androidx/compose/material/icons/[a-z/]+/[A-Za-z0-9_]+Kt")
+        classes.get().asFileTree.filter { it.extension == "class" }.flatMap { f -> name.findAll(f.readText(Charsets.ISO_8859_1)).map { it.value } }.toSet()
+    }
+    from({ iconLibrary.map { zipTree(it) } }) { include { it.isDirectory || it.path.removeSuffix(".class") in used } }
+    includeEmptyDirs = false
+}
+
 dependencies {
+    iconLibrary(allIcons)
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
-    implementation(compose.materialIconsExtended)
+    // Thousands of icons, of which the app contains the few it uses, see slimIcons.
+    implementation("org.jetbrains.compose.material:material-icons-core:1.7.3")
+    compileOnly(allIcons)
+    runtimeOnly(files(slimIcons))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.mpatric:mp3agic:0.9.1")
@@ -70,27 +91,28 @@ dependencies {
 class Part(val url: String, val sha256: String, val zipped: Boolean, val target: String)
 
 val ytDlp = "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12"
-val ffmpeg = "https://repo1.maven.org/maven2/org/bytedeco/ffmpeg/7.1.1-1.5.12/ffmpeg-7.1.1-1.5.12"
+// Made by engine/ffmpeg/build.sh in this repository, with only the parts that the app uses.
+val ffmpeg = "https://github.com/wshuai190/liyue/releases/download/engine-2/ffmpeg"
 val quickJs = "https://github.com/quickjs-ng/quickjs/releases/download/v0.19.0"
 val engines = mapOf(
     "macos-arm64" to listOf(
         Part("$ytDlp/yt-dlp_macos.zip", "29148ce37b511c90c7df1972b0c42746b20eef22dfc307224a1364ca3b5e1991", true, "yt-dlp"),
-        Part("$ffmpeg-macosx-arm64.jar", "77261ee565fdd9dbc691a8912f6d5c14457cca6ae162a4666cacdb6756a273b0", true, "ffmpeg"),
+        Part("$ffmpeg-macos-arm64.zip", "d039eae0488a8ce8e6b54e51d452dded95b9f800ff2284af48e2346172caf7d1", true, "ffmpeg"),
         Part("$quickJs/qjs-darwin-arm64", "7d5cb645b74e3c3f69b5b3b1c0467851d8d6e597c6edff12f60492a5af09e662", false, "qjs"),
     ),
     "macos-x64" to listOf(
         Part("$ytDlp/yt-dlp_macos.zip", "29148ce37b511c90c7df1972b0c42746b20eef22dfc307224a1364ca3b5e1991", true, "yt-dlp"),
-        Part("$ffmpeg-macosx-x86_64.jar", "6494ead60e210b038071f3f5403bfd08b62fb10eab9fb6cabc4fce944ab6e38c", true, "ffmpeg"),
+        Part("$ffmpeg-macos-x64.zip", "6cd5a384a64dca1e7f1bf7d8488ccc8a9321ec97687853e486c791f852981313", true, "ffmpeg"),
         Part("$quickJs/qjs-darwin-x86_64", "e1238931b00aa6957cd47d87708d01004c316be42e35bc973e54b519f75ea0a1", false, "qjs"),
     ),
     "windows-x64" to listOf(
         Part("$ytDlp/yt-dlp_win.zip", "838224680e56894d2873fad6441c29a6f52641d96f7ecfd03dd3c799be53a9d7", true, "yt-dlp"),
-        Part("$ffmpeg-windows-x86_64.jar", "6a393c77e158d2d32aff3f985c4a8d2e7650cea7cc425cce703f90b3b3cf6cd5", true, "ffmpeg"),
+        Part("$ffmpeg-windows-x64.zip", "c84cb1e681c16caef55052e06c755ad409abfe4fed55da46e3f0759c27fa72ea", true, "ffmpeg"),
         Part("$quickJs/qjs-windows-x86_64.exe", "b1315b129faab4fd7fa466946289f33446917476e86cbb5ad523124318e6628c", false, "qjs.exe"),
     ),
     "linux-x64" to listOf(
         Part("$ytDlp/yt-dlp_linux.zip", "37490532c844b62736f0625b355ef7af7f9006ffc7a7fcb51a4a0edd07294367", true, "yt-dlp"),
-        Part("$ffmpeg-linux-x86_64.jar", "cd1a18c46127f983d7cf14a41e6161c73bcafb1b985e350d06e73213ed6854fa", true, "ffmpeg"),
+        Part("$ffmpeg-linux-x64.zip", "c905992bb591da7d7374b1773966dabd55aa84a5ad183cdfcc775a1d6374679d", true, "ffmpeg"),
         Part("$quickJs/qjs-linux-x86_64", "a3ccc5e977de30b9441a9100fa07479f2e307330d9df6cd62dec0ea7e14393cb", false, "qjs"),
     ),
 )
@@ -101,6 +123,18 @@ val platform = run {
         "mac" in os -> if (arm) "macos-arm64" else "macos-x64"
         "win" in os -> "windows-x64"
         else -> "linux-x64"
+    }
+}
+
+/** The macOS release of yt-dlp holds everything for two kinds of processor, and Python itself four times over. */
+fun Task.slimPython(dir: File, arch: String) {
+    val inner = File(dir, "_internal")
+    if (File(inner, "Python").isFile) File(inner, "Python.framework").deleteRecursively()
+    dir.walk().filter { it.isFile }.toList().forEach { f ->
+        fun run(vararg command: String): Boolean = ProcessBuilder(*command).redirectErrorStream(true).start().let { it.inputStream.readBytes(); it.waitFor() == 0 }
+        val thin = File(f.path + ".thin")
+        // lipo fails for anything that is not such a double file, which then stays as it is.
+        if (run("lipo", f.path, "-thin", arch, "-output", thin.path)) { f.delete(); thin.renameTo(f) } else thin.delete()
     }
 }
 
@@ -122,20 +156,10 @@ val fetchEngine by tasks.registering {
             check(sha(file) == part.sha256) { "Checksum of ${file.name} does not match: ${sha(file)}" }
             when {
                 !part.zipped -> copy { from(file); into(File(out, "qjs")); rename { part.target } }
-                part.target == "ffmpeg" -> copy {
-                    // Only the programs and the libraries they load; the rest are Java bindings.
-                    from(zipTree(file)) {
-                        include("org/bytedeco/ffmpeg/*/*")
-                        exclude("**/*jni*")
-                        // The Linux build names two of its own libraries differently from how it loads them.
-                        eachFile { path = if (name == "libva.so" || name == "libva-drm.so") "$name.2" else name }
-                        includeEmptyDirs = false
-                    }
-                    into(File(out, "ffmpeg"))
-                }
                 else -> copy { from(zipTree(file)); into(File(out, part.target)) }
             }
         }
+        if (platform.startsWith("macos")) slimPython(File(out, "yt-dlp"), if (platform.endsWith("arm64")) "arm64" else "x86_64")
         out.walk().filter { it.isFile }.forEach { it.setExecutable(true, false) }
     }
 }
@@ -161,7 +185,6 @@ val panelTest by tasks.registering(Test::class) {
 tasks.test {
     filter { excludeTestsMatching("*.PanelTest") }
     dependsOn(fetchEngine)
-    maxParallelForks = 2
     val work = layout.buildDirectory.dir("liyue-test").get().asFile
     doFirst { work.deleteRecursively() }
     systemProperty("compose.application.resources.dir", layout.projectDirectory.dir("engine/unpacked").asFile.path)
@@ -172,13 +195,18 @@ tasks.test {
     systemProperty("liyue.online", providers.gradleProperty("online").isPresent.toString())
     systemProperty("liyue.query", providers.gradleProperty("online").getOrElse(""))
     systemProperty("java.awt.headless", "true")
+    // Tests expect Chinese texts unless they choose a language themselves.
+    systemProperty("user.language", "zh")
     testLogging { events("passed", "failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; showStandardStreams = true }
 }
 
 compose.desktop {
     application {
         mainClass = "com.wshuai.liyue.MainKt"
-        jvmArgs += listOf("-Xmx512m", "-Dliyue.version=$appVersion")
+        // Sized for a player that idles most of the time: a small collector that gives memory back, the quick
+        // compiler only, and two screen buffers instead of three.
+        jvmArgs += listOf("-Xmx384m", "-Xms24m", "-XX:+UseSerialGC", "-XX:MinHeapFreeRatio=15", "-XX:MaxHeapFreeRatio=30",
+            "-XX:TieredStopAtLevel=1", "-XX:ReservedCodeCacheSize=48m", "-Dskiko.buffering=DOUBLE", "-Dskiko.gpu.resourceCacheLimit=50331648", "-Dliyue.version=$appVersion")
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "Liyue"

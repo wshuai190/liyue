@@ -1,10 +1,12 @@
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val ciVersionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
+val ciVersionCode = (System.getenv("VERSION_CODE") ?: "18").toInt()
 val keystoreFile: String? = System.getenv("KEYSTORE_FILE")
 
 android {
@@ -16,7 +18,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = ciVersionCode
-        versionName = "1.0.$ciVersionCode"
+        versionName = "1.1.${ciVersionCode - 18}"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -35,7 +37,10 @@ android {
         // Installs next to the released app instead of clashing with its signature.
         debug { applicationIdSuffix = ".debug" }
         release {
-            isMinifyEnabled = false
+            // Leaves out what the app never calls: most of the icon library and large parts of others.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (keystoreFile != null) signingConfigs.getByName("release")
             else signingConfigs.getByName("debug")
         }
@@ -45,8 +50,8 @@ android {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64")
-            isUniversalApk = true
+            include("arm64-v8a", "x86_64")
+            isUniversalApk = false
         }
     }
 
@@ -60,12 +65,37 @@ android {
     buildFeatures {
         compose = true
     }
+    sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("ffmpeg"))
     packaging {
         // yt-dlp / python / ffmpeg are shipped as native libs and must be extracted on install
         jniLibs { useLegacyPackaging = true }
         resources { excludes += setOf("META-INF/*.kotlin_module", "META-INF/DEPENDENCIES") }
     }
 }
+
+/** The FFmpeg that engine/ffmpeg/build.sh made, from a release of this repository. */
+val fetchFfmpeg by tasks.registering {
+    val parts = mapOf(
+        "arm64-v8a" to ("ffmpeg-android-arm64.zip" to "b5f81287818aa7db29292b118c17dddc9c459398577015213d33bcaf69f2bc82"),
+        "x86_64" to ("ffmpeg-android-x64.zip" to "d78643e9b2851131c4cd8350f6c34f0f92333f833ca0487191b96bd1a4913c4d"),
+    )
+    val out = layout.buildDirectory.dir("ffmpeg").get().asFile
+    val kept = rootProject.file(".gradle/ffmpeg")
+    inputs.property("parts", parts.toString())
+    outputs.dir(out)
+    doLast {
+        kept.mkdirs()
+        parts.forEach { (abi, part) ->
+            val (name, sha) = part
+            fun hash(f: File) = MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
+            val zip = File(kept, sha.take(12) + "-" + name)
+            if (!zip.exists() || hash(zip) != sha) uri("https://github.com/wshuai190/liyue/releases/download/engine-2/$name").toURL().openStream().use { i -> zip.outputStream().use { i.copyTo(it) } }
+            check(hash(zip) == sha) { "Checksum of $name does not match" }
+            copy { from(zipTree(zip)) { include("*.so") }; into(File(out, abi)) }
+        }
+    }
+}
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach { dependsOn(fetchFfmpeg) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
@@ -80,9 +110,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
-    // yt-dlp + python + ffmpeg for Android
+    // yt-dlp + python for Android; FFmpeg is our own small build, see fetchFfmpeg
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
-    implementation("io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1")
 
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

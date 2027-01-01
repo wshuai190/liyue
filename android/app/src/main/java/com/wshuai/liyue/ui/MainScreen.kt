@@ -143,11 +143,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.ui.platform.LocalContext
 
 private val QUALITIES get() = listOf(
-    "320" to tr("320 kbps · 音质最好，每首约 10 MB", "320 kbps · best quality, about 10 MB per song"),
-    "256" to "256 kbps",
-    "192" to tr("192 kbps · 默认，每首约 6 MB", "192 kbps · default, about 6 MB per song"),
-    "128" to tr("128 kbps · 每首约 4 MB", "128 kbps · about 4 MB per song"),
-    "96" to tr("96 kbps · 文件最小", "96 kbps · smallest files"),
+    com.wshuai.liyue.ORIGINAL to tr("原始音质 M4A · 推荐，不转码，每首约 4 MB", "Original sound, M4A · recommended, not converted, about 4 MB per song"),
+    "320" to tr("MP3 320 kbps · 每首约 10 MB", "MP3 320 kbps · about 10 MB per song"),
+    "192" to tr("MP3 192 kbps · 每首约 6 MB", "MP3 192 kbps · about 6 MB per song"),
+    "128" to tr("MP3 128 kbps · 每首约 4 MB", "MP3 128 kbps · about 4 MB per song"),
 )
 
 /** Headset, Bluetooth and TV-remote media keys work anywhere in the app. */
@@ -412,9 +411,9 @@ private fun SearchTab(vm: MainViewModel, onShowDownloads: () -> Unit) {
                         onDownload = { vm.download(listOf(t)) },
                         onPlayDevice = { vm.playDownloadedTrack(t) },
                         onStream = t.url?.let { page -> {
+                            com.wshuai.liyue.SecondSource.note(page, t.title, t.artist, t.durationSec)
                             PlayerConnection.playStreams(streamCtx, listOf(
                                 com.wshuai.liyue.player.StreamItem(t.title, t.artist, page)))
-                            com.wshuai.liyue.SecondSource.note(page, t.title, t.artist, t.durationSec)
                         } },
                     )
                 }
@@ -504,7 +503,7 @@ private fun EmptySearch() {
             Text(it, color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 3.dp))
         }
         Spacer(Modifier.height(14.dp))
-        Text(tr("保存为带封面的 MP3，也可以存 MP4 视频。", "Saved as MP3 with cover art, or as MP4 video."), color = Accent, style = MaterialTheme.typography.bodyMedium)
+        Text(tr("按原始音质保存，带封面；也可以存 MP4 视频。", "Saved in original quality with cover art, or as MP4 video."), color = Accent, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -821,10 +820,10 @@ private fun SettingsSheet(vm: MainViewModel, keys:()->Unit, onDismiss: () -> Uni
 
             SettingsSection(tr("下载", "Downloads")) {
                 Text(
-                    tr("MP3 音质", "MP3 quality"), style = MaterialTheme.typography.bodySmall, color = Muted,
+                    tr("音频格式（转成 MP3 会再压缩一次，只适合不支持 M4A 的老设备）", "Audio format (an MP3 is compressed a second time; only for old devices that cannot play M4A)"), style = MaterialTheme.typography.bodySmall, color = Muted,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
                 )
-                QUALITIES.forEach { (value, label) ->
+                (QUALITIES + listOf("256", "96").filter { it == quality }.map { it to "MP3 $it kbps" }).forEach { (value, label) ->
                     Row(
                         Modifier.fillMaxWidth()
                             .selectable(selected = quality == value, role = Role.RadioButton) { vm.setQuality(value) }

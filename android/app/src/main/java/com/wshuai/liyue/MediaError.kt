@@ -30,7 +30,7 @@ internal fun mediaError(raw:String):String?{
         "video unavailable" in s || "not available" in s && "format" !in s || "has been removed" in s -> tr("来源内容已不可用", "No longer available at the source")
         "requested format is not available" in s || "no video formats" in s -> tr("来源没有可下载的音频", "The source has no downloadable audio")
         "unsupported url" in s -> tr("不支持这个链接", "This link is not supported")
-        "postprocessing" in s || "ffmpeg" in s -> tr("转换 MP3 失败", "Could not convert to MP3")
+        "postprocessing" in s || "ffmpeg" in s -> tr("处理音频失败", "Could not process the audio")
         "could not create file" in s || "could not write file" in s -> tr("无法写入音乐文件夹", "Could not write to the music folder")
         else -> null
     }

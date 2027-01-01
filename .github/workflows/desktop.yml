@@ -53,6 +53,11 @@ jobs:
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           mkdir -p out
           for f in build/compose/binaries/${{ matrix.files }}; do cp "$f" "out/Liyue-Desktop-$VERSION-${{ matrix.name }}.${f##*.}"; done
+          # Packed once more with the better method that macOS 10.15 and later read.
+          if [ "$RUNNER_OS" = macOS ]; then
+            for f in out/*.dmg; do hdiutil convert "$f" -quiet -format ULMO -o "$RUNNER_TEMP/small.dmg" && mv "$RUNNER_TEMP/small.dmg" "$f"; done
+          fi
+          ls -l out
       - name: Portable version
         if: runner.os == 'Windows'
         shell: pwsh

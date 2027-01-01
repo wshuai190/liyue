@@ -10,7 +10,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import java.io.File
 
-/** Saves finished MP3s into the phone's public Music/MusicDownloader folder, and videos into Movies/MusicDownloader. */
+/** Saves finished songs into the phone's public Music/MusicDownloader folder, and videos into Movies/MusicDownloader. */
 object Storage {
     const val ROOT = "MusicDownloader"
     val displayPath: String get() = "Music/$ROOT"
@@ -20,7 +20,7 @@ object Storage {
     fun isVideo(name: String) = name.endsWith(".mp4", ignoreCase = true)
     // Android only lets videos into its video folders, and music into its music folders.
     private fun top(name: String) = if (isVideo(name)) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_MUSIC
-    private fun mime(name: String) = if (isVideo(name)) "video/mp4" else "audio/mpeg"
+    private fun mime(name: String) = if (isVideo(name)) "video/mp4" else if (name.endsWith(".m4a", ignoreCase = true)) "audio/mp4" else "audio/mpeg"
     private fun collection(name: String): Uri = if (isVideo(name)) MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         else MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
 

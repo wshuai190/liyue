@@ -3,7 +3,6 @@ package com.wshuai.liyue
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -28,9 +27,10 @@ class App : Application() {
         createNotificationChannel()
 
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            // Versions up to 1.0.17 unpacked another FFmpeg here; its libraries would be loaded instead of the app's own.
+            java.io.File(noBackupFilesDir, "youtubedl-android/packages/ffmpeg").deleteRecursively()
             try {
                 YoutubeDL.getInstance().init(this@App)
-                FFmpeg.getInstance().init(this@App)
             } catch (e: Exception) {
                 prepStatus.value = tr("初始化失败：${e.message}", "Could not start: ${e.message}")
                 ready.completeExceptionally(e)

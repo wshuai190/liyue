@@ -16,7 +16,7 @@ import kotlinx.coroutines.CancellationException
 
 data class SaveResult(val uri: Uri, val existed: Boolean)
 
-/** Downloads one track with yt-dlp, and converts it to MP3 with ffmpeg unless the picture is kept (MP4). */
+/** Downloads one track with yt-dlp, as what its quality says: the original sound, an MP3 or an MP4 video. */
 object Downloader {
     // Work folders carry this process's start time, so that leftovers of a killed one are told apart.
     private val session = System.currentTimeMillis().toString(36)
@@ -51,28 +51,37 @@ object Downloader {
         if (track.source == Source.ARCHIVE) return saveOpenFile(ctx, track, cancelled, onProgress)
         val name = safeFileName(track.fileName)
         val height = videoHeight(quality)
-        val displayName = if (height != null) "$name.mp4" else "$name.mp3"
-        (Storage.find(ctx, displayName, subfolder) ?: if (height == null) findAnywhere(ctx, displayName, track.durationSec) else null)
+        val kind = fileKind(quality)
+        val displayName = "$name.$kind"
+        val names = savedNames(name, quality)
+        (names.firstNotNullOfOrNull { Storage.find(ctx, it, subfolder) }
+            ?: if (height == null) names.firstNotNullOfOrNull { findAnywhere(ctx, it, track.durationSec) } else null)
             ?.let { return SaveResult(it, true) }
 
         val tmp = File(ctx.cacheDir, "dl/$session-$jobId").apply { deleteRecursively(); mkdirs() }
         try {
             val wanted = track.url ?: "ytsearch1:${track.youtubeQuery}"
+            // Optional: bring every download to the same loudness, so sources stop differing in volume.
+            val evenOut = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("normalize", false)
+            var direct = false
             fun fetch(source: String) {
+                if (DirectDownload.song(source, quality, evenOut, tmp, cancelled, onProgress) { FfmpegTool.run(ctx, it) } != null) { direct = true; return }
+                kotlinx.coroutines.runBlocking { App.instance.ready.await() }
                 val req = YoutubeDLRequest(source)
                     .apply {
                         if (height != null) {
                             addOption("-f", videoFormat(height)).addOption("--merge-output-format", "mp4").addOption("--remux-video", "mp4")
                             return@apply
                         }
+                        if (kind == "m4a") {
+                            addOption("-f", ORIGINAL_FORMAT).addOption("-x").addOption("--audio-format", "m4a")
+                            return@apply
+                        }
                         // YouTube and Bilibili both serve sound on its own. Only if a page has no such
                         // stream is a video fetched, and then a small one.
                         addOption("-f", "bestaudio/best[height<=480]/best").addOption("-x").addOption("--audio-format", "mp3")
                             .addOption("--audio-quality", "${quality.ifBlank { DEFAULT_QUALITY }}K")
-                        // Optional: bring every download to the same loudness while it is converted
-                        // anyway (EBU R128 target -16 LUFS), so sources stop differing in volume.
-                        if (ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("normalize", false))
-                            addOption("--postprocessor-args", "ExtractAudio:-af loudnorm=I=-16:TP=-1.5:LRA=11")
+                        if (evenOut) addOption("--postprocessor-args", MP3_LOUDNESS)
                     }
                     .addOption("--embed-thumbnail")
                     .addOption("--convert-thumbnails", "jpg")
@@ -92,7 +101,7 @@ object Downloader {
                     when {
                         // Cancelled just before the process existed.
                         cancelled() -> kill(jobId)
-                        line.contains("[ExtractAudio]") -> onProgress(-1f, tr("转成 MP3…", "Converting to MP3…"))
+                        line.contains("[ExtractAudio]") -> onProgress(-1f, if (kind == "mp3") tr("转成 MP3…", "Converting to MP3…") else tr("整理音频…", "Packing the sound…"))
                         line.contains("[Merger]") -> onProgress(-1f, tr("合并画面和声音…", "Joining picture and sound…"))
                         line.contains("[EmbedThumbnail]") -> onProgress(-1f, tr("写入封面…", "Adding cover…"))
                         line.contains("[Metadata]") -> onProgress(-1f, tr("写入标签…", "Writing tags…"))
@@ -111,11 +120,14 @@ object Downloader {
                 fetch(runCatching { SecondSource.find(wanted, track.title, track.artist, track.durationSec) }.getOrNull() ?: throw e)
             }
 
-            val kind = if (height != null) "mp4" else "mp3"
             var file = tmp.listFiles()?.firstOrNull { it.extension.equals(kind, true) }
                 ?: error(tr("没有生成 ${kind.uppercase()} 文件", "No ${kind.uppercase()} file was produced"))
-            // A video keeps the page's title, which the gallery shows; only MP3 tags are cleaned.
-            if (height == null) tagsFor(track)?.let { file = writeTags(file, it) }
+            if (kind == "m4a" && evenOut && !direct) {
+                onProgress(-1f, tr("统一响度…", "Evening out the loudness…"))
+                file = FfmpegTool.change(ctx, file, "even.m4a", ::loudnessArguments)
+            }
+            // A video keeps the page's title, which the gallery shows.
+            if (height == null) tagsFor(track)?.let { file = if (kind == "m4a") FfmpegTool.tag(ctx, file, it) else writeTags(file, it) }
 
             onProgress(-1f, tr("保存中…", "Saving…"))
             if (cancelled()) throw CancellationException()

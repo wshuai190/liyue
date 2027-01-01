@@ -174,7 +174,7 @@ fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openSettings:()-
                     for(n in listOf(3,5,8,12)) FilterChip(selected=each==n,onClick={each=n},label={Text(tr("$n 首", "$n"))})
                 }
                 val kbps by main.quality.collectAsStateWithLifecycle()
-                Text(tr("共 ${list.size} 个关键词，最多 ${list.size*each} 首。按设置里的音质 $kbps kbps 保存，约占 ${estimateMb(list.size*each,kbps)} MB。", "${list.size} keyword${if(list.size==1)"" else "s"}, up to ${list.size*each} songs. Saved at $kbps kbps as set in Settings, about ${estimateMb(list.size*each,kbps)} MB."),color=Muted,style=MaterialTheme.typography.bodySmall)
+                Text(tr("共 ${list.size} 个关键词，最多 ${list.size*each} 首。保存为${qualityName(kbps)}，约占 ${estimateMb(list.size*each,kbps)} MB。", "${list.size} keyword${if(list.size==1)"" else "s"}, up to ${list.size*each} songs. Saved as ${qualityName(kbps)}, about ${estimateMb(list.size*each,kbps)} MB."),color=Muted,style=MaterialTheme.typography.bodySmall)
             }},
             confirmButton={TextButton(enabled=list.isNotEmpty() && !BulkDownload.running,onClick={
                 saved.edit().putString("bulk_words",words).putInt("bulk_each2",each).apply()

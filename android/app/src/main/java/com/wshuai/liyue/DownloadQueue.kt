@@ -109,7 +109,7 @@ object DownloadQueue {
     // ------------------------------------------------------------------ slots
 
     private fun register(item: DownloadItem) =
-        Slot(Waiting(item.jobId, item.batch), item.track.source != Source.ARCHIVE)
+        Slot(Waiting(item.jobId, item.batch), item.track.source != Source.ARCHIVE && "bilibili.com/" !in item.track.url.orEmpty() && !SecondSource.refusing())
             .also { synchronized(lock) { waiting += it } }
 
     /** Hands free slots to waiting downloads. */
@@ -218,8 +218,7 @@ object DownloadQueue {
                 }
                 val kept = settle(
                     id, if (r.existed) DlState.EXISTED else DlState.DONE,
-                    if (r.existed) tr("手机上已有 ✓", "Already on this phone ✓") else if (videoHeight(item.quality) != null) tr("已保存为 MP4 视频 ✓", "Saved as MP4 video ✓")
-                    else tr("已保存为 MP3 ✓", "Saved as MP3 ✓"), r.uri.toString(),
+                    if (r.existed) tr("手机上已有 ✓", "Already on this phone ✓") else savedText(item.quality), r.uri.toString(),
                 )
                 // Cancelled while the file was being saved: cancelling wins.
                 if (!kept && !r.existed) Downloader.discard(app, r.uri)
@@ -241,6 +240,7 @@ object DownloadQueue {
             val kind = failureKind(generateSequence<Throwable>(error) { it.cause }.take(4).joinToString(" ") { it.toString() })
             val step = retryStep(kind, failures)
             if (step == null) {
+                android.util.Log.w("Download", error.toString().takeLast(600))
                 settle(id, DlState.FAILED, tr("失败 · ", "Failed · ") + reason.take(160))
                 return
             }

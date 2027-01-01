@@ -153,8 +153,12 @@ internal fun SettingsScreen(main: MainViewModel, web: DiscoveryVM, onLanguage: (
                 Column(Modifier.weight(1f)) { Text(tr("音乐文件夹", "Music folder")); Note(folder.path) }
                 OutlinedButton({ pickFolder(folder)?.let { Storage.setRoot(app, it); folder = it; main.refreshLibrary() } }) { Text(tr("更改", "Change")) }
             }
-            Text(tr("MP3 音质", "MP3 quality"))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("128", "192", "256", "320").forEach { q -> FilterChip(quality == q, { main.setQuality(q) }, { Text("$q kbps") }) } }
+            Text(tr("音频格式", "Audio format"))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(quality == ORIGINAL, { main.setQuality(ORIGINAL) }, { Text(tr("原始音质 M4A", "Original sound, M4A")) })
+                listOf("128", "192", "256", "320").forEach { q -> FilterChip(quality == q, { main.setQuality(q) }, { Text("MP3 $q") }) }
+            }
+            Note(tr("原始音质不转码，音质最好、文件也小。MP3 会再压缩一次，只适合不支持 M4A 的老设备。", "Original sound is not converted: best quality and small files. An MP3 is compressed a second time; only for old devices that cannot play M4A."))
             var video by remember { mutableStateOf(videoQuality(app)) }
             Text(tr("MP4 视频最高清晰度", "Largest MP4 video"))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { VIDEO_HEIGHTS.forEach { h ->
@@ -222,7 +226,7 @@ internal fun SettingsScreen(main: MainViewModel, web: DiscoveryVM, onLanguage: (
             }
         }
         Section(tr("关于", "About")) {
-            Note("Liyue ${App.version} · yt-dlp ${engine ?: "…"} · FFmpeg 7.1.1 (LGPL) · QuickJS")
+            Note("Liyue ${App.version} · yt-dlp ${engine ?: "…"} · FFmpeg 8.1.4 (LGPL) · QuickJS")
             Note("https://github.com/wshuai190/liyue")
         }
     }

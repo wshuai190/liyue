@@ -125,6 +125,10 @@ object PlayerConnection {
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state
 
+    /** Media id of the current song. Lists follow this instead of [state], which changes four times a second. */
+    private val _currentId = MutableStateFlow<String?>(null)
+    val currentId: StateFlow<String?> = _currentId
+
     private val recorder by lazy { PlayRecorder(App.instance, Facade) }
     private object Facade : Player {
         override val currentMediaItem get() = queue.current?.let { MediaItem(it.mediaId, MediaMetadata(it.title, it.artist)) }
@@ -199,6 +203,7 @@ object PlayerConnection {
             positionMs = position, durationMs = (s?.durationMs ?: 0L).takeIf { it > 0 } ?: knownDuration,
             shuffle = queue.shuffle, repeatMode = repeat, volume = volume, speed = speed, message = message,
         )
+        _currentId.value = queue.current?.mediaId
         if (before.isPlaying != playing) recorder.onIsPlayingChanged(playing)
         recorder.onEvents(Facade, Player.Events())
     }

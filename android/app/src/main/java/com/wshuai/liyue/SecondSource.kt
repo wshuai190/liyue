@@ -5,12 +5,15 @@ import com.wshuai.liyue.player.localSearchKey
 import com.wshuai.liyue.player.lyricQuery
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import java.io.File
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+import kotlinx.coroutines.CancellationException
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONException
@@ -24,7 +27,9 @@ private val decoration = Regex("(?i)official|\\bm/?v\\b|music video|audio|lyrics
 private val label = Regex("(?i)\\b(labels?|records|entertainment|music|official|channel|topic|vevo|tv)\\b|频道|唱片|娱乐")
 // An apostrophe inside a word ("You’re") is no quotation mark: one opens after a space and closes before one.
 private val quoted = Regex("(?:^|[\\s)）\\]】|｜-])['‘’\"“”](.{2,80}?)['‘’\"“”](?=$|[\\s(（\\[【|｜,.!-])|《([^《》]{1,40})》|「([^「」]{1,40})」|『([^『』]{1,40})』")
-private val dash = Regex("\\s[-–—]\\s|\\s*[|｜]\\s*")
+private val dash = Regex("\\s[-–—~～]\\s|\\s*[|｜]\\s*")
+/** "Singer: Song" counts as well when nothing else divides the title. */
+private val colon = Regex(":\\s+|：\\s*")
 private val guests = Regex("(?i)\\s(feat\\.?|ft\\.?|prod\\.?)\\s.*$")
 
 private fun squash(s: String) = localSearchKey(s).replace(Regex("[\\s\\p{P}\\p{S}]+"), "")
@@ -44,7 +49,8 @@ internal fun songNames(title: String, artist: String): SongNames {
         val singers = spellings(before).ifEmpty { after.flatMap(::spellings) }.filterNot { decoration.containsMatchIn(it) }
         if (song.isNotEmpty()) return SongNames((singers + channel).distinct(), song)
     }
-    val parts = title.split(dash).map { it.trim() }.filter { it.isNotEmpty() }
+    fun split(by: Regex) = title.split(by, 2).map { it.trim() }.filter { it.isNotEmpty() }
+    val parts = title.split(dash).map { it.trim() }.filter { it.isNotEmpty() }.takeIf { it.size >= 2 } ?: split(colon)
     if (parts.size >= 2) {
         val song = spellings(parts[1]).filterNot { squash(it.replace(decoration, "")).isEmpty() }
         if (song.isNotEmpty()) return SongNames((spellings(parts[0]) + channel).distinct(), song)
@@ -63,12 +69,28 @@ internal object SecondSource {
     private val found = ConcurrentHashMap<String, String>()
     private const val SAME_LENGTH_SEC = 25
 
-    /** While YouTube is known to refuse, the other source is asked first instead of waiting for a refusal each time. */
+    /**
+     * Whether YouTube's last answer here was a refusal, also one from before the app was last closed. The
+     * other source is then asked at once: waiting for the next refusal takes ten seconds and more.
+     */
+    fun refusing(): Boolean = refusedAt > 0 || runCatching { notes().getBoolean("refused", false) }.getOrDefault(false)
     @Volatile private var refusedAt = 0L
-    fun refusing(): Boolean = System.currentTimeMillis() - refusedAt < 10 * 60_000L
+    @Volatile private var triedAt = 0L
+
+    /** Stands for a refusal without asking again. */
+    const val REMEMBERED = "Sign in to confirm you're not a bot (remembered)"
 
     fun refused(e: Throwable): Boolean = generateSequence(e) { it.cause }.take(6).any { YouTubeCookies.isBotCheck(it.message) }
-        .also { if (it) refusedAt = System.currentTimeMillis() }
+        .also { if (it && generateSequence(e) { x -> x.cause }.take(6).none { x -> x.message == REMEMBERED }) { triedAt = System.currentTimeMillis(); refusedAt = triedAt; remember(true) } }
+
+    /** YouTube has answered: from now on it is asked first again. */
+    fun welcome() { refusedAt = 0; remember(false) }
+
+    /** True every ten minutes at most: time to see whether YouTube still refuses, for example after a change of network. */
+    fun timeToTry(): Boolean = (System.currentTimeMillis() - triedAt > 10 * 60_000L).also { if (it) triedAt = System.currentTimeMillis() }
+
+    private fun remember(refused: Boolean) { runCatching { if (notes().getBoolean("refused", false) != refused) notes().edit().putBoolean("refused", refused).apply() } }
+    private fun notes() = App.instance.getSharedPreferences("second_source", 0)
 
     /** Remembers what a page is called, so that its song can be looked up if the page itself is refused. */
     fun note(page: String, title: String, artist: String, seconds: Int? = null) {
@@ -84,7 +106,10 @@ internal object SecondSource {
 
     /** Where to get [track] from instead of its [page] right away, while YouTube is known to refuse. Blocking. */
     fun first(page: String, track: Track): String? = known(page)
-        ?: if (track.source != Source.ARCHIVE && "bilibili.com" !in page && refusing()) runCatching { find(page, track.title, track.artist, track.durationSec) }.getOrNull() else null
+        ?: if (track.source != Source.ARCHIVE && "bilibili.com" !in page && refusing()) {
+            com.wshuai.liyue.player.StreamResolver.tryAgain(page)
+            runCatching { find(page, track.title, track.artist, track.durationSec) }.getOrNull()
+        } else null
 
     /** Blocking. Null when nothing there is clearly the same song. */
     fun find(page: String, title: String, artist: String, seconds: Int?): String? {
@@ -118,16 +143,20 @@ internal object SecondSource {
     private val visitor = "${UUID.randomUUID()}infoc"
     private const val BROWSER = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
 
-    private fun search(words: String): List<Candidate> {
-        val url = "https://api.bilibili.com/x/web-interface/search/type".toHttpUrl().newBuilder()
-            .addQueryParameter("search_type", "video").addQueryParameter("keyword", words).addQueryParameter("page", "1").build()
-        val request = Request.Builder().url(url).header("User-Agent", BROWSER).header("Referer", "https://www.bilibili.com/")
-            .header("Cookie", "buvid3=$visitor").build()
+    private fun ask(path: String, vararg parameters: Pair<String, String>): String {
+        val url = "https://api.bilibili.com/x/$path".toHttpUrl().newBuilder().apply { parameters.forEach { addQueryParameter(it.first, it.second) } }.build()
+        val request = Request.Builder().url(url).header("User-Agent", BROWSER).header("Referer", HOME).header("Cookie", "buvid3=$visitor").build()
         return http.newCall(request).execute().use { r ->
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-            parseSearch(r.body!!.string())
+            r.body!!.string()
         }
     }
+
+    private fun search(words: String): List<Candidate> =
+        parseSearch(ask("web-interface/search/type", "search_type" to "video", "keyword" to words, "page" to "1"))
+
+    private const val HOME = "https://www.bilibili.com/"
+    private val video = Regex("^https://(?:www\\.|m\\.)?bilibili\\.com/video/(BV[0-9A-Za-z]{10})/?(?:\\?(.*))?$")
 
     /** The site's own search answer: titles with marked words, lengths as "3:18". */
     internal fun parseSearch(json: String): List<Candidate> = try {
@@ -150,6 +179,110 @@ internal object SecondSource {
             if (Character.isValidCodePoint(code)) String(Character.toChars(code)) else ""
         }.replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 
+    /** What the site's own player is told about a page, without signing in. */
+    internal class Details(val title: String, val uploader: String, val picture: String?, private val answer: String) {
+        val sounds get() = parseSounds(answer)
+        fun video(height: Int) = parseVideo(answer, height)
+    }
+    val headers = mapOf("User-Agent" to BROWSER, "Referer" to HOME)
+
+    /** Servers that refused; the addresses on them are tried last. Some of the site's mirrors refuse whole countries. */
+    private val unwilling = ConcurrentHashMap.newKeySet<String>()
+    fun avoid(url: String) { url.toHttpUrlOrNull()?.let { unwilling += it.host } }
+
+    /**
+     * Addresses of a Bilibili page's best sound, the most promising first. Takes about half a second,
+     * where starting yt-dlp takes three or more. Blocking; empty leaves the page to yt-dlp.
+     */
+    fun sounds(page: String): List<String> = asked(page) { id, part ->
+        val parts = JSONObject(ask("player/pagelist", "bvid" to id)).optJSONArray("data")
+        played(id, parts?.optJSONObject(part - 1))?.let(::parseSounds)
+    }.orEmpty()
+
+    /** The same with title, uploader and picture, for a file of its own. */
+    fun details(page: String): Details? = asked(page) { id, part ->
+        JSONObject(ask("web-interface/view", "bvid" to id)).optJSONObject("data")?.let { d ->
+            val parts = d.optJSONArray("pages")
+            val one = parts?.optJSONObject(part - 1)
+            val name = if ((parts?.length() ?: 0) > 1) one?.str("part").orEmpty() else ""
+            val answer = played(id, one)
+            if (answer == null || parseSounds(answer).isEmpty()) null else Details(name.ifBlank { d.str("title") }, d.optJSONObject("owner")?.str("name").orEmpty(),
+                d.str("pic").replace(Regex("^http://"), "https://").takeIf { it.startsWith("https://") }, answer)
+        }
+    }
+
+    private fun <T> asked(page: String, question: (id: String, part: Int) -> T?): T? = try {
+        video.find(page)?.let { m -> question(m.groupValues[1], Regex("(?:^|&)p=(\\d{1,4})").find(m.groupValues[2])?.groupValues?.get(1)?.toInt() ?: 1) }
+    } catch (e: IOException) {
+        null
+    } catch (e: JSONException) {
+        null
+    }
+
+    private fun played(id: String, part: JSONObject?): String? {
+        val cid = part?.optLong("cid") ?: 0L
+        return if (cid <= 0) null else ask("player/playurl", "bvid" to id, "cid" to "$cid", "fnval" to "16")
+    }
+
+    private fun streams(json: String, kind: String): List<JSONObject> {
+        val rows = JSONObject(json).optJSONObject("data")?.optJSONObject("dash")?.optJSONArray(kind)
+        return (0 until (rows?.length() ?: 0)).mapNotNull { rows!!.optJSONObject(it) }
+    }
+
+    /** The addresses of the best sound in the player's answer, regular servers first. */
+    internal fun parseSounds(json: String): List<String> =
+        addresses(streams(json, "audio").filter { it.str("codecs").startsWith("mp4a") }.maxByOrNull { it.optLong("bandwidth") })
+
+    /** The same for the largest picture up to [height]: H.264, which every device shows, before HEVC. */
+    internal fun parseVideo(json: String, height: Int): List<String> {
+        fun side(o: JSONObject) = minOf(o.optInt("width"), o.optInt("height"))
+        val fitting = streams(json, "video").filter { side(it) in 1..height }
+        val kind = listOf("avc1", "hev1", "hvc1").firstOrNull { k -> fitting.any { it.str("codecs").startsWith(k) } } ?: return emptyList()
+        return addresses(fitting.filter { it.str("codecs").startsWith(kind) }.maxWithOrNull(compareBy({ side(it) }, { it.optLong("bandwidth") })))
+    }
+
+    private fun addresses(best: JSONObject?): List<String> {
+        if (best == null) return emptyList()
+        val spare = best.optJSONArray("backupUrl")
+        return (listOf(best.str("baseUrl")) + (0 until (spare?.length() ?: 0)).map { spare!!.optString(it) })
+            .mapNotNull { url -> url.toHttpUrlOrNull()?.takeIf { it.isHttps }?.let { url to it } }
+            // Viewers' own devices also serve parts, on odd ports, and come and go.
+            .sortedBy { (_, u) -> (if (u.host in unwilling) 4 else 0) + (if (u.port != 443 || "mcdn" in u.host) 2 else 0) + (if ("akamai" in u.host) 1 else 0) }
+            .map { it.first }
+    }
+
+    private val files = http.newBuilder().callTimeout(0, TimeUnit.SECONDS).connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build()
+
+    /** Copies what is at [url] into [file]; all of it or an exception. [progress] gets percentages. Blocking. */
+    fun save(url: String, file: File, cancelled: () -> Boolean, progress: (Float) -> Unit) {
+        // Some of the servers refuse a request that names no range.
+        val request = Request.Builder().url(url).apply { headers.forEach { header(it.key, it.value) } }.header("Range", "bytes=0-").build()
+        files.newCall(request).execute().use { r ->
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            val body = r.body!!
+            val all = body.contentLength()
+            if (all > MAX_BYTES) throw IOException("too large")
+            var done = 0L
+            var told = 0
+            file.outputStream().use { out ->
+                val input = body.byteStream()
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    if (cancelled()) throw CancellationException()
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    out.write(buffer, 0, n)
+                    done += n
+                    if (done > MAX_BYTES) throw IOException("too large")
+                    val percent = if (all > 0) (done * 100 / all).toInt().coerceAtMost(99) else 0
+                    if (percent > told) { told = percent; progress(percent.toFloat()) }
+                }
+            }
+            if (done == 0L || all > 0 && done != all) throw IOException("incomplete: $done of $all")
+        }
+    }
+    private const val MAX_BYTES = 600L * 1024 * 1024
+
     private fun searchSlowly(words: String): List<Candidate> = parse(YoutubeDL.getInstance().execute(
         YoutubeDLRequest("bilisearch4:$words").addOption("--dump-json").addOption("--ignore-errors").addOption("--no-warnings").addOption("-f", "ba/b")).out)
 
@@ -162,6 +295,7 @@ internal object SecondSource {
     private val different = setOf("伴奏", "翻唱", "改编", "合集")
     private val stage = Regex("(?i)直拍|翻跳|练习室|镜面|舞蹈|编舞|打歌|舞台|人气歌谣|音银|音乐中心|现场|演唱会|fan\\s?cam|dance|choreo|mirror|practice|encore|\\bstage\\b|music ?(bank|core)|inkigayo|countdown|choom|fitness|\\blive\\b")
     private val talk = Regex("(?i)reaction|反应|教学|教程|解析|盘点|混剪|吉他谱|钢琴谱|铃声|片段|试听|预告|teaser|联名|开箱|挑战|challenge|倍速|sped ?up|slowed|8d")
+    private val filler = setOf("the", "and", "background", "music", "song", "copyright", "free", "best", "new")
     private val good = Regex("(?i)无损|hi-?res|flac|官方|official|完整|\\bmv\\b|音源")
 
     /** The best one that is this song in this version and about as long. */
@@ -172,7 +306,7 @@ internal object SecondSource {
         val version = versionHint(title).takeIf { it in different }
         val onStage = stage.containsMatchIn(title)
         val film = Regex("(?i)\\bm/?v\\b|music video|official video").containsMatchIn(title)
-        return rows.mapNotNull { c ->
+        val strict = rows.mapNotNull { c ->
             val off = if (seconds != null && seconds > 0) abs(c.seconds - seconds) else if (c.seconds in 60..600) 10 else return@mapNotNull null
             if (versionHint(c.title).takeIf { it in different } != version || talk.containsMatchIn(c.title)) return@mapNotNull null
             val text = squash(c.title + " " + c.uploader)
@@ -185,6 +319,14 @@ internal object SecondSource {
             val score = -off + (if (stage.containsMatchIn(c.title) == onStage) 30 else 0) + (if (good.containsMatchIn(c.title)) 12 else 0) +
                 (if (squash(c.uploader) in singers) 20 else 0)   // the singer's own account
             score to c
-        }.maxByOrNull { it.first }?.second?.also { Log.i("SecondSource", "“$title” (${seconds}s) -> “${it.title}” by ${it.uploader} (${it.seconds}s)") }?.page
+        }.maxByOrNull { it.first }?.second
+        // Titles that say who sings in an unusual way: nearly all of their words and the same length will do.
+        val words = localSearchKey(title).replace(decoration, " ").split(Regex("[\\s\\p{P}\\p{S}]+")).filter { it.length >= 3 && it.all { c -> c.code < 128 } && it !in filler }.distinct()
+        val loose = if (strict != null || seconds == null || words.size < 3) null else rows.filter { c ->
+            val text = squash(c.title + " " + c.uploader)
+            abs(c.seconds - seconds) <= 2 && versionHint(c.title).takeIf { it in different } == version && !talk.containsMatchIn(c.title) &&
+                words.count { it in text } * 5 >= words.size * 4
+        }.minByOrNull { abs(it.seconds - seconds) }
+        return (strict ?: loose)?.also { Log.i("SecondSource", "“$title” (${seconds}s) -> “${it.title}” by ${it.uploader} (${it.seconds}s)") }?.page
     }
 }

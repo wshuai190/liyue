@@ -92,6 +92,8 @@ internal object Engine {
             fresh.deleteRecursively()
             unzip(zip, fresh)
             val file = program(fresh) ?: throw IOException("no program in $asset")
+            // The macOS release holds Python four times over; the program loads this one.
+            if (File(fresh, "_internal/Python").isFile) File(fresh, "_internal/Python.framework").deleteRecursively()
             // Runs once before it replaces the working one.
             if (versionOf(process(listOf(file.path, "--version"))) != tag) throw IOException("unexpected version")
             val old = File(App.instance.filesDir, "yt-dlp-old")
