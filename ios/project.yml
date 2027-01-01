@@ -1,0 +1,50 @@
+# Generates Liyue.xcodeproj: `xcodegen generate`
+name: Liyue
+options:
+  bundleIdPrefix: com.wshuai
+  deploymentTarget: { iOS: "16.0" }
+packages:
+  LiyueCore: { path: LiyueCore }
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+targets:
+  Liyue:
+    type: application
+    platform: iOS
+    sources: [Liyue]
+    dependencies: [{ package: LiyueCore }]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.wshuai.liyue
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: Liyue/Info.plist
+      properties:
+        CFBundleDisplayName: Liyue
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleLocalizations: [en, zh-Hans]
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        UIUserInterfaceStyle: Dark
+        # Saved songs are visible in the Files app.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+  LiyueUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [LiyueUITests]
+    dependencies: [{ target: Liyue }]
+    settings:
+      base: { GENERATE_INFOPLIST_FILE: "YES", PRODUCT_BUNDLE_IDENTIFIER: com.wshuai.liyue.uitests }
+schemes:
+  Liyue:
+    build: { targets: { Liyue: all, LiyueUITests: [test] } }
+    test: { targets: [LiyueUITests] }
