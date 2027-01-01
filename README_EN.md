@@ -2,7 +2,7 @@
 
 # Liyue 里乐
 
-**An open-source music player for Android: online search, instant streaming, offline downloads and local library management**
+**An open-source music player for Android and iOS: online search, instant streaming, offline downloads and local library management**
 
 [![Release](https://img.shields.io/github/v/release/wshuai190/liyue?label=release&color=1DB954)](../../releases/latest)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?logo=android&logoColor=white)
@@ -22,7 +22,7 @@
 
 ## Overview
 
-Liyue is an Android music app written in Kotlin with Jetpack Compose. It combines online search, streaming, offline downloads and local library management in one app. It needs no account, has no ads or data collection, and keeps all personal data on the device. The interface is available in Chinese and English.
+Liyue is a music app: the Android version is written in Kotlin with Jetpack Compose, the iOS version in SwiftUI. It combines online search, streaming, offline downloads and local library management in one app. It needs no account, has no ads or data collection, and keeps all personal data on the device. The interface is available in Chinese and English.
 
 ## Features
 
@@ -59,7 +59,7 @@ Liyue is an Android music app written in Kotlin with Jetpack Compose. It combine
 
 ## Installation
 
-Download the latest APK from [Releases](../../releases/latest).
+This section is for Android; see [iOS](#ios) for the iPhone version. Download the latest APK from [Releases](../../releases/latest).
 
 | Requirement | |
 |---|---|
@@ -67,6 +67,30 @@ Download the latest APK from [Releases](../../releases/latest).
 | ABI | arm64-v8a |
 
 On first launch the bundled yt-dlp updates itself, which needs a network connection and a short wait.
+
+## iOS
+
+The iOS version is a separate app written in SwiftUI, in [`ios/`](ios/). It needs iOS 16 or later.
+
+| Feature | Android | iOS |
+|---|:---:|:---:|
+| Search, streaming, downloads, playback cache | ✓ | ✓ |
+| Endless radio, popular songs chart | ✓ | ✓ |
+| Synced lyrics, queue, playback speed, sleep timer, background and lock screen controls | ✓ | ✓ |
+| Library, playlists, favourites, Chinese and English interface | ✓ | ✓ |
+| Equalizer, bulk download, web search, AI features, backups, statistics, widget | ✓ | — |
+
+**Installing**: iOS does not install apps from outside the App Store directly. Download `Liyue-iOS-*-unsigned.ipa` from [Releases](../../releases) and sign it with your own Apple ID using [AltStore](https://altstore.io) or [Sideloadly](https://sideloadly.io). With a free Apple ID the app must be re-signed every 7 days; its data is kept.
+
+**Building**: needs Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+
+```bash
+cd ios
+xcodegen generate
+open Liyue.xcodeproj
+```
+
+Audio is read on the device with [YouTubeKit](https://github.com/alexeichhorn/YouTubeKit) (MIT) and saved as M4A. Saved songs are visible in the Files app.
 
 ## Building
 

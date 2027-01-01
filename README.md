@@ -2,7 +2,7 @@
 
 # 里乐 Liyue
 
-**面向 Android 的开源音乐播放器：在线搜索、即点即播、离线保存与本地曲库管理**
+**面向 Android 与 iOS 的开源音乐播放器：在线搜索、即点即播、离线保存与本地曲库管理**
 
 [![Release](https://img.shields.io/github/v/release/wshuai190/liyue?label=release&color=1DB954)](../../releases/latest)
 ![Android](https://img.shields.io/badge/Android-8.0%2B%20(API%2026)-3DDC84?logo=android&logoColor=white)
@@ -22,12 +22,13 @@
 
 ## 简介
 
-里乐是一个使用 Kotlin 与 Jetpack Compose 编写的 Android 音乐应用。它把在线搜索、流式播放、离线保存和本地曲库管理放在同一个应用里，不需要账号，没有广告和数据收集，所有个人数据只保存在设备本地。
+里乐是一个音乐应用，Android 版使用 Kotlin 与 Jetpack Compose 编写，iOS 版使用 SwiftUI 编写。它把在线搜索、流式播放、离线保存和本地曲库管理放在同一个应用里，不需要账号，没有广告和数据收集，所有个人数据只保存在设备本地。
 
 ## 目录
 
 - [主要特性](#主要特性)
 - [安装](#安装)
+- [iOS 版](#ios-版)
 - [构建](#构建)
 - [配置](#配置)
 - [架构](#架构)
@@ -74,7 +75,7 @@
 
 ## 安装
 
-从 [Releases](../../releases/latest) 下载最新的 APK 并安装。
+以下为 Android 版；iOS 见 [iOS 版](#ios-版)。从 [Releases](../../releases/latest) 下载最新的 APK 并安装。
 
 | 要求 | |
 |---|---|
@@ -82,6 +83,30 @@
 | 处理器架构 | arm64-v8a |
 
 首次启动时会联网更新内置的 yt-dlp，请稍候片刻。
+
+## iOS 版
+
+iOS 版是用 SwiftUI 重新编写的独立应用，位于 [`ios/`](ios/)，需要 iOS 16 及以上。
+
+| 功能 | Android | iOS |
+|---|:---:|:---:|
+| 搜索、即点即播、下载、播放缓存 | ✓ | ✓ |
+| 随便听听、热门榜单 | ✓ | ✓ |
+| 同步歌词、队列、倍速、睡眠定时、后台与锁屏控制 | ✓ | ✓ |
+| 曲库、歌单、收藏、中英文界面 | ✓ | ✓ |
+| 均衡器、批量下载、网页搜索、AI 功能、备份、听歌统计、小组件 | ✓ | — |
+
+**安装**：iOS 不允许直接安装未上架的应用。从 [Releases](../../releases) 下载 `Liyue-iOS-*-unsigned.ipa`，用 [AltStore](https://altstore.io) 或 [Sideloadly](https://sideloadly.io) 以自己的 Apple ID 签名安装。免费 Apple ID 签名的应用 7 天后需要重新签名，续签会保留数据。
+
+**构建**：需要 Xcode 与 [XcodeGen](https://github.com/yonaskolb/XcodeGen)。
+
+```bash
+cd ios
+xcodegen generate
+open Liyue.xcodeproj
+```
+
+iOS 版使用 [YouTubeKit](https://github.com/alexeichhorn/YouTubeKit)（MIT）在设备上解析音频，以 M4A 格式保存。歌曲可以在「文件」App 中找到。
 
 ## 构建
 

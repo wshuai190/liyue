@@ -51,8 +51,8 @@ final class LiyueUITests: XCTestCase {
         app.launchArguments = []
         app.launch()
         app.buttons["settings"].tap()
-        XCTAssertTrue(app.staticTexts["中文"].waitForExistence(timeout: 5)); shot("5-settings")
-        app.staticTexts["中文"].tap(); app.buttons["done"].tap()
+        XCTAssertTrue(app.buttons["中文"].waitForExistence(timeout: 5)); shot("5-settings")
+        app.buttons["中文"].tap(); app.buttons["done"].tap()
         screen("搜索"); shot("6-chinese")
     }
 
