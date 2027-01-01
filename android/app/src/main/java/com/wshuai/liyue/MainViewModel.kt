@@ -162,7 +162,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 // Words are searched without the engine; links need it.
                 if (!plain) App.instance.ready.await()
+                val began = android.os.SystemClock.elapsedRealtime()
                 val r = withContext(Dispatchers.IO) { orderResults(q, Sources.resolve(q)) }
+                android.util.Log.i("Liyue", "${r.tracks.size} results in ${android.os.SystemClock.elapsedRealtime() - began} ms")
                 if (plain && r.collection == null && r.tracks.size in 1..50)
                     recent.put(q, android.os.SystemClock.elapsedRealtime() to r)
                 _selected.value = emptySet()
@@ -179,10 +181,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private var preparing: Job? = null
 
-    /** While YouTube refuses, finds the first results elsewhere ahead of time, so that they start at a tap. */
+    /** While YouTube refuses or has not answered yet, finds the first results elsewhere ahead of time, so that they start at a tap. */
     private fun prepare(found: List<Track>) {
         preparing?.cancel()
-        if (!SecondSource.refusing()) return
+        if (!SecondSource.refusing() && !SecondSource.unsure()) return
         preparing = viewModelScope.launch(Dispatchers.IO) {
             for (t in found.filter { it.source != Source.ARCHIVE && it.url != null }.take(2)) {
                 ensureActive()

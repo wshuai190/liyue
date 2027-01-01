@@ -13,7 +13,6 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
@@ -78,7 +77,7 @@ private class AiVault(ctx: Context) {
 /** Settings and the one HTTP call behind every AI feature. */
 internal object AiEngine {
     private val http by lazy {
-        OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+        com.wshuai.liyue.Http.base.newBuilder().followRedirects(false).followSslRedirects(false)
             .callTimeout(30, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
     }
 

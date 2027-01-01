@@ -543,13 +543,9 @@ private fun Thumb(url: String?, source: Source, width: Dp, height: Dp) {
 }
 
 @Composable
-private fun SourceBadge(source: Source) {
+private fun SourceBadge(track: Track) {
     Text(
-        when (source) {
-            Source.SPOTIFY -> "Spotify"
-            Source.ARCHIVE -> "Internet Archive"
-            Source.YOUTUBE -> "YouTube"
-        },
+        track.site,
         color = Muted, maxLines = 1, style = MaterialTheme.typography.bodySmall,
     )
 }
@@ -597,7 +593,7 @@ private fun ResultRow(
                     DownloadedChip()
                     Spacer(Modifier.width(6.dp))
                 }
-                SourceBadge(track.source)
+                SourceBadge(track)
                 val hint = remember(track.title) { versionHint(track.title) }
                 if (hint != null && track.source == Source.YOUTUBE)
                     Text(" · ${label(hint)}", color = Accent, maxLines = 1, style = MaterialTheme.typography.bodySmall)

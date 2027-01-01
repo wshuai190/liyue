@@ -85,8 +85,8 @@ internal fun looksLikeMp3(head:ByteArray):Boolean{
 }
 
 internal object DiscoveryLinks {
-    private val http=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
-        .callTimeout(7,TimeUnit.SECONDS).retryOnConnectionFailure(false).build()
+    private val http=Http.base.newBuilder().followRedirects(false).followSslRedirects(false)
+        .callTimeout(7,TimeUnit.SECONDS).build()
     // The search deadline is too short for a whole file. Limit stalls separately.
     private val transfer=http.newBuilder().callTimeout(10,TimeUnit.MINUTES)
         .readTimeout(30,TimeUnit.SECONDS).build()

@@ -127,8 +127,8 @@ class DiscoveryVM(app:Application): AndroidViewModel(app) {
     val saving=MutableStateFlow(false)
     val notice=MutableStateFlow("")
     private val cache=LruCache<String,Pair<Long,DiscoveryResult>>(16)
-    private val client=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
-        .retryOnConnectionFailure(false).callTimeout(18,TimeUnit.SECONDS).build()
+    private val client=Http.base.newBuilder().followRedirects(false).followSslRedirects(false)
+        .callTimeout(18,TimeUnit.SECONDS).build()
     val files=MutableStateFlow<List<Track>>(emptyList())
     val fileInfo=MutableStateFlow("")
     private var fileJob:Job?=null

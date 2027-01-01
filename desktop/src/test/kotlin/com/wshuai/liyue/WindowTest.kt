@@ -219,6 +219,8 @@ class WindowTest {
     @Test fun h_onlineRadio() {
         assumeTrue(System.getProperty("liyue.online") == "true")
         window {
+            // The search of the test before is still open; the chart is on the empty page.
+            ui { models.main.editQuery("") }
             until("the chart is shown", 30) { shows("Top songs") }
             shot("online-chart")
             ui { ListenRadio.setSavesPicks(App.instance, false) }

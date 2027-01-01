@@ -1,9 +1,8 @@
 package com.wshuai.liyue
 
 import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLRequest
+import kotlin.concurrent.read
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
@@ -20,7 +19,7 @@ object Sources {
         Regex("""(?:open\.spotify\.com/(?:intl-[\w-]+/)?|spotify:)(track|album|playlist)[/:]([A-Za-z0-9]+)""")
     private val URL_RE = Regex("""https?://\S+""")
 
-    private val http = OkHttpClient.Builder()
+    private val http = Http.base.newBuilder()
         .callTimeout(30, TimeUnit.SECONDS)
         .build()
 
@@ -37,13 +36,15 @@ object Sources {
     // ------------------------------------------------------------------ YouTube
     private fun ytJson(target: String): JSONObject {
         val ctx = App.instance
+        // Just after installing, the engine may still be unpacking.
+        kotlinx.coroutines.runBlocking { ctx.ready.await() }
         val work = java.io.File(ctx.cacheDir, "search/${System.nanoTime()}")
         try {
-            val req = YoutubeDLRequest(target)
+            val req = engineRequest(target)
                 .addOption("--flat-playlist")
                 .addOption("-J")
                 .addOption("--no-warnings")
-            val res = YoutubeDL.getInstance().execute(req)
+            val res = engineInUse.read { YoutubeDL.getInstance().execute(req) }
             return JSONObject(res.out)
         } finally {
             work.deleteRecursively()

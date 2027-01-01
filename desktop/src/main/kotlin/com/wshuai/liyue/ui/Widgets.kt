@@ -44,7 +44,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jetbrains.skia.Image as SkiaImage
 import org.jetbrains.skia.Paint
@@ -74,7 +73,7 @@ internal object Covers {
     }
     private val missing = LruCache<String, Boolean>(2_000)
     private val slots = Semaphore(6)
-    private val http = OkHttpClient.Builder().callTimeout(15, TimeUnit.SECONDS).build()
+    private val http = com.wshuai.liyue.Http.base.newBuilder().callTimeout(15, TimeUnit.SECONDS).build()
     private const val MAX_BYTES = 6_000_000L
     private const val MAX_MEMORY = 24_000_000L
     /** Side in pixels for a picture drawn [pixels] wide: list rows share one size, everything else the other. */

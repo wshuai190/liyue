@@ -171,6 +171,64 @@ class DesktopTest {
         assertThrows(java.io.IOException::class.java) { SecondSource.parseSearch("<html>") }
     }
 
+    /** The first song after installing must not wait for YouTube's first answer, and the answer must be kept. */
+    @Test fun theOtherSourceIsAskedUntilYouTubeHasAnswered() {
+        val notes = App.instance.getSharedPreferences("second_source", 0)
+        SecondSource.welcome()
+        notes.edit().clear().apply()
+        try {
+            assertTrue(SecondSource.unsure())
+            assertFalse(SecondSource.refusing())
+            SecondSource.welcome()
+            assertFalse("YouTube works here", SecondSource.unsure())
+            assertFalse(SecondSource.refusing())
+            notes.edit().clear().apply()
+            assertFalse("no network is not an answer", SecondSource.refused(java.io.IOException("Unable to resolve host")))
+            assertTrue(SecondSource.unsure())
+            assertTrue(SecondSource.refused(java.io.IOException("Sign in to confirm you're not a bot")))
+            assertFalse(SecondSource.unsure())
+            assertTrue(SecondSource.refusing())
+            assertTrue("kept for the next start", notes.getBoolean("refused", false))
+        } finally {
+            SecondSource.welcome()
+        }
+    }
+
+    @Test fun theChartIsAskedForAgainAfterALostConnection() {
+        val before = Charts.source
+        val file = File(App.instance.cacheDir, "chart_tw.json").apply { delete() }
+        var asked = 0
+        Charts.latest = emptyList()
+        try {
+            Charts.source = {
+                if (++asked < 3) throw java.io.IOException("connection lost")
+                """{"feed":{"results":[{"name":"Song","artistName":"Singer"}]}}"""
+            }
+            var shown = emptyList<ChartSong>()
+            kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeout(10_000) { Charts.load(App.instance, 5) { shown = it } } }
+            assertEquals("Song", shown.single().name)
+            assertEquals(3, asked)
+            kotlinx.coroutines.runBlocking { Charts.load(App.instance, 5) { shown = it } }
+            assertEquals("a fresh chart is not asked for again", 3, asked)
+        } finally {
+            Charts.source = before
+            Charts.latest = emptyList()
+            file.delete()
+        }
+    }
+
+    @Test fun resultsNameTheSiteTheyComeFrom() {
+        fun site(url: String?, source: Source = Source.YOUTUBE) = Track("x", url = url, source = source).site
+        assertEquals("YouTube", site(null))
+        assertEquals("YouTube", site("https://music.youtube.com/watch?v=abcdefghijk"))
+        assertEquals("YouTube", site("https://youtu.be/abcdefghijk"))
+        assertEquals(tr("哔哩哔哩", "Bilibili"), site("https://www.bilibili.com/video/BV1imnd6gEHz"))
+        assertEquals("commons.wikimedia.org", site("https://commons.wikimedia.org/wiki/File:A.ogg"))
+        assertEquals("youtube.com.example", site("https://youtube.com.example/watch"))
+        assertEquals("Internet Archive", site("https://archive.org/a.mp3", Source.ARCHIVE))
+        assertEquals("Spotify", site(null, Source.SPOTIFY))
+    }
+
     @Test fun systemPanelIsOnlyToldWhatItCannotKnow() {
         val a = NowPlaying("Song", "Singer", true, 200_000, 10_000)
         assertTrue(needsUpdate(null, 0, a, 0))

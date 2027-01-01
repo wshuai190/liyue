@@ -9,7 +9,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import com.mpatric.mp3agic.Mp3File
 import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLRequest
+import kotlin.concurrent.read
 import java.io.File
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
@@ -67,7 +67,7 @@ object Downloader {
             fun fetch(source: String) {
                 if (DirectDownload.song(source, quality, evenOut, tmp, cancelled, onProgress) { FfmpegTool.run(ctx, it) } != null) { direct = true; return }
                 kotlinx.coroutines.runBlocking { App.instance.ready.await() }
-                val req = YoutubeDLRequest(source)
+                val req = engineRequest(source)
                     .apply {
                         if (height != null) {
                             addOption("-f", videoFormat(height)).addOption("--merge-output-format", "mp4").addOption("--remux-video", "mp4")
@@ -97,7 +97,7 @@ object Downloader {
 
                 if (cancelled()) throw CancellationException()
                 onProgress(-1f, if (track.url == null) tr("正在找音源…", "Finding a source…") else tr("开始…", "Starting…"))
-                YoutubeDL.getInstance().execute(req, processId(jobId)) { progress, _, line ->
+                engineInUse.read { YoutubeDL.getInstance().execute(req, processId(jobId)) { progress, _, line ->
                     when {
                         // Cancelled just before the process existed.
                         cancelled() -> kill(jobId)
@@ -108,7 +108,7 @@ object Downloader {
                         line.startsWith("[download]") && progress > 0f ->
                             onProgress(progress.coerceAtMost(99f), tr("下载中 ${progress.toInt()}%", "Downloading ${progress.toInt()}%"))
                     }
-                }
+                } }
             }
             try {
                 fetch(SecondSource.first(wanted, track) ?: wanted)

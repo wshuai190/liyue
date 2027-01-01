@@ -5,7 +5,6 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 
@@ -67,7 +66,7 @@ internal object Engine {
 
     // ------------------------------------------------------------------ update
 
-    private val http = OkHttpClient.Builder().callTimeout(10, TimeUnit.MINUTES).build()
+    private val http = Http.base.newBuilder().callTimeout(10, TimeUnit.MINUTES).build()
     private const val LATEST = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
     private val asset = when (os) { Os.MAC -> "yt-dlp_macos.zip"; Os.WINDOWS -> "yt-dlp_win.zip"; Os.LINUX -> "yt-dlp_linux.zip" }
 

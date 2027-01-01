@@ -45,7 +45,6 @@ import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.ConnectionSpec
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
@@ -156,7 +155,7 @@ private object RadioSearch {
     private class Refused(val code: Int) : IOException("HTTP $code")
 
     private val client by lazy {
-        OkHttpClient.Builder().followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+        Http.base.newBuilder().followRedirects(false).followSslRedirects(false)
             .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS)).callTimeout(18, TimeUnit.SECONDS).build()
     }
 

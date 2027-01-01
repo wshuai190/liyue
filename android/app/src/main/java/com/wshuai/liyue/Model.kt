@@ -23,6 +23,20 @@ data class Track(
     val youtubeQuery: String
         get() = "$artist - $title audio".trim(' ', '-')
 
+    /** The site this comes from, by the name people know it under. */
+    val site: String
+        get() {
+            val host = url?.substringAfter("://", "")?.substringBefore('/')?.substringBefore(':')?.lowercase().orEmpty()
+            fun on(domain: String) = host == domain || host.endsWith(".$domain")
+            return when {
+                source == Source.SPOTIFY -> "Spotify"
+                source == Source.ARCHIVE -> "Internet Archive"
+                host.isEmpty() || on("youtube.com") || on("youtu.be") -> "YouTube"
+                on("bilibili.com") || on("b23.tv") -> tr("哔哩哔哩", "Bilibili")
+                else -> host.removePrefix("www.")
+            }
+        }
+
     companion object {
         private val counter = AtomicLong(1)
         fun nextId(): Long = counter.getAndIncrement()

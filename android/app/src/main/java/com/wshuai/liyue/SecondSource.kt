@@ -4,7 +4,7 @@ import android.util.Log
 import com.wshuai.liyue.player.localSearchKey
 import com.wshuai.liyue.player.lyricQuery
 import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLRequest
+import kotlin.concurrent.read
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -14,7 +14,6 @@ import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONException
 import org.json.JSONObject
@@ -74,6 +73,12 @@ internal object SecondSource {
      * other source is then asked at once: waiting for the next refusal takes ten seconds and more.
      */
     fun refusing(): Boolean = refusedAt > 0 || runCatching { notes().getBoolean("refused", false) }.getOrDefault(false)
+    /**
+     * Whether YouTube has not answered here yet, neither way. After installing that takes ten seconds and more,
+     * so the first song comes from the other source while YouTube is asked in the background.
+     */
+    fun unsure(): Boolean = refusedAt == 0L && runCatching { !notes().contains("refused") }.getOrDefault(false)
+
     @Volatile private var refusedAt = 0L
     @Volatile private var triedAt = 0L
 
@@ -89,7 +94,7 @@ internal object SecondSource {
     /** True every ten minutes at most: time to see whether YouTube still refuses, for example after a change of network. */
     fun timeToTry(): Boolean = (System.currentTimeMillis() - triedAt > 10 * 60_000L).also { if (it) triedAt = System.currentTimeMillis() }
 
-    private fun remember(refused: Boolean) { runCatching { if (notes().getBoolean("refused", false) != refused) notes().edit().putBoolean("refused", refused).apply() } }
+    private fun remember(refused: Boolean) { runCatching { if (unsure() || notes().getBoolean("refused", false) != refused) notes().edit().putBoolean("refused", refused).apply() } }
     private fun notes() = App.instance.getSharedPreferences("second_source", 0)
 
     /** Remembers what a page is called, so that its song can be looked up if the page itself is refused. */
@@ -107,8 +112,8 @@ internal object SecondSource {
     /** Where to get [track] from instead of its [page] right away, while YouTube is known to refuse. Blocking. */
     fun first(page: String, track: Track): String? = known(page)
         ?: if (track.source != Source.ARCHIVE && "bilibili.com" !in page && refusing()) {
-            com.wshuai.liyue.player.StreamResolver.tryAgain(page)
             runCatching { find(page, track.title, track.artist, track.durationSec) }.getOrNull()
+                ?.also { com.wshuai.liyue.player.StreamResolver.tryAgain(page) }
         } else null
 
     /** Blocking. Null when nothing there is clearly the same song. */
@@ -139,7 +144,7 @@ internal object SecondSource {
 
     internal class Candidate(val title: String, val uploader: String, val seconds: Int, val page: String)
 
-    private val http = OkHttpClient.Builder().callTimeout(8, TimeUnit.SECONDS).build()
+    private val http = Http.base.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
     private val visitor = "${UUID.randomUUID()}infoc"
     private const val BROWSER = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
 
@@ -283,8 +288,11 @@ internal object SecondSource {
     }
     private const val MAX_BYTES = 600L * 1024 * 1024
 
-    private fun searchSlowly(words: String): List<Candidate> = parse(YoutubeDL.getInstance().execute(
-        YoutubeDLRequest("bilisearch4:$words").addOption("--dump-json").addOption("--ignore-errors").addOption("--no-warnings").addOption("-f", "ba/b")).out)
+    private fun searchSlowly(words: String): List<Candidate> {
+        kotlinx.coroutines.runBlocking { App.instance.ready.await() }
+        return parse(engineInUse.read { YoutubeDL.getInstance().execute(
+            engineRequest("bilisearch4:$words").addOption("--dump-json").addOption("--ignore-errors").addOption("--no-warnings").addOption("-f", "ba/b")) }.out)
+    }
 
     /** yt-dlp's answer, one JSON object a line; results that cannot be read are simply missing. */
     internal fun parse(json: String): List<Candidate> = json.lineSequence().filter { it.startsWith("{") }

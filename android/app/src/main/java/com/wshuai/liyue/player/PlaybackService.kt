@@ -135,7 +135,7 @@ class PlaybackService : MediaSessionService() {
             val item = player.currentMediaItem
             if (item?.mediaId != id) return@launch   // the listener moved on meanwhile
             if (other == null) return@launch skipBroken(player, wasPlaying)
-            android.util.Log.i("LiyueStream", "YouTube refused; playing $other instead")
+            android.util.Log.i("LiyueStream", "playing $other instead of the YouTube page")
             com.wshuai.liyue.ListenRadio.moved(id, streamMediaId(other))
             player.replaceMediaItem(player.currentMediaItemIndex, StreamItem(
                 item.mediaMetadata.title?.toString().orEmpty(), item.mediaMetadata.artist?.toString().orEmpty(), other).toMediaItem())

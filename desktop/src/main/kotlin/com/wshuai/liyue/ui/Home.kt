@@ -143,8 +143,7 @@ private fun Start(main: MainViewModel, web: DiscoveryVM, history: List<String>, 
     val bulkStatus by BulkDownload.status.collectAsState()
     val finished by DownloadQueue.items.collectAsState()
     val chart by produceState(Charts.latest) {
-        value = Charts.cached(app)
-        withContext(Dispatchers.Default) { while (true) { Charts.refresh(app)?.let { value = it }; delay(30 * 60_000L) } }
+        withContext(Dispatchers.Default) { while (true) { Charts.load(app) { value = it }; delay(30 * 60_000L) } }
     }
     val shelf by produceState(emptyList<LocalTrack>(), library, finished.size) {
         val songs = library.orEmpty()

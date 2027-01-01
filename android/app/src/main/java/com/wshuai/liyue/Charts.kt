@@ -8,11 +8,11 @@ import java.io.IOException
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONException
 import org.json.JSONObject
@@ -58,14 +58,14 @@ internal object Charts {
     private const val RETRY_MS = 10L * 60 * 1000
 
     // OkHttp keeps no cookies unless it is given a jar.
-    private val http = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
-        .callTimeout(10, TimeUnit.SECONDS).retryOnConnectionFailure(false).build()
+    private val http = Http.base.newBuilder().followRedirects(false).followSslRedirects(false)
+        .callTimeout(10, TimeUnit.SECONDS).build()
     private val lock = Mutex()
     private var failedAt: Long? = null
 
     /** The last chart shown since the app started, for drawing it at once. */
     @Volatile var latest: List<ChartSong> = emptyList()
-        private set
+        internal set
 
     /** The saved chart, however old; empty when there is none. */
     suspend fun cached(ctx: Context): List<ChartSong> = withContext(Dispatchers.IO) {
@@ -83,10 +83,10 @@ internal object Charts {
         lock.withLock {
             val saved = file(ctx)
             val age = System.currentTimeMillis() - saved.lastModified()
-            val waiting = failedAt?.let { SystemClock.elapsedRealtime() - it < RETRY_MS } ?: false
+            val waiting = latest.isNotEmpty() && failedAt?.let { SystemClock.elapsedRealtime() - it < RETRY_MS } ?: false
             if (waiting || saved.exists() && age in 0 until FRESH_MS) return@withLock null
             try {
-                val raw = fetch()
+                val raw = source()
                 val songs = parseChart(raw)
                 if (songs.isEmpty()) throw IOException("The chart is empty")
                 latest = songs
@@ -102,6 +102,24 @@ internal object Charts {
             }
         }
     }
+
+    /**
+     * Hands the chart to [show], first the saved one. While there is none at all it is asked for again soon:
+     * one lost connection must not leave the page without it.
+     */
+    suspend fun load(ctx: Context, firstPause: Long = 5_000, show: (List<ChartSong>) -> Unit) {
+        show(cached(ctx))
+        var pause = firstPause
+        while (true) {
+            refresh(ctx)?.let(show)
+            if (latest.isNotEmpty()) return
+            delay(pause)
+            pause = minOf(pause * 2, RETRY_MS)
+        }
+    }
+
+    /** Replaced by tests. */
+    @Volatile internal var source: () -> String = ::fetch
 
     private fun fetch(): String = http.newCall(Request.Builder().url(URL).build()).execute().use {
         if (!it.isSuccessful) throw IOException("HTTP ${it.code}")

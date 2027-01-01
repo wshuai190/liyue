@@ -43,6 +43,11 @@ class App : Application() {
             runCatching { update.join(10_000) }
             prepStatus.value = null
             ready.complete(Unit)
+            update.join()
+            Thread {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                EnginePack.packIfDue(this@App)
+            }.start()
         }
     }
 

@@ -103,7 +103,6 @@ object BulkDownload {
                     (library + DownloadQueue.items.value.filter { !it.finished || it.succeeded }
                         .map { com.wshuai.liyue.player.songIdOf(it.track.title, it.track.artist) }).toMutableList()
                 }
-                App.instance.ready.await()
                 keywords.forEachIndexed { i, word ->
                     status.value = tr("正在查找 ${i + 1}/${keywords.size} · $word（已加入 $queued 首）", "Searching ${i + 1}/${keywords.size} · $word ($queued added)")
                     val picks = runCatching {

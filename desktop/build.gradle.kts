@@ -8,12 +8,12 @@ plugins {
     id("org.jetbrains.compose") version "1.10.3"
 }
 
-val appVersion = "1.2.0"
+val appVersion = "1.2.1"
 
 // ---- Code shared with the Android app: these files are compiled from its source folder as they are. ----
 val androidSources = "../android/app/src/main/java"
 val sharedFiles = listOf(
-    "BulkDownload", "Backup", "Catalog", "Charts", "CleanTags", "DirectDownload", "DiscoveryLinks", "DownloadQueue", "DownloadStore",
+    "BulkDownload", "Backup", "Catalog", "Charts", "CleanTags", "DirectDownload", "DiscoveryLinks", "DownloadQueue", "DownloadStore", "EngineRun", "Http",
     "I18n", "Keenable", "MainViewModel", "MediaError", "Model", "OpenSearch", "OpenTransfer", "RadioHistory", "Recommend",
     "SearchHistory", "SearchOrder", "SecondSource", "Sources", "VideoQuality", "YouTubeCookies", "ai/AiEngine", "ai/AiFeatures",
     "player/Browse", "player/Categories", "player/Favourites", "player/Format", "player/Hanzi", "player/LakeTime",

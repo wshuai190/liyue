@@ -5,7 +5,6 @@ import android.net.Uri
 import com.mpatric.mp3agic.Mp3File
 import com.wshuai.liyue.player.LocalLibrary
 import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLRequest
 import java.io.File
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
@@ -72,7 +71,7 @@ object Downloader {
     ): Boolean {
         if (DirectDownload.song(source, quality, evenOut(ctx), tmp, cancelled, onProgress, ::runFfmpeg) != null) return true
         kotlinx.coroutines.runBlocking { App.instance.ready.await() }
-        val request = YoutubeDLRequest(source)
+        val request = engineRequest(source)
             .addOption("--embed-thumbnail").addOption("--convert-thumbnails", "jpg").addOption("--add-metadata")
             .addOption("--no-playlist").addOption("--no-mtime").addOption("--no-warnings")
             .addOption("--socket-timeout", "20").addOption("--retries", "3").addOption("--concurrent-fragments", "4")

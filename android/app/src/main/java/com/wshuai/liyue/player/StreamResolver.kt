@@ -5,11 +5,11 @@ import android.net.Uri
 import com.wshuai.liyue.App
 import com.wshuai.liyue.SecondSource
 import com.yausername.youtubedl_android.YoutubeDL
-import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.read
 import kotlin.concurrent.thread
 
 // Playing before a download has finished: a public video page is resolved to its audio stream
@@ -85,11 +85,11 @@ internal object StreamResolver {
     @Throws(IOException::class)
     fun resolve(pageUrl: String): StreamAddress = lookUp(pageUrl)
 
-    /** The same song elsewhere, while YouTube refuses this network; null to ask the page itself. Blocking. */
-    fun instead(pageUrl: String): String? = SecondSource.known(pageUrl) ?: if (isYouTube(pageUrl) && SecondSource.refusing()) {
-        tryAgain(pageUrl)
-        runCatching { SecondSource.find(pageUrl) }.getOrNull()
-    } else null
+    /** The same song elsewhere, while YouTube refuses this network or has not answered yet; null to ask the page itself. Blocking. */
+    fun instead(pageUrl: String): String? = SecondSource.known(pageUrl)
+        ?: if (isYouTube(pageUrl) && (SecondSource.refusing() || SecondSource.unsure()))
+            runCatching { SecondSource.find(pageUrl) }.getOrNull()?.also { tryAgain(pageUrl) }
+        else null
 
     /** Asks YouTube in the background now and then while it refuses, so that it is used again once it answers. */
     fun tryAgain(pageUrl: String) {
@@ -120,13 +120,13 @@ internal object StreamResolver {
             val found = direct ?: try {
                 runBlocking { App.instance.ready.await() }
                 fun ask(vararg extra: String): StreamAddress? {
-                    val request = YoutubeDLRequest(pageUrl)
+                    val request = com.wshuai.liyue.engineRequest(pageUrl)
                         .addOption("-f", "bestaudio[ext=m4a]/bestaudio/best")
                         .addOption("--no-playlist")
                         .addOption("--no-warnings")
                         .addOption("-J")
                     extra.toList().chunked(2).forEach { request.addOption(it[0], it[1]) }
-                    return parseStream(YoutubeDL.getInstance().execute(request).out, System.currentTimeMillis())
+                    return parseStream(com.wshuai.liyue.engineInUse.read { YoutubeDL.getInstance().execute(request) }.out, System.currentTimeMillis())
                 }
                 // Measured on 2026-12-30 against yt-dlp 2026.12.12: only YouTube's default route returns
                 // a playable audio-only address. The android_vr client answers faster but with a

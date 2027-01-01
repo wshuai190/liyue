@@ -112,8 +112,7 @@ internal fun DiscoverHome(
         }
     }
     val chart by produceState(Charts.latest) {
-        value = Charts.cached(app)
-        Charts.refresh(app)?.let { value = it }
+        Charts.load(app) { value = it }
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(28.dp)) {

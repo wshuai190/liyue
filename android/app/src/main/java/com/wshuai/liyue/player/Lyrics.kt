@@ -396,7 +396,7 @@ object Lyrics {
         else -> source
     }
 
-    private val http = OkHttpClient.Builder().followSslRedirects(false).callTimeout(12, TimeUnit.SECONDS).build()
+    private val http = com.wshuai.liyue.Http.base.newBuilder().followSslRedirects(false).callTimeout(12, TimeUnit.SECONDS).build()
     /** For a lookup that only improves lyrics already found. */
     private val quick = http.newBuilder().callTimeout(4, TimeUnit.SECONDS).build()
 
