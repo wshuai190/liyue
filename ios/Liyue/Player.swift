@@ -19,12 +19,24 @@ enum RepeatMode: String { case off, all, one }
     @Published var message: String?
     @Published var repeatMode = RepeatMode.off
     @Published var speed: Float = 1 { didSet { if isPlaying { av.rate = speed }; publishNowPlaying() } }
+    /// The equalizer's ten bands in dB, kept between launches.
+    @Published var gains = Equalizer.valid((UserDefaults.standard.array(forKey: "equalizer") as? [Double])?.map { Float($0) }) {
+        didSet { Equalizer.use(gains); UserDefaults.standard.set(gains.map { Double($0) }, forKey: "equalizer"); equalize() }
+    }
+    var equalizerOn: Bool { gains != Equalizer.Preset.off.gains }
     @Published private(set) var sleepAt: Date?
     @Published private(set) var sleepAfterSong = false
 
     var current: Track? { queue.indices.contains(index) ? queue[index] : nil }
 
+    /// Every listen, for the statistics.
+    let history = PlayHistory(file: Library.plays)
+    /// The one that is going on and not in the history yet.
+    var listening: Play? { tracker.soFar(now: uptime, length: duration) }
+
     private let library: Library
+    private var tracker = PlayTracker()
+    private var uptime: Double { ProcessInfo.processInfo.systemUptime }
     private let av = AVPlayer()
     private var fetches: [String: Task<URL, Error>] = [:]
     private var starting: Task<Void, Never>?
@@ -43,6 +55,7 @@ enum RepeatMode: String { case off, all, one }
         av.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] t in
             MainActor.assumeIsolated { self?.tick(t.seconds) }
         }
+        Equalizer.use(gains)
         observe(); remoteCommands(); restore()
     }
 
@@ -81,7 +94,10 @@ enum RepeatMode: String { case off, all, one }
     func jump(to i: Int) { if queue.indices.contains(i) { failures = 0; begin(i) } }
 
     /// Songs removed from the library can still be in the queue; they are then streamed again.
-    private func begin(_ i: Int, at seconds: Double = 0, play: Bool = true) {
+    /// With `start`, a song left earlier goes on there, and so does its listen.
+    private func begin(_ i: Int, at start: Double? = nil, play: Bool = true) {
+        if start == nil { endListen() }
+        let seconds = start ?? 0
         index = i; counted = false; position = seconds
         guard let track = current else { return }
         duration = Double(track.seconds)
@@ -91,15 +107,20 @@ enum RepeatMode: String { case off, all, one }
         for (id, task) in fetches where id != track.id { task.cancel(); fetches[id] = nil }
         loadLyrics(track); save(); publishNowPlaying()
         // Without sound the app may be suspended; this keeps it awake while the next song is fetched.
-        let extra = UIApplication.shared.beginBackgroundTask(expirationHandler: nil)
+        let extra = ExtraTime()
         starting?.cancel()
         starting = Task {
-            defer { UIApplication.shared.endBackgroundTask(extra) }
+            defer { extra.end() }
             do {
                 let file = try await file(for: track)
                 guard !Task.isCancelled, current?.id == track.id else { return }
-                let item = AVPlayerItem(url: file)
+                let asset = AVURLAsset(url: file), item = AVPlayerItem(asset: asset)
                 item.audioTimePitchAlgorithm = .timeDomain
+                // Only when it is wanted, because a song with filters starts a third of a second later.
+                if equalizerOn {
+                    item.audioMix = await Equalizer.mix(for: asset)
+                    guard !Task.isCancelled, current?.id == track.id else { return }
+                }
                 av.replaceCurrentItem(with: item)
                 if seconds > 0 { await av.seek(to: CMTime(seconds: seconds, preferredTimescale: 600)) }
                 if let d = try? await item.asset.load(.duration).seconds, d.isFinite, d > 0 { duration = d }
@@ -114,6 +135,12 @@ enum RepeatMode: String { case off, all, one }
                 if failures < 3, index + 1 < queue.count, isPlaying { begin(index + 1) } else { isPlaying = false; publishNowPlaying() }
             }
         }
+    }
+
+    /// Gives the song that is already playing its filters. Once they are there, `Equalizer.use` is enough.
+    private func equalize() {
+        guard equalizerOn, let item = av.currentItem, item.audioMix == nil else { return }
+        Task { if let mix = await Equalizer.mix(for: item.asset), item.audioMix == nil { item.audioMix = mix } }
     }
 
     /// A local file for the track: saved, cached, or fetched now.
@@ -154,11 +181,12 @@ enum RepeatMode: String { case off, all, one }
             try AVAudioSession.sharedInstance().setActive(true)
         } catch { isPlaying = false; message = error.localizedDescription; return }
         av.playImmediately(atRate: speed)
+        if let t = current { tracker.playing(t, now: uptime) }
         publishNowPlaying()
     }
-    func pause() { isPlaying = false; av.pause(); save(); publishNowPlaying() }
+    func pause() { isPlaying = false; av.pause(); tracker.paused(now: uptime); save(); publishNowPlaying() }
 
-    private func stop() { starting?.cancel(); av.replaceCurrentItem(with: nil); isPlaying = false; loading = nil; radio = false; lyrics = nil; publishNowPlaying() }
+    private func stop() { endListen(); starting?.cancel(); av.replaceCurrentItem(with: nil); isPlaying = false; loading = nil; radio = false; lyrics = nil; publishNowPlaying() }
 
     func next() {
         if index + 1 < queue.count { failures = 0; begin(index + 1) }
@@ -179,7 +207,14 @@ enum RepeatMode: String { case off, all, one }
         if !counted, seconds > 30 || seconds > duration / 2, let id = current?.id { counted = true; library.played(id, radio: radio) }
     }
 
+    private func endListen(ended: Bool = false) {
+        guard let play = tracker.finish(now: uptime, length: duration, ended: ended) else { return }
+        // Saved at once, or a listen stored with the queue would be counted again at the next launch.
+        history.add(play); save()
+    }
+
     private func finished() {
+        endListen(ended: true)
         if sleepAfterSong { sleepAfterSong = false; pause(); return }
         if repeatMode == .one { seek(0); resume(); return }
         if index + 1 < queue.count || repeatMode == .all || radio { next() } else { isPlaying = false; seek(0); av.pause(); publishNowPlaying() }
@@ -188,7 +223,7 @@ enum RepeatMode: String { case off, all, one }
     // MARK: Radio
 
     func startRadio() {
-        radioTask?.cancel()
+        radioTask?.cancel(); endListen()
         radio = true
         message = nil
         queue = []; index = 0; av.replaceCurrentItem(with: nil); isPlaying = false; loading = 0
@@ -270,8 +305,8 @@ enum RepeatMode: String { case off, all, one }
             let reason = (n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
             MainActor.assumeIsolated { if reason == .oldDeviceUnavailable { self?.pause() } }
         }
-        center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.save() }
+        for name in [UIApplication.didEnterBackgroundNotification, UIApplication.willTerminateNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.save() } }
         }
     }
 
@@ -313,13 +348,15 @@ enum RepeatMode: String { case off, all, one }
 
     // MARK: Saved state
 
-    private struct Saved: Codable { var queue: [Track]; var index: Int; var position: Double; var radio: Bool }
+    private struct Saved: Codable { var queue: [Track]; var index: Int; var position: Double; var radio: Bool; var listen: Play? }
     private func save() {
-        if let raw = try? JSONEncoder().encode(Saved(queue: queue, index: index, position: position, radio: radio)) { UserDefaults.standard.set(raw, forKey: "queue") }
+        if let raw = try? JSONEncoder().encode(Saved(queue: queue, index: index, position: position, radio: radio, listen: listening)) { UserDefaults.standard.set(raw, forKey: "queue") }
     }
     private func restore() {
         guard let raw = UserDefaults.standard.data(forKey: "queue"), let s = try? JSONDecoder().decode(Saved.self, from: raw), s.queue.indices.contains(s.index) else { return }
         queue = s.queue; index = s.index; position = s.position; radio = s.radio
+        // The app may be closed for good while a song is paused; its listen goes on when the song does.
+        tracker = PlayTracker(resuming: s.listen)
         duration = Double(current?.seconds ?? 0)
         if let t = current { loadLyrics(t) }
     }

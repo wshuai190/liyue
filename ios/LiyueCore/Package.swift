@@ -12,7 +12,8 @@ let package = Package(
         .package(url: "https://github.com/alexeichhorn/YouTubeKit.git", revision: "7618e15c0fe10c8b0aff86b7241cd90cbe447f35"),
     ],
     targets: [
-        .target(name: "LiyueCore", dependencies: ["YouTubeKit"]),
+        .target(name: "LiyueCore", dependencies: ["YouTubeKit", "EqualizerTap"]),
+        .target(name: "EqualizerTap", linkerSettings: [.linkedFramework("MediaToolbox")]),
         .testTarget(name: "LiyueCoreTests", dependencies: ["LiyueCore"]),
     ]
 )

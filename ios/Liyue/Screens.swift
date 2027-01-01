@@ -142,9 +142,11 @@ struct DiscoverView: View {
 
 struct TasksView: View {
     @EnvironmentObject private var downloads: Downloads
+    @State private var showBulk = false
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 10) {
+                BulkCard { showBulk = true }
                 if downloads.items.isEmpty {
                     EmptyNote(icon: "arrow.down.circle", title: tr("还没有任务", "No tasks yet"), text: tr("在搜索结果里点下载，歌曲会保存到曲库", "Tap download in the search results to save songs to the library"))
                 } else {
@@ -174,7 +176,7 @@ struct TasksView: View {
                     }.padding(10).background(Color.card, in: RoundedRectangle(cornerRadius: 16))
                 }
             }.padding(.horizontal, 16).padding(.vertical, 8)
-        }
+        }.sheet(isPresented: $showBulk) { BulkView() }
     }
 }
 
@@ -192,6 +194,7 @@ struct LibraryView: View {
     @State private var pendingSong: String?
     @State private var deleting: Song?
     @State private var editing: Song?
+    @State private var showStats = false
     @AppStorage("sort") private var order = SortOrder.added
 
     private var shown: [Song] {
@@ -223,12 +226,7 @@ struct LibraryView: View {
                         ForEach(library.groups, id: \.self) { g in Chip(text: g, selected: group == g) { group = group == g ? nil : g } }
                     }.padding(1)
                 }
-                HStack {
-                    Text(tr("\(songs.count) 首 · ", "\(songs.count) \(songs.count == 1 ? "song" : "songs") · ") + ByteCountFormatter.string(fromByteCount: Int64(songs.reduce(0) { $0 + $1.bytes }), countStyle: .file))
-                        .font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("count")
-                    Spacer()
-                    Menu { Picker("", selection: $order) { ForEach(SortOrder.allCases) { Text($0.label).tag($0) } } } label: { Label(order.label, systemImage: "arrow.up.arrow.down").font(.caption) }
-                }
+                summary(songs)
                 if songs.isEmpty {
                     EmptyNote(icon: "music.note.list", title: library.songs.isEmpty ? tr("曲库是空的", "Your library is empty") : tr("没有符合的歌", "No matching songs"),
                               text: library.songs.isEmpty ? tr("去搜索页找歌，点下载保存到这里", "Find songs in Search and tap download to save them here") : tr("换个条件试试", "Try another filter"))
@@ -257,6 +255,17 @@ struct LibraryView: View {
             Button(tr("取消", "Cancel"), role: .cancel) {}
         } message: { Text($0.track.title + "\n" + tr("文件会从手机上永久删除。", "The file is permanently removed from this phone.")) }
         .sheet(item: $editing) { EditView(song: $0) }
+        .sheet(isPresented: $showStats) { StatsView() }
+    }
+
+    private func summary(_ songs: [Song]) -> some View {
+        HStack(spacing: 16) {
+            Text(tr("\(songs.count) 首 · ", "\(songs.count) \(songs.count == 1 ? "song" : "songs") · ") + ByteCountFormatter.string(fromByteCount: Int64(songs.reduce(0) { $0 + $1.bytes }), countStyle: .file))
+                .foregroundStyle(.secondary).accessibilityIdentifier("count")
+            Spacer(minLength: 0)
+            Button { showStats = true } label: { Label(tr("听歌回顾", "Stats"), systemImage: "chart.bar.fill") }.accessibilityIdentifier("stats")
+            Menu { Picker("", selection: $order) { ForEach(SortOrder.allCases) { Text($0.label).tag($0) } } } label: { Label(order.label, systemImage: "arrow.up.arrow.down") }
+        }.font(.caption).lineLimit(1)
     }
 
     @ViewBuilder private func menu(_ s: Song) -> some View {

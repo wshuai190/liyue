@@ -32,7 +32,7 @@ Liyue (里乐, *lǐ yuè*) is a free and open-source music player. Type the name
 | Platform | Requires | Download |
 |---|---|---|
 | **Android** | 8.0 or later, arm64 | [APK](https://github.com/wshuai190/liyue/releases/latest) |
-| **iOS** (beta) | 16 or later, sideloading | [Unsigned IPA](https://github.com/wshuai190/liyue/releases/download/ios-v1.0.0/Liyue-iOS-1.0.0-unsigned.ipa) |
+| **iOS** (beta) | 16 or later, sideloading | [Unsigned IPA](https://github.com/wshuai190/liyue/releases/download/ios-v1.1.0/Liyue-iOS-1.1.0-unsigned.ipa) |
 | **Windows** | 10 or later, x64 | [Installer](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.1/Liyue-Desktop-1.1.1-Windows-x64.msi) · [Portable ZIP](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.1/Liyue-Desktop-1.1.1-Windows-x64-portable.zip) |
 | **macOS** | 12 or later | [Apple silicon](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.1/Liyue-Desktop-1.1.1-macOS-AppleSilicon.dmg) · [Intel](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.1/Liyue-Desktop-1.1.1-macOS-Intel.dmg) |
 | **Linux** | Debian or Ubuntu, x64 | [DEB](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.1/Liyue-Desktop-1.1.1-Linux-x64.deb) |
@@ -77,8 +77,7 @@ The apps are not signed with a paid developer certificate, so each system asks f
 | System media controls | ✓ | ✓ | ✓ |
 | English and Chinese interface | ✓ | ✓ | ✓ |
 | Downloads | MP3, MP4 | MP3, MP4 | M4A |
-| Equalizer | ✓ | ✓ | – |
-| Bulk download, statistics | ✓ | ✓ | – |
+| Equalizer, bulk download, statistics | ✓ | ✓ | ✓ |
 | Automatic filing, web search, backup | ✓ | ✓ | – |
 | Optional AI features | ✓ | Library filter, lyric translation | – |
 | Tag editor, home-screen widget | ✓ | – | – |

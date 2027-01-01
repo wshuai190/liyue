@@ -9,6 +9,7 @@ struct PlayerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var page = Page.cover
     @State private var dragging: Double?
+    @State private var showEqualizer = false
 
     var body: some View {
         VStack(spacing: 18) {
@@ -61,6 +62,8 @@ struct PlayerView: View {
             HStack {
                 button("quote.bubble", tr("歌词", "Lyrics"), on: page == .lyrics) { page = page == .lyrics ? .cover : .lyrics }.accessibilityIdentifier("lyrics")
                 Spacer()
+                button("slider.horizontal.3", tr("均衡器", "Equalizer"), on: player.equalizerOn) { showEqualizer = true }.accessibilityIdentifier("equalizer")
+                Spacer()
                 Menu {
                     Picker("", selection: $player.speed) { ForEach([0.5, 0.75, 1, 1.25, 1.5, 2] as [Float], id: \.self) { Text("\($0, specifier: "%g")×").tag($0) } }
                 } label: { Text("\(player.speed, specifier: "%g")×").font(.headline).frame(height: 44) }.accessibilityLabel(tr("倍速", "Speed"))
@@ -71,6 +74,7 @@ struct PlayerView: View {
         .padding(.horizontal, 24).padding(.top, 8)
         .background(LinearGradient(colors: [Color.accent.opacity(0.22), Color.base], startPoint: .top, endPoint: .center).ignoresSafeArea())
         .background(Color.base.ignoresSafeArea())
+        .sheet(isPresented: $showEqualizer) { EqualizerView() }
         .alert(tr("提示", "Notice"), isPresented: Binding(get: { player.message != nil }, set: { if !$0 { player.message = nil } })) { Button(tr("好", "OK")) {} } message: { Text(player.message ?? "") }
     }
 

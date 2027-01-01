@@ -27,7 +27,7 @@ struct Chip: View {
                 .foregroundStyle(selected ? Color.black : .primary)
                 .background(selected ? Color.accent : .clear, in: Capsule())
                 .overlay(Capsule().strokeBorder(.white.opacity(selected ? 0 : 0.3)))
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

@@ -50,7 +50,9 @@ enum SortOrder: String, CaseIterable, Identifiable {
     var heard: Set<String> { Set(data.heard.filter { $0.value > Date().addingTimeInterval(-30 * 86400) }.keys) }
 
     static let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Music", isDirectory: true)
-    private let store = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("library.json")
+    private static let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    static let plays = support.appendingPathComponent("plays.jsonl")
+    private let store = Library.support.appendingPathComponent("library.json")
 
     init() {
         let files = FileManager.default

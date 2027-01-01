@@ -32,7 +32,7 @@ Android · iOS · Windows · macOS · Linux
 | 平台 | 要求 | 下载 |
 |---|---|---|
 | **Android** | 8.0 及以上，arm64 | [APK](https://github.com/wshuai190/liyue/releases/latest) |
-| **iOS**（测试版） | 16 及以上，需自行签名 | [未签名 IPA](https://github.com/wshuai190/liyue/releases/download/ios-v1.0.0/Liyue-iOS-1.0.0-unsigned.ipa) |
+| **iOS**（测试版） | 16 及以上，需自行签名 | [未签名 IPA](https://github.com/wshuai190/liyue/releases/download/ios-v1.1.0/Liyue-iOS-1.1.0-unsigned.ipa) |
 | **Windows** | 10 及以上，x64 | [安装包](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.1/Liyue-Desktop-1.1.1-Windows-x64.msi) · [免安装 ZIP](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.1/Liyue-Desktop-1.1.1-Windows-x64-portable.zip) |
 | **macOS** | 12 及以上 | [Apple 芯片](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.1/Liyue-Desktop-1.1.1-macOS-AppleSilicon.dmg) · [Intel](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.1/Liyue-Desktop-1.1.1-macOS-Intel.dmg) |
 | **Linux** | Debian 或 Ubuntu，x64 | [DEB](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.1/Liyue-Desktop-1.1.1-Linux-x64.deb) |
@@ -77,8 +77,7 @@ Android · iOS · Windows · macOS · Linux
 | 系统媒体控制 | ✓ | ✓ | ✓ |
 | 中英文界面 | ✓ | ✓ | ✓ |
 | 下载 | MP3、MP4 | MP3、MP4 | M4A |
-| 均衡器 | ✓ | ✓ | – |
-| 批量下载、听歌统计 | ✓ | ✓ | – |
+| 均衡器、批量下载、听歌统计 | ✓ | ✓ | ✓ |
 | 自动归档、网页搜索、备份 | ✓ | ✓ | – |
 | AI 功能（可选） | ✓ | 一句话挑歌、歌词翻译 | – |
 | 标签编辑、桌面小组件 | ✓ | – | – |
