@@ -7,8 +7,9 @@
 **One music player for your phone and your computer.**<br/>
 Android · iOS · Windows · macOS · Linux
 
-[![Release](https://img.shields.io/github/v/release/wshuai190/liyue?label=Android&color=3DDC84)](https://github.com/wshuai190/liyue/releases/latest)
+[![Release](https://img.shields.io/github/v/release/wshuai190/liyue?label=release&color=3DDC84)](https://github.com/wshuai190/liyue/releases/latest)
 [![Licence](https://img.shields.io/github/license/wshuai190/liyue?color=blue)](LICENSE)
+[![Android](https://github.com/wshuai190/liyue/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/wshuai190/liyue/actions/workflows/android.yml)
 [![Desktop](https://github.com/wshuai190/liyue/actions/workflows/desktop.yml/badge.svg?branch=main)](https://github.com/wshuai190/liyue/actions/workflows/desktop.yml)
 [![iOS](https://github.com/wshuai190/liyue/actions/workflows/ios.yml/badge.svg?branch=main)](https://github.com/wshuai190/liyue/actions/workflows/ios.yml)
 
@@ -161,6 +162,7 @@ Sign the Android APK with your own key before installing it. The desktop build d
 | App | Command | Covers |
 |---|---|---|
 | Android | `./gradlew testReleaseUnitTest` | Ranking, song recognition, lyrics, library, backups |
+| Android, on a device | `./gradlew connectedDebugAndroidTest` | The real app: tabs, playback, background, playlists, settings, language |
 | Desktop | `./gradlew test` | The shared logic, plus the real window: playback, seeking, video, playlists, language |
 | iOS | `swift test` in `ios/LiyueCore` | Core logic; UI tests run in CI |
 

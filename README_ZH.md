@@ -7,8 +7,9 @@
 **手机和电脑都能用的音乐播放器。**<br/>
 Android · iOS · Windows · macOS · Linux
 
-[![Release](https://img.shields.io/github/v/release/wshuai190/liyue?label=Android&color=3DDC84)](https://github.com/wshuai190/liyue/releases/latest)
+[![Release](https://img.shields.io/github/v/release/wshuai190/liyue?label=release&color=3DDC84)](https://github.com/wshuai190/liyue/releases/latest)
 [![Licence](https://img.shields.io/github/license/wshuai190/liyue?color=blue)](LICENSE)
+[![Android](https://github.com/wshuai190/liyue/actions/workflows/android.yml/badge.svg?branch=main)](https://github.com/wshuai190/liyue/actions/workflows/android.yml)
 [![Desktop](https://github.com/wshuai190/liyue/actions/workflows/desktop.yml/badge.svg?branch=main)](https://github.com/wshuai190/liyue/actions/workflows/desktop.yml)
 [![iOS](https://github.com/wshuai190/liyue/actions/workflows/ios.yml/badge.svg?branch=main)](https://github.com/wshuai190/liyue/actions/workflows/ios.yml)
 
@@ -161,6 +162,7 @@ Android 的 APK 需用自己的密钥签名后安装。电脑版构建时会从�
 | 应用 | 命令 | 覆盖范围 |
 |---|---|---|
 | Android | `./gradlew testReleaseUnitTest` | 排序、歌曲识别、歌词、曲库、备份 |
+| Android（设备上） | `./gradlew connectedDebugAndroidTest` | 操作真实应用：切页、播放、后台、歌单、设置、语言 |
 | 电脑版 | `./gradlew test` | 共用逻辑，以及真实窗口中的播放、跳转、视频、歌单和语言切换 |
 | iOS | 在 `ios/LiyueCore` 中运行 `swift test` | 核心逻辑；界面测试在 CI 中运行 |
 
