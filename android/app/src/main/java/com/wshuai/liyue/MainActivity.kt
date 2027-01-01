@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
 
     /** Plays a finished download in the built-in player (works offline). */
     private fun playInApp(uriString: String) {
+        if (Storage.isVideo(uriString) || "/video/" in uriString) return openVideo(Uri.parse(uriString))
         Storage.playableUri(this, Uri.parse(uriString)) { uri ->
             runOnUiThread {
                 if (uri == null) {
@@ -103,6 +104,17 @@ class MainActivity : ComponentActivity() {
                 vm.playDownloaded(uri) {
                     Toast.makeText(this, tr("找不到这首歌：${Storage.displayPath}", "Song not found in ${Storage.displayPath}"), Toast.LENGTH_SHORT).show()
                 }
+            }
+        }
+    }
+
+    /** Videos open in the phone's own player. */
+    private fun openVideo(saved: Uri) = Storage.playableUri(this, saved) { uri ->
+        runOnUiThread {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(requireNotNull(uri), "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            } catch (e: Exception) {
+                Toast.makeText(this, tr("已保存到 ${Storage.videoPath}，在相册里打开", "Saved in ${Storage.videoPath}; open it from your gallery"), Toast.LENGTH_LONG).show()
             }
         }
     }

@@ -1,5 +1,7 @@
 package com.wshuai.liyue
 
+import com.wshuai.liyue.media.NowPlaying
+import com.wshuai.liyue.media.needsUpdate
 import com.wshuai.liyue.player.EqualizerFilter
 import com.wshuai.liyue.player.PlayQueue
 import com.wshuai.liyue.player.Sound
@@ -99,6 +101,18 @@ class DesktopTest {
         assertNull(SecondSource.pick(rows, "晴天 周杰伦", "", 120))
         assertTrue(SecondSource.refused(java.io.IOException("x", Exception("Sign in to confirm you’re not a bot"))))
         assertFalse(SecondSource.refused(java.io.IOException("HTTP Error 403: Forbidden")))
+    }
+
+    @Test fun systemPanelIsOnlyToldWhatItCannotKnow() {
+        val a = NowPlaying("Song", "Singer", true, 200_000, 10_000)
+        assertTrue(needsUpdate(null, 0, a, 0))
+        assertFalse(needsUpdate(null, 0, null, 0))
+        assertTrue(needsUpdate(a, 0, null, 0))
+        assertFalse("played on for five seconds", needsUpdate(a, 1_000, a.copy(positionMs = 15_100), 6_000))
+        assertTrue("jumped", needsUpdate(a, 1_000, a.copy(positionMs = 60_000), 6_000))
+        assertTrue(needsUpdate(a, 1_000, a.copy(playing = false), 1_100))
+        assertFalse("paused stays where it is", needsUpdate(a.copy(playing = false), 0, a.copy(playing = false), 60_000))
+        assertFalse("twice as fast", needsUpdate(a.copy(speed = 2f), 0, a.copy(speed = 2f, positionMs = 20_000), 5_000))
     }
 
     @Test fun readsChecksums() {

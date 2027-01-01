@@ -12,18 +12,6 @@ import kotlinx.coroutines.CancellationException
 
 data class SaveResult(val uri: Uri, val existed: Boolean)
 
-/** Quality of a download that keeps the picture: "mp4-" and the largest height wanted. */
-internal const val VIDEO = "mp4-"
-internal fun videoHeight(quality: String): Int? = quality.removePrefix(VIDEO).takeIf { quality.startsWith(VIDEO) }?.toIntOrNull()
-
-/**
- * H.264 with AAC first, because every player and phone opens that; then any MP4; then whatever
- * there is, which is put into an MP4 file.
- */
-internal fun videoFormat(height: Int) = listOf(
-    "bv*[vcodec^=avc1][height<=$height]+ba[ext=m4a]", "b[ext=mp4][height<=$height]", "bv*[height<=$height]+ba", "b[height<=$height]", "b",
-).joinToString("/")
-
 /** Downloads one track with yt-dlp, as an MP3 or as an MP4 video. */
 object Downloader {
     private val session = System.currentTimeMillis().toString(36)

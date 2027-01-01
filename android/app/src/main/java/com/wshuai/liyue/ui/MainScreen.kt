@@ -8,6 +8,11 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import com.wshuai.liyue.versionHint
+import com.wshuai.liyue.VIDEO_HEIGHTS
+import com.wshuai.liyue.heightName
+import com.wshuai.liyue.setVideoQuality
+import com.wshuai.liyue.videoHeight
+import com.wshuai.liyue.videoQuality
 import com.wshuai.liyue.player.localSearchKey
 import com.wshuai.liyue.player.libraryTerms
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +47,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LibraryMusic
@@ -58,6 +64,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -265,7 +272,11 @@ private fun SearchTab(vm: MainViewModel, onShowDownloads: () -> Unit) {
     val prep by vm.prepStatus.collectAsStateWithLifecycle()
     val downloads by DownloadQueue.items.collectAsStateWithLifecycle()
     val downloaded by vm.downloaded.collectAsStateWithLifecycle()
-    val byTrack = remember(downloads) { downloads.groupBy { it.track.id }.mapValues { it.value.first() } }
+    val video by vm.video.collectAsStateWithLifecycle()
+    // The state of a row's button is that of the kind of file it would fetch.
+    val byTrack = remember(downloads, video) {
+        downloads.filter { (videoHeight(it.quality) != null) == video }.groupBy { it.track.id }.mapValues { it.value.first() }
+    }
     val library by vm.library.collectAsStateWithLifecycle()
     val index = remember(library) { library.orEmpty().map {
         it to localSearchKey(listOfNotNull(it.title, it.artist, it.album, it.folder).joinToString(" "))
@@ -369,6 +380,8 @@ private fun SearchTab(vm: MainViewModel, onShowDownloads: () -> Unit) {
                     )
                     Text(tr("${result.tracks.size} 条结果", "${result.tracks.size} result${if (result.tracks.size == 1) "" else "s"}"), style = MaterialTheme.typography.bodySmall, color = Muted)
                 }
+                FilterChip(video, { vm.video.value = !video }, { Text(tr("MP4 视频", "MP4 video")) },
+                    leadingIcon = { Icon(Icons.Filled.Videocam, null, Modifier.size(18.dp)) })
                 if (result.tracks.size > 1) {
                     val all = result.tracks.isNotEmpty() && selected.size == result.tracks.size
                     TextButton(onClick = vm::toggleAll) { Text(if (all) tr("取消全选", "Deselect all") else tr("全选", "Select all"), color = Accent) }
@@ -394,7 +407,7 @@ private fun SearchTab(vm: MainViewModel, onShowDownloads: () -> Unit) {
                         track = t,
                         checked = t.id in selected,
                         dl = byTrack[t.id],
-                        onDevice = libraryKey(t.fileName) in downloaded,
+                        onDevice = !video && libraryKey(t.fileName) in downloaded, video = video,
                         onCheck = { vm.toggle(t.id) },
                         onDownload = { vm.download(listOf(t)) },
                         onPlayDevice = { vm.playDownloadedTrack(t) },
@@ -548,6 +561,7 @@ private fun ResultRow(
     checked: Boolean,
     dl: DownloadItem?,
     onDevice: Boolean,
+    video: Boolean,
     onCheck: () -> Unit,
     onDownload: () -> Unit,
     onPlayDevice: () -> Unit,
@@ -602,12 +616,12 @@ private fun ResultRow(
         if (onStream != null && !onDevice) IconButton(onClick = onStream) {
             Icon(Icons.Filled.PlayArrow, tr("直接播放", "Play now"), tint = Accent)
         }
-        RowAction(dl, onDevice, onDownload, onPlayDevice)
+        RowAction(dl, onDevice, video, onDownload, onPlayDevice)
     }
 }
 
 @Composable
-private fun RowAction(dl: DownloadItem?, onDevice: Boolean, onDownload: () -> Unit, onPlayDevice: () -> Unit) {
+private fun RowAction(dl: DownloadItem?, onDevice: Boolean, video: Boolean, onDownload: () -> Unit, onPlayDevice: () -> Unit) {
     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
         when (dl?.state) {
             DlState.QUEUED -> CircularProgressIndicator(Modifier.size(24.dp), color = Muted, strokeWidth = 2.5.dp)
@@ -626,11 +640,13 @@ private fun RowAction(dl: DownloadItem?, onDevice: Boolean, onDownload: () -> Un
                         when {
                             onDevice -> Icons.Filled.PlayArrow
                             failed -> Icons.Filled.Refresh
+                            video -> Icons.Filled.Videocam
                             else -> Icons.Filled.Download
                         },
                         when {
                             onDevice -> tr("播放已下载的歌曲", "Play downloaded song")
                             failed -> tr("重试下载", "Retry download")
+                            video -> tr("下载 MP4 视频", "Download MP4 video")
                             else -> tr("下载", "Download")
                         },
                         tint = when {
@@ -821,6 +837,17 @@ private fun SettingsSheet(vm: MainViewModel, keys:()->Unit, onDismiss: () -> Uni
                     }
                     SettingsDivider()
                 }
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    val settingsCtx = androidx.compose.ui.platform.LocalContext.current
+                    var height by remember { mutableStateOf(videoHeight(videoQuality(settingsCtx))) }
+                    Text(tr("MP4 视频最高清晰度", "Largest MP4 video"))
+                    Text(tr("搜索结果上方打开「MP4 视频」后，下载会带画面，存到 ${Storage.videoPath}", "With “MP4 video” on above the search results, downloads keep the picture and go to ${Storage.videoPath}"),
+                        style = MaterialTheme.typography.bodySmall, color = Muted)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        VIDEO_HEIGHTS.forEach { h -> FilterChip(height == h, { setVideoQuality(settingsCtx, h); height = h }, { Text(heightName(h)) }) }
+                    }
+                }
+                SettingsDivider()
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,

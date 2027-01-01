@@ -22,6 +22,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import com.wshuai.liyue.media.SystemControls
 import com.wshuai.liyue.player.PlayerConnection
 import com.wshuai.liyue.player.PlaylistStore
 import com.wshuai.liyue.ui.*
@@ -137,6 +138,7 @@ fun main() {
         val playing by PlayerConnection.state.collectAsState()
         Window(
             onCloseRequest = {
+                SystemControls.close()
                 PlayerConnection.shutdown()
                 DownloadQueue.items.value.filterNot { it.finished }.forEach { Downloader.kill(it.jobId) }
                 SharedPreferences.flush()
@@ -145,7 +147,7 @@ fun main() {
             state = state, icon = painterResource("icon.png"), onKeyEvent = ::shortcut,
             title = playing.current?.takeIf { playing.isPlaying }?.title ?: tr("里乐", "Liyue"),
         ) {
-            LaunchedEffect(Unit) { window.minimumSize = Dimension(960, 600) }
+            LaunchedEffect(Unit) { window.minimumSize = Dimension(960, 600); SystemControls.start(window) }
             LiyueWindow(models)
         }
     }

@@ -42,6 +42,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _quality = MutableStateFlow(prefs.getString("quality", DEFAULT_QUALITY) ?: DEFAULT_QUALITY)
     val quality: StateFlow<String> = _quality
 
+    /** Downloads from the search results keep the picture (MP4) while this is on. */
+    val video = MutableStateFlow(false)
+
     private val _subfolder = MutableStateFlow(prefs.getBoolean("subfolder", true))
     val subfolder: StateFlow<Boolean> = _subfolder
 
@@ -209,7 +212,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun download(tracks: List<Track>) {
-        DownloadQueue.enqueue(getApplication(), tracks, _quality.value, currentSubfolder())
+        DownloadQueue.enqueue(getApplication(), tracks, if (video.value) videoQuality(getApplication()) else _quality.value, currentSubfolder())
     }
 
     fun downloadSelected() {

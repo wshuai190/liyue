@@ -85,7 +85,8 @@ internal object Covers {
         }
     }
 
-    private fun fetch(url: String): ByteArray? = http.newCall(Request.Builder().url(url).build()).execute().use { r ->
+    /** Blocking. */
+    internal fun fetch(url: String): ByteArray? = http.newCall(Request.Builder().url(url).build()).execute().use { r ->
         val source = r.body?.source()
         if (!r.isSuccessful || source == null || source.request(MAX_BYTES + 1)) null else source.readByteArray()
     }

@@ -15,7 +15,7 @@ val androidSources = "../android/app/src/main/java"
 val sharedFiles = listOf(
     "BulkDownload", "Backup", "Catalog", "Charts", "CleanTags", "DiscoveryLinks", "DownloadQueue", "DownloadStore",
     "I18n", "Keenable", "MainViewModel", "MediaError", "Model", "OpenSearch", "OpenTransfer", "RadioHistory", "Recommend",
-    "SearchHistory", "SearchOrder", "SecondSource", "Sources", "YouTubeCookies", "ai/AiEngine", "ai/AiFeatures",
+    "SearchHistory", "SearchOrder", "SecondSource", "Sources", "VideoQuality", "YouTubeCookies", "ai/AiEngine", "ai/AiFeatures",
     "player/Browse", "player/Categories", "player/Favourites", "player/Format", "player/Hanzi", "player/LakeTime",
     "player/LibraryFilter", "player/LibrarySort", "player/Lyrics", "player/Mix", "player/PlayStats",
     "player/PlaybackFailureGuard", "player/PlayerPrefs", "player/Playlists", "player/SmartLists", "player/SongIdentity",
@@ -24,7 +24,7 @@ val sharedFiles = listOf(
 // Tests of the shared files that do not touch Android-only classes.
 val sharedTests = listOf(
     "BackupTest", "CatalogTest", "ChartsTest", "DiscoveryLinksTest", "I18nTest", "OpenSearchTest",
-    "OpenTransferTest", "RadioHistoryTest", "SearchHistoryTest", "SearchOrderTest", "ai/AiFeaturesTest", "player/BrowseTest",
+    "OpenTransferTest", "RadioHistoryTest", "SearchHistoryTest", "SearchOrderTest", "VideoQualityTest", "ai/AiFeaturesTest", "player/BrowseTest",
     "player/LibraryFilterTest", "player/LibrarySortTest", "player/LyricsTest", "player/MixTest",
     "player/PlayStatsTest", "player/PlaybackFailureGuardTest", "player/PlaylistsTest", "player/SmartListsTest",
     "player/SongIdentityTest", "player/StatsSummaryTest",
@@ -58,6 +58,10 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.mpatric:mp3agic:0.9.1")
     implementation("org.json:json:20240303")
+    // Media keys and the system's player panel: native calls on macOS and Windows, D-Bus on Linux.
+    implementation("net.java.dev.jna:jna:5.19.1")
+    implementation("com.github.hypfvieh:dbus-java-core:5.2.2")
+    implementation("com.github.hypfvieh:dbus-java-transport-native-unixsocket:5.2.2")
     testImplementation("junit:junit:4.13.2")
     testImplementation(compose.desktop.uiTestJUnit4)
 }
@@ -145,7 +149,17 @@ val packEngine by tasks.registering(Zip::class) {
 }
 tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(packEngine) }
 
+/** The media controls, seen from the system's side. Needs a desktop session. */
+val panelTest by tasks.registering(Test::class) {
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    filter { includeTestsMatching("*.PanelTest") }
+    outputs.upToDateWhen { false }
+    testLogging { events("passed", "failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; showStandardStreams = true }
+}
+
 tasks.test {
+    filter { excludeTestsMatching("*.PanelTest") }
     dependsOn(fetchEngine)
     maxParallelForks = 2
     val work = layout.buildDirectory.dir("liyue-test").get().asFile

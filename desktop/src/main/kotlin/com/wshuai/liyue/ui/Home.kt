@@ -95,12 +95,8 @@ private fun Results(main: MainViewModel, ui: SearchUi) {
     }
 }
 
-/** What "MP4" means at the moment, see the settings. */
-internal fun videoQuality(): String =
-    App.instance.getSharedPreferences("settings", 0).getString("video_quality", null)?.takeIf { videoHeight(it) != null } ?: "${VIDEO}1080"
-
 private fun saveVideo(t: Track) {
-    DownloadQueue.enqueue(App.instance, listOf(t), videoQuality(), null)
+    DownloadQueue.enqueue(App.instance, listOf(t), videoQuality(App.instance), null)
     Notices.show(tr("已加入下载（MP4 视频）", "Added to downloads (MP4 video)"))
 }
 

@@ -29,10 +29,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Libraries a desktop has anyway
         if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -yq libpulse0 libasound2 libxcb-shm0
+        run: sudo apt-get update -q && sudo apt-get install -yq libpulse0 libasound2 libxcb-shm0 playerctl dbus
       - name: Test
         timeout-minutes: 12
         run: ./gradlew --console plain test
+      - name: Media keys and the system's player panel
+        timeout-minutes: 8
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            # A socket with a path, as real desktops have; dbus-run-session makes one that Java cannot open.
+            export DBUS_SESSION_BUS_ADDRESS="unix:path=$RUNNER_TEMP/bus"
+            dbus-daemon --session --fork --address="$DBUS_SESSION_BUS_ADDRESS"
+          fi
+          ./gradlew --console plain panelTest
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "screens-${{ matrix.name }}", path: desktop/build/screens }

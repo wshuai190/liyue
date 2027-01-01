@@ -48,8 +48,7 @@ internal fun TasksScreen(main: MainViewModel) {
                     Cover(d.track.thumbnail?.let(::secure) ?: d.track.url?.let(::streamThumbnail), 42.dp)
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(d.track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                        Text(if (d.state == DlState.EXISTED) tr("曲库里已经有了 ✓", "Already in your library ✓")
-                            else if (d.state == DlState.DONE && videoHeight(d.quality) != null) tr("已保存为 MP4 ✓", "Saved as MP4 ✓") else d.status, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        Text(if (d.state == DlState.EXISTED) tr("曲库里已经有了 ✓", "Already in your library ✓") else d.status, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.bodySmall, color = if (d.state == DlState.FAILED) Danger else Muted)
                         if (d.state == DlState.RUNNING) {
                             if (d.progress >= 0) LinearProgressIndicator({ d.progress / 100 }, Modifier.fillMaxWidth().padding(top = 4.dp)) else LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
@@ -57,7 +56,7 @@ internal fun TasksScreen(main: MainViewModel) {
                     }
                     when {
                         d.succeeded -> Act(Icons.Filled.PlayArrow, tr("播放", "Play")) { d.uri?.let { u -> main.playDownloaded(Uri.parse(u)) { Notices.show(tr("文件不见了", "The file is gone")) } } }
-                        d.finished -> Act(Icons.Filled.Refresh, tr("重试", "Retry")) { DownloadQueue.retry(App.instance, d, if (videoHeight(d.quality) != null) d.quality else main.quality.value) }
+                        d.finished -> Act(Icons.Filled.Refresh, tr("重试", "Retry")) { main.retry(d) }
                         else -> Act(Icons.Filled.Close, tr("取消", "Cancel")) { main.cancel(d) }
                     }
                 }
@@ -156,10 +155,10 @@ internal fun SettingsScreen(main: MainViewModel, web: DiscoveryVM, onLanguage: (
             }
             Text(tr("MP3 音质", "MP3 quality"))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf("128", "192", "256", "320").forEach { q -> FilterChip(quality == q, { main.setQuality(q) }, { Text("$q kbps") }) } }
-            var video by remember { mutableStateOf(videoQuality()) }
+            var video by remember { mutableStateOf(videoQuality(app)) }
             Text(tr("MP4 视频最高清晰度", "Largest MP4 video"))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(480, 720, 1080, 2160).forEach { h ->
-                FilterChip(video == "$VIDEO$h", { video = "$VIDEO$h"; prefs.edit().putString("video_quality", video).apply() }, { Text(if (h == 2160) "4K" else "${h}p") })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { VIDEO_HEIGHTS.forEach { h ->
+                FilterChip(videoHeight(video) == h, { setVideoQuality(app, h); video = videoQuality(app) }, { Text(heightName(h)) })
             } }
             var normal by remember { mutableStateOf(prefs.getBoolean("normalize", false)) }
             Toggle(tr("统一响度", "Even out loudness"), tr("下载时把每首歌调到差不多的音量", "Bring every download to a similar volume"), normal) { normal = it; prefs.edit().putBoolean("normalize", it).apply() }

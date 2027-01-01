@@ -16,7 +16,7 @@ import kotlinx.coroutines.CancellationException
 
 data class SaveResult(val uri: Uri, val existed: Boolean)
 
-/** Downloads one track with yt-dlp and converts it to MP3 with ffmpeg. */
+/** Downloads one track with yt-dlp, and converts it to MP3 with ffmpeg unless the picture is kept (MP4). */
 object Downloader {
     // Work folders carry this process's start time, so that leftovers of a killed one are told apart.
     private val session = System.currentTimeMillis().toString(36)
@@ -50,8 +50,9 @@ object Downloader {
     ): SaveResult {
         if (track.source == Source.ARCHIVE) return saveOpenFile(ctx, track, cancelled, onProgress)
         val name = safeFileName(track.fileName)
-        val displayName = "$name.mp3"
-        (Storage.find(ctx, displayName, subfolder) ?: findAnywhere(ctx, displayName, track.durationSec))
+        val height = videoHeight(quality)
+        val displayName = if (height != null) "$name.mp4" else "$name.mp3"
+        (Storage.find(ctx, displayName, subfolder) ?: if (height == null) findAnywhere(ctx, displayName, track.durationSec) else null)
             ?.let { return SaveResult(it, true) }
 
         val tmp = File(ctx.cacheDir, "dl/$session-$jobId").apply { deleteRecursively(); mkdirs() }
@@ -59,13 +60,15 @@ object Downloader {
             val wanted = track.url ?: "ytsearch1:${track.youtubeQuery}"
             fun fetch(source: String) {
                 val req = YoutubeDLRequest(source)
-                    // YouTube and Bilibili both serve sound on its own. Only if a page has no such
-                    // stream is a video fetched, and then a small one.
-                    .addOption("-f", "bestaudio/best[height<=480]/best")
-                    .addOption("-x")
-                    .addOption("--audio-format", "mp3")
-                    .addOption("--audio-quality", "${quality.ifBlank { DEFAULT_QUALITY }}K")
                     .apply {
+                        if (height != null) {
+                            addOption("-f", videoFormat(height)).addOption("--merge-output-format", "mp4").addOption("--remux-video", "mp4")
+                            return@apply
+                        }
+                        // YouTube and Bilibili both serve sound on its own. Only if a page has no such
+                        // stream is a video fetched, and then a small one.
+                        addOption("-f", "bestaudio/best[height<=480]/best").addOption("-x").addOption("--audio-format", "mp3")
+                            .addOption("--audio-quality", "${quality.ifBlank { DEFAULT_QUALITY }}K")
                         // Optional: bring every download to the same loudness while it is converted
                         // anyway (EBU R128 target -16 LUFS), so sources stop differing in volume.
                         if (ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("normalize", false))
@@ -90,6 +93,7 @@ object Downloader {
                         // Cancelled just before the process existed.
                         cancelled() -> kill(jobId)
                         line.contains("[ExtractAudio]") -> onProgress(-1f, tr("转成 MP3…", "Converting to MP3…"))
+                        line.contains("[Merger]") -> onProgress(-1f, tr("合并画面和声音…", "Joining picture and sound…"))
                         line.contains("[EmbedThumbnail]") -> onProgress(-1f, tr("写入封面…", "Adding cover…"))
                         line.contains("[Metadata]") -> onProgress(-1f, tr("写入标签…", "Writing tags…"))
                         line.startsWith("[download]") && progress > 0f ->
@@ -107,13 +111,15 @@ object Downloader {
                 fetch(runCatching { SecondSource.find(wanted, track.title, track.artist, track.durationSec) }.getOrNull() ?: throw e)
             }
 
-            var mp3 = tmp.listFiles()?.firstOrNull { it.extension.equals("mp3", true) }
-                ?: error(tr("没有生成 MP3 文件", "No MP3 file was produced"))
-            tagsFor(track)?.let { mp3 = writeTags(mp3, it) }
+            val kind = if (height != null) "mp4" else "mp3"
+            var file = tmp.listFiles()?.firstOrNull { it.extension.equals(kind, true) }
+                ?: error(tr("没有生成 ${kind.uppercase()} 文件", "No ${kind.uppercase()} file was produced"))
+            // A video keeps the page's title, which the gallery shows; only MP3 tags are cleaned.
+            if (height == null) tagsFor(track)?.let { file = writeTags(file, it) }
 
             onProgress(-1f, tr("保存中…", "Saving…"))
             if (cancelled()) throw CancellationException()
-            return SaveResult(Storage.save(ctx, mp3, displayName, subfolder), false)
+            return SaveResult(Storage.save(ctx, file, displayName, subfolder), false)
         } finally {
             tmp.deleteRecursively()
         }

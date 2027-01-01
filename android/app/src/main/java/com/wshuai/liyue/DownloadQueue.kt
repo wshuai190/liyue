@@ -218,7 +218,8 @@ object DownloadQueue {
                 }
                 val kept = settle(
                     id, if (r.existed) DlState.EXISTED else DlState.DONE,
-                    if (r.existed) tr("手机上已有 ✓", "Already on this phone ✓") else tr("已保存为 MP3 ✓", "Saved as MP3 ✓"), r.uri.toString(),
+                    if (r.existed) tr("手机上已有 ✓", "Already on this phone ✓") else if (videoHeight(item.quality) != null) tr("已保存为 MP4 视频 ✓", "Saved as MP4 video ✓")
+                    else tr("已保存为 MP3 ✓", "Saved as MP3 ✓"), r.uri.toString(),
                 )
                 // Cancelled while the file was being saved: cancelling wins.
                 if (!kept && !r.existed) Downloader.discard(app, r.uri)
@@ -273,18 +274,18 @@ object DownloadQueue {
 
     fun retry(ctx: Context, item: DownloadItem, quality: String) {
         _items.update { list -> list.filterNot { it.jobId == item.jobId } }
-        enqueue(ctx, listOf(item.track), quality, item.subfolder)
+        enqueue(ctx, listOf(item.track), if (videoHeight(item.quality) != null) item.quality else quality, item.subfolder)
     }
 
     /**
      * Starts every interrupted download again and returns how many there were. Each keeps the
-     * bitrate it was asked for unless [quality] is given.
+     * bitrate it was asked for unless [quality] is given; a video stays a video.
      */
     fun resumeInterrupted(ctx: Context, quality: String? = null): Int {
         val left = _items.getAndUpdate { list -> list.filterNot { it.interrupted } }.filter { it.interrupted }
         if (left.isEmpty()) return 0
         add(ctx, left.map {
-            DownloadItem(0, it.track, it.subfolder, quality = quality ?: it.quality, batch = it.batch || left.size > MAX_PARALLEL)
+            DownloadItem(0, it.track, it.subfolder, quality = quality?.takeIf { _ -> videoHeight(it.quality) == null } ?: it.quality, batch = it.batch || left.size > MAX_PARALLEL)
         })
         return left.size
     }
