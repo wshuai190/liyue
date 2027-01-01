@@ -105,6 +105,16 @@ final class LiyueUITests: XCTestCase {
         XCTAssertTrue(rock.waitForExistence(timeout: 5)); XCTAssertTrue(rock.isSelected, "the sound is kept")
     }
 
+    /// Temporary: times the ways to start and filter a song in the simulator.
+    func testMeasure() {
+        app.launchEnvironment["LIYUE_MEASURE"] = "1"
+        app.launch()
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 400))
+        let text = app.alerts.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: "\n")
+        let a = XCTAttachment(string: text); a.name = "measured"; a.lifetime = .keepAlways; add(a)
+        text.split(separator: "\n").forEach { print("TEST " + $0) }
+    }
+
     func testStatistics() {
         app.launch()
         app.buttons["tab-library"].tap(); screen("Library"); sleep(1); shot("11-library")
