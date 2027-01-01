@@ -33,9 +33,9 @@ Android · iOS · Windows · macOS · Linux
 |---|---|---|
 | **Android** | 8.0 及以上，arm64 | [APK](https://github.com/wshuai190/liyue/releases/latest) |
 | **iOS**（测试版） | 16 及以上，需自行签名 | [未签名 IPA](https://github.com/wshuai190/liyue/releases/download/ios-v1.1.0/Liyue-iOS-1.1.0-unsigned.ipa) |
-| **Windows** | 10 及以上，x64 | [安装包](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.0/Liyue-Desktop-1.2.0-Windows-x64.msi) · [免安装 ZIP](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.0/Liyue-Desktop-1.2.0-Windows-x64-portable.zip) |
-| **macOS** | 12 及以上 | [Apple 芯片](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.0/Liyue-Desktop-1.2.0-macOS-AppleSilicon.dmg) · [Intel](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.0/Liyue-Desktop-1.2.0-macOS-Intel.dmg) |
-| **Linux** | Debian 或 Ubuntu，x64 | [DEB](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.0/Liyue-Desktop-1.2.0-Linux-x64.deb) |
+| **Windows** | 10 及以上，x64 | [安装包](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.1/Liyue-Desktop-1.2.1-Windows-x64.msi) · [免安装 ZIP](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.1/Liyue-Desktop-1.2.1-Windows-x64-portable.zip) |
+| **macOS** | 12 及以上 | [Apple 芯片](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.1/Liyue-Desktop-1.2.1-macOS-AppleSilicon.dmg) · [Intel](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.1/Liyue-Desktop-1.2.1-macOS-Intel.dmg) |
+| **Linux** | Debian 或 Ubuntu，x64 | [DEB](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.1/Liyue-Desktop-1.2.1-Linux-x64.deb) |
 
 应用没有使用付费的开发者证书签名，首次打开时系统会要求确认，见[安装说明](#安装说明)。
 
@@ -112,7 +112,7 @@ Android · iOS · Windows · macOS · Linux
 <summary><b>Linux</b></summary>
 
 ```bash
-sudo apt install libpulse0 libxcb-shm0 ./Liyue-Desktop-1.2.0-Linux-x64.deb
+sudo apt install libpulse0 libxcb-shm0 ./Liyue-Desktop-1.2.1-Linux-x64.deb
 ```
 </details>
 
