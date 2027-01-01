@@ -10,4 +10,4 @@ The installers contain these unmodified programs. Liyue runs them as separate pr
 
 After the first start they are in the `engine-…` folder of the app's data folder, where they can be replaced.
 
-Libraries: Compose Multiplatform, Kotlin, kotlinx.coroutines and OkHttp (Apache-2.0), mp3agic (MIT), JSON-java (public domain).
+Libraries: Compose Multiplatform, Kotlin, kotlinx.coroutines, OkHttp and JNA (Apache-2.0), mp3agic, dbus-java and SLF4J (MIT), JSON-java (public domain).

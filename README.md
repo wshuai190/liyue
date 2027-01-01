@@ -29,9 +29,9 @@ Search online, play instantly, keep songs offline.
 |---|---|---|
 | **Android** | 8.0 or later, arm64 | [APK](https://github.com/wshuai190/liyue/releases/latest) |
 | **iOS** (beta) | 16 or later, sideloading | [Unsigned IPA](https://github.com/wshuai190/liyue/releases/download/ios-v1.0.0/Liyue-iOS-1.0.0-unsigned.ipa) |
-| **Windows** | 10 or later, x64 | [Installer](https://github.com/wshuai190/liyue/releases/download/desktop-v1.0.0/Liyue-Desktop-1.0.0-Windows-x64.msi) · [Portable ZIP](https://github.com/wshuai190/liyue/releases/download/desktop-v1.0.0/Liyue-Desktop-1.0.0-Windows-x64-portable.zip) |
-| **macOS** | 12 or later | [Apple silicon](https://github.com/wshuai190/liyue/releases/download/desktop-v1.0.0/Liyue-Desktop-1.0.0-macOS-AppleSilicon.dmg) · [Intel](https://github.com/wshuai190/liyue/releases/download/desktop-v1.0.0/Liyue-Desktop-1.0.0-macOS-Intel.dmg) |
-| **Linux** | Debian or Ubuntu, x64 | [DEB](https://github.com/wshuai190/liyue/releases/download/desktop-v1.0.0/Liyue-Desktop-1.0.0-Linux-x64.deb) |
+| **Windows** | 10 or later, x64 | [Installer](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.0/Liyue-Desktop-1.1.0-Windows-x64.msi) · [Portable ZIP](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.0/Liyue-Desktop-1.1.0-Windows-x64-portable.zip) |
+| **macOS** | 12 or later | [Apple silicon](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.0/Liyue-Desktop-1.1.0-macOS-AppleSilicon.dmg) · [Intel](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.0/Liyue-Desktop-1.1.0-macOS-Intel.dmg) |
+| **Linux** | Debian or Ubuntu, x64 | [DEB](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.0/Liyue-Desktop-1.1.0-Linux-x64.deb) |
 
 The apps are not signed with a paid developer certificate, so each system asks for confirmation once. See [Installation](#installation).
 
@@ -40,7 +40,7 @@ The apps are not signed with a paid developer certificate, so each system asks f
 | | Android | Desktop | iOS |
 |---|:---:|:---:|:---:|
 | Online search, instant playback, playback cache | ✓ | ✓ | ✓ |
-| Offline downloads | MP3 | MP3, MP4 video | M4A |
+| Offline downloads | MP3, MP4 video | MP3, MP4 video | M4A |
 | Radio based on your listening, charts | ✓ | ✓ | ✓ |
 | Synced lyrics, queue, speed, sleep timer | ✓ | ✓ | ✓ |
 | Library, playlists, favourites | ✓ | ✓ | ✓ |
@@ -49,7 +49,7 @@ The apps are not signed with a paid developer certificate, so each system asks f
 | Bulk download, web search | ✓ | ✓ | – |
 | Listening statistics, backup and restore | ✓ | ✓ | – |
 | Optional AI features | ✓ | Library filter, lyric translation | – |
-| Background playback with system media controls | ✓ | – | ✓ |
+| Background playback, media keys and system media controls | ✓ | ✓ | ✓ |
 | Tag editor, home-screen widget | ✓ | – | – |
 | English and Chinese interface | ✓ | ✓ | ✓ |
 
@@ -93,7 +93,7 @@ Drag Liyue to Applications and open it. If macOS blocks it, go to *System Settin
 <summary><b>Linux</b></summary>
 
 ```bash
-sudo apt install libpulse0 libxcb-shm0 ./Liyue-Desktop-1.0.0-Linux-x64.deb
+sudo apt install libpulse0 libxcb-shm0 ./Liyue-Desktop-1.1.0-Linux-x64.deb
 ```
 </details>
 
@@ -101,6 +101,7 @@ sudo apt install libpulse0 libxcb-shm0 ./Liyue-Desktop-1.0.0-Linux-x64.deb
 
 | Key | Action |
 |---|---|
+| Media keys, headset buttons | Play, pause, previous, next, also while the window is in the background |
 | Space | Play or pause |
 | ← / → | Back or forward 10 seconds |
 | Ctrl or ⌘ + ← / → | Previous or next song |
@@ -114,7 +115,7 @@ Liyue works without any setup. Everything here is optional and found in Settings
 |---|---|---|
 | Language | System | English or Chinese |
 | MP3 quality | 192 kbps | |
-| MP4 video (desktop) | 1080p | Up to 4K, when the source offers it |
+| MP4 video (Android, desktop) | 1080p | Up to 4K, when the source offers it |
 | Music folder (desktop) | `Music/Liyue` | Any music you put there joins the library |
 | Even out loudness | Off | EBU R128 normalisation while downloading |
 | [Keenable](https://keenable.ai) key | None | Web search uses the free public endpoint; a personal key unlocks more search modes on Android |

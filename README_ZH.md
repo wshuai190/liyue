@@ -28,9 +28,9 @@
 |---|---|---|
 | **Android** | 8.0 及以上，arm64 | [APK](https://github.com/wshuai190/liyue/releases/latest) |
 | **iOS**（测试版） | 16 及以上，需自行签名 | [未签名 IPA](https://github.com/wshuai190/liyue/releases/download/ios-v1.0.0/Liyue-iOS-1.0.0-unsigned.ipa) |
-| **Windows** | 10 及以上，x64 | [安装包](https://github.com/wshuai190/liyue/releases/download/desktop-v1.0.0/Liyue-Desktop-1.0.0-Windows-x64.msi) · [免安装 ZIP](https://github.com/wshuai190/liyue/releases/download/desktop-v1.0.0/Liyue-Desktop-1.0.0-Windows-x64-portable.zip) |
-| **macOS** | 12 及以上 | [Apple 芯片](https://github.com/wshuai190/liyue/releases/download/desktop-v1.0.0/Liyue-Desktop-1.0.0-macOS-AppleSilicon.dmg) · [Intel](https://github.com/wshuai190/liyue/releases/download/desktop-v1.0.0/Liyue-Desktop-1.0.0-macOS-Intel.dmg) |
-| **Linux** | Debian 或 Ubuntu，x64 | [DEB](https://github.com/wshuai190/liyue/releases/download/desktop-v1.0.0/Liyue-Desktop-1.0.0-Linux-x64.deb) |
+| **Windows** | 10 及以上，x64 | [安装包](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.0/Liyue-Desktop-1.1.0-Windows-x64.msi) · [免安装 ZIP](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.0/Liyue-Desktop-1.1.0-Windows-x64-portable.zip) |
+| **macOS** | 12 及以上 | [Apple 芯片](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.0/Liyue-Desktop-1.1.0-macOS-AppleSilicon.dmg) · [Intel](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.0/Liyue-Desktop-1.1.0-macOS-Intel.dmg) |
+| **Linux** | Debian 或 Ubuntu，x64 | [DEB](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.0/Liyue-Desktop-1.1.0-Linux-x64.deb) |
 
 应用没有使用付费的开发者证书签名，首次打开时系统会要求确认，见[安装说明](#安装说明)。
 
@@ -39,7 +39,7 @@
 | | Android | 电脑 | iOS |
 |---|:---:|:---:|:---:|
 | 在线搜索、即点即播、播放缓存 | ✓ | ✓ | ✓ |
-| 离线下载 | MP3 | MP3、MP4 视频 | M4A |
+| 离线下载 | MP3、MP4 视频 | MP3、MP4 视频 | M4A |
 | 随便听听（连续电台）、热门榜单 | ✓ | ✓ | ✓ |
 | 同步歌词、播放队列、倍速、睡眠定时 | ✓ | ✓ | ✓ |
 | 曲库、歌单、收藏 | ✓ | ✓ | ✓ |
@@ -48,7 +48,7 @@
 | 批量下载、网页搜索 | ✓ | ✓ | – |
 | 听歌统计、备份与恢复 | ✓ | ✓ | – |
 | AI 功能（可选） | ✓ | 一句话挑歌、歌词翻译 | – |
-| 后台播放与系统媒体控制 | ✓ | – | ✓ |
+| 后台播放、媒体键与系统媒体控制 | ✓ | ✓ | ✓ |
 | 标签编辑、桌面小组件 | ✓ | – | – |
 | 中英文界面 | ✓ | ✓ | ✓ |
 
@@ -92,7 +92,7 @@
 <summary><b>Linux</b></summary>
 
 ```bash
-sudo apt install libpulse0 libxcb-shm0 ./Liyue-Desktop-1.0.0-Linux-x64.deb
+sudo apt install libpulse0 libxcb-shm0 ./Liyue-Desktop-1.1.0-Linux-x64.deb
 ```
 </details>
 
@@ -100,6 +100,7 @@ sudo apt install libpulse0 libxcb-shm0 ./Liyue-Desktop-1.0.0-Linux-x64.deb
 
 | 按键 | 作用 |
 |---|---|
+| 媒体键、耳机按键 | 播放、暂停、上一首、下一首，窗口在后台时也有效 |
 | 空格 | 播放或暂停 |
 | ← / → | 后退或前进 10 秒 |
 | Ctrl 或 ⌘ + ← / → | 上一首或下一首 |
@@ -113,7 +114,7 @@ sudo apt install libpulse0 libxcb-shm0 ./Liyue-Desktop-1.0.0-Linux-x64.deb
 |---|---|---|
 | 语言 | 跟随系统 | 中文或英文 |
 | MP3 音质 | 192 kbps | |
-| MP4 视频（电脑版） | 1080p | 来源提供时最高 4K |
+| MP4 视频（Android、电脑版） | 1080p | 来源提供时最高 4K |
 | 音乐文件夹（电脑版） | `Music/Liyue` | 放进去的音乐会自动进入曲库 |
 | 统一响度 | 关闭 | 下载时按 EBU R128 归一化 |
 | [Keenable](https://keenable.ai) Key | 未设置 | 网页搜索默认用免费公开接口；个人 Key 可在 Android 版启用更多搜索模式 |

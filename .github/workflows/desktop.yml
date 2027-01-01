@@ -29,7 +29,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Libraries a desktop has anyway
         if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -yq libpulse0 libasound2 libxcb-shm0 playerctl dbus
+        run: sudo apt-get update -q && sudo apt-get install -yq libpulse0 libasound2 libxcb-shm0 playerctl dbus xvfb
       - name: Test
         timeout-minutes: 12
         run: ./gradlew --console plain test
@@ -40,6 +40,7 @@ jobs:
             # A socket with a path, as real desktops have; dbus-run-session makes one that Java cannot open.
             export DBUS_SESSION_BUS_ADDRESS="unix:path=$RUNNER_TEMP/bus"
             dbus-daemon --session --fork --address="$DBUS_SESSION_BUS_ADDRESS"
+            echo "DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS" >> "$GITHUB_ENV"
           fi
           ./gradlew --console plain panelTest
       - uses: actions/upload-artifact@v4
@@ -48,12 +49,14 @@ jobs:
       - name: Package
         run: |
           ./gradlew --console plain ${{ matrix.task }} createDistributable
+          VERSION=$(sed -n 's/^val appVersion = "\(.*\)"$/\1/p' build.gradle.kts)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           mkdir -p out
-          for f in build/compose/binaries/${{ matrix.files }}; do cp "$f" "out/Liyue-Desktop-1.0.0-${{ matrix.name }}.${f##*.}"; done
+          for f in build/compose/binaries/${{ matrix.files }}; do cp "$f" "out/Liyue-Desktop-$VERSION-${{ matrix.name }}.${f##*.}"; done
       - name: Portable version
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Compress-Archive build/compose/binaries/main/app/Liyue out/Liyue-Desktop-1.0.0-Windows-x64-portable.zip
+        run: Compress-Archive build/compose/binaries/main/app/Liyue "out/Liyue-Desktop-$env:VERSION-Windows-x64-portable.zip"
       - name: The packaged app starts and finds its engine
         run: |
           case "$RUNNER_OS" in
@@ -61,7 +64,8 @@ jobs:
             Windows) app=build/compose/binaries/main/app/Liyue/Liyue.exe ;;
             Linux) app=build/compose/binaries/main/app/Liyue/bin/Liyue ;;
           esac
-          LIYUE_SELF_TEST="$PWD/self-test.txt" "$app" || true
+          [ "$RUNNER_OS" = Linux ] && start="xvfb-run -a" || start=""
+          LIYUE_SELF_TEST="$PWD/self-test.txt" $start "$app" || true
           for i in $(seq 60); do [ -s self-test.txt ] && break; sleep 1; done
           cat self-test.txt
           grep -q "^OK" self-test.txt

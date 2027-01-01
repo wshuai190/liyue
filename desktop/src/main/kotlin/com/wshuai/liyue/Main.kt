@@ -114,7 +114,10 @@ private fun selfTest(report: java.io.File) {
         val ffmpeg = Engine.ffmpeg(listOf("-v", "error", "-f", "lavfi", "-i", "sine=duration=1", "-f", "mp3", "pipe:1")).start().inputStream.readBytes().size
         val probe = Engine.ffprobe(listOf("-version")).start().inputStream.bufferedReader().readLine()
         check(ffmpeg > 1_000 && probe.startsWith("ffprobe"))
-        "OK yt-dlp ${Engine.version()} · ffmpeg made $ffmpeg bytes of mp3 · $probe"
+        // Needs parts of Java that a packaged app could be missing.
+        val window = javax.swing.JFrame().apply { setSize(200, 100); addNotify() }
+        SystemControls.open(window).run { show(com.wshuai.liyue.media.NowPlaying("Self test", "", false, 1_000, 0)); close() }
+        "OK media controls · yt-dlp ${Engine.version()} · ffmpeg made $ffmpeg bytes of mp3 · $probe"
     } catch (e: Throwable) {
         "FAILED $e"
     }

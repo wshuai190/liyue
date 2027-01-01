@@ -69,16 +69,19 @@ internal object SystemControls {
         override fun raise() = ui { window.toFront(); window.requestFocus() }
     }
 
+    /** Throws when this system has no such panel, for example Linux without a session bus. */
+    fun open(window: Window): SystemPanel = when (Engine.os) {
+        Engine.Os.MAC -> MacPanel(Player(window))
+        Engine.Os.WINDOWS -> WindowsPanel(window, Player(window))
+        Engine.Os.LINUX -> LinuxPanel(Player(window))
+    }
+
     fun start(window: Window) {
         if (job != null) return
         job = scope.launch {
             panel = withContext(worker) {
                 try {
-                    when (Engine.os) {
-                        Engine.Os.MAC -> MacPanel(Player(window))
-                        Engine.Os.WINDOWS -> WindowsPanel(window, Player(window))
-                        Engine.Os.LINUX -> LinuxPanel(Player(window))
-                    }
+                    open(window)
                 } catch (e: Throwable) {   // also a library that cannot be loaded
                     android.util.Log.w("SystemControls", "Not available", e)
                     null

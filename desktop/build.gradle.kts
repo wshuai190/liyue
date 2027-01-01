@@ -8,7 +8,7 @@ plugins {
     id("org.jetbrains.compose") version "1.7.3"
 }
 
-val appVersion = "1.0.0"
+val appVersion = "1.1.0"
 
 // ---- Code shared with the Android app: these files are compiled from its source folder as they are. ----
 val androidSources = "../android/app/src/main/java"
@@ -186,7 +186,8 @@ compose.desktop {
             description = "Liyue music player"
             vendor = "Liyue"
             appResourcesRootDir.set(layout.projectDirectory.dir("engine/packed"))
-            modules("java.naming", "java.net.http", "jdk.crypto.ec", "jdk.unsupported", "java.management")
+            // The last three are for the media controls (JNA, D-Bus).
+            modules("java.naming", "java.net.http", "jdk.crypto.ec", "jdk.unsupported", "java.management", "java.logging", "jdk.security.auth", "jdk.net")
             macOS {
                 bundleID = "com.wshuai.liyue.desktop"
                 iconFile.set(project.file("packaging/icon.icns"))
