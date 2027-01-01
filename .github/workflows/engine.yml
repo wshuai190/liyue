@@ -1,0 +1,72 @@
+name: FFmpeg for the apps
+
+# Builds the small FFmpeg of engine/ffmpeg for every system and puts it into a release that the
+# builds of the apps download from. Started by hand when build.sh changes.
+on:
+  workflow_dispatch:
+    inputs:
+      tag: { description: "Release to create, for example engine-1; empty only builds", required: false }
+  push:
+    branches: [engine]
+    paths: ["engine/ffmpeg/**", ".github/workflows/engine.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: macos-arm64, os: macos-latest }
+          - { target: macos-x64, os: macos-latest }
+          - { target: linux-x64, os: ubuntu-22.04 }
+          - { target: windows-x64, os: ubuntu-22.04 }
+          - { target: android-arm64, os: ubuntu-22.04 }
+          - { target: android-x64, os: ubuntu-22.04 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then brew install nasm; else
+            sudo apt-get update -q
+            sudo apt-get install -yq nasm pkg-config autotools-dev zlib1g-dev libssl-dev
+            [ "${{ matrix.target }}" != windows-x64 ] || sudo apt-get install -yq gcc-mingw-w64-x86-64 libz-mingw-w64-dev
+          fi
+      - name: Build
+        run: |
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK}"
+          engine/ffmpeg/build.sh ${{ matrix.target }} out
+      - name: What it needs from the system
+        run: |
+          cd out/${{ matrix.target }}; ls -l
+          case ${{ matrix.target }} in
+            macos-*) otool -L ffmpeg | grep -v loader_path ;;
+            windows-*) x86_64-w64-mingw32-objdump -p *.dll *.exe | grep "DLL Name" | sort | uniq -c ;;
+            *) for f in *; do objdump -p "$f" 2>/dev/null | grep -E "NEEDED|RUNPATH"; done | sort | uniq -c ;;
+          esac
+      - name: Package
+        run: cd out/${{ matrix.target }} && zip -9 -r ../ffmpeg-${{ matrix.target }}.zip .
+      - uses: actions/upload-artifact@v4
+        with: { name: "ffmpeg-${{ matrix.target }}", path: "out/*.zip", if-no-files-found: error }
+
+  publish:
+    needs: build
+    if: inputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - run: |
+          cd out && sha256sum *.zip | tee SHA256SUMS.txt && ls -l
+          gh release create "$TAG" * -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Build parts: FFmpeg ($TAG)" \
+            --notes "Not an app. These are the small FFmpeg builds that the Liyue apps include, made by engine/ffmpeg/build.sh at $GITHUB_SHA. FFmpeg and LAME are licensed under the LGPL."
