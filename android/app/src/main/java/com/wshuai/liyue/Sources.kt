@@ -3,6 +3,8 @@ package com.wshuai.liyue
 import com.yausername.youtubedl_android.YoutubeDL
 import kotlin.concurrent.read
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
@@ -29,7 +31,7 @@ object Sources {
         require(text.isNotEmpty()) { tr("请输入歌名或粘贴链接", "Enter a song or paste a link") }
         SPOTIFY_RE.find(text)?.let { return spotify(it.groupValues[1], it.groupValues[2]) }
         // Shared text from apps often looks like "Check this out https://youtu.be/xyz"
-        URL_RE.find(text)?.let { return youtubeUrl(it.value) }
+        URL_RE.find(text)?.let { return linked(it.value) ?: youtubeUrl(it.value) }
         return youtubeSearch(text)
     }
 
@@ -54,14 +56,7 @@ object Sources {
     /** Asks YouTube's own search page directly, which takes a fraction of a second; yt-dlp is the way when that fails. */
     private fun youtubeSearch(query: String): SearchResult {
         try {
-            val body = JSONObject().put("query", query).put("params", "EgIQAQ==")   // videos only
-                .put("context", JSONObject().put("client", JSONObject().put("clientName", "WEB").put("clientVersion", "2.20261201.00.00").put("hl", "zh-CN").put("gl", "US")))
-            val request = Request.Builder().url("https://www.youtube.com/youtubei/v1/search?prettyPrint=false")
-                .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-            val tracks = quick.newCall(request).execute().use { r ->
-                if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
-                searchRows(r.body!!.string())
-            }
+            val tracks = quickSearch(query)
             if (tracks.isNotEmpty()) return SearchResult("“$query”", tracks)
         } catch (e: java.io.InterruptedIOException) {
             if (Thread.currentThread().isInterrupted) throw e
@@ -71,6 +66,55 @@ object Sources {
             // Below.
         }
         return slowSearch(query)
+    }
+
+    private fun quickSearch(query: String): List<Track> {
+        val body = JSONObject().put("query", query).put("params", "EgIQAQ==")   // videos only
+            .put("context", JSONObject().put("client", JSONObject().put("clientName", "WEB").put("clientVersion", "2.20261201.00.00").put("hl", "zh-CN").put("gl", "US")))
+        val request = Request.Builder().url("https://www.youtube.com/youtubei/v1/search?prettyPrint=false")
+            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+        return searchRows(answer(request))
+    }
+
+    private fun answer(request: Request): String = quick.newCall(request).execute().use { r ->
+        if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
+        r.body!!.string()
+    }
+
+    /**
+     * What is behind a link to one song, asked from the site directly. That takes a second, needs no engine, and
+     * names a YouTube video also while YouTube refuses the engine, so that the same song can be found elsewhere.
+     * Null leaves the link to the engine.
+     */
+    private fun linked(url: String): SearchResult? = try {
+        videoId(url)?.let(::youtubeVideo) ?: SecondSource.listed(url)
+    } catch (e: java.io.IOException) {
+        if (Thread.currentThread().isInterrupted) throw e
+        null
+    } catch (e: org.json.JSONException) {
+        null
+    }
+
+    /** The id of the one video a YouTube link is about; null for lists and everything else. */
+    internal fun videoId(url: String): String? {
+        val u = url.toHttpUrlOrNull()?.takeIf { it.queryParameter("list") == null } ?: return null
+        val id = when (u.host.removePrefix("www.").removePrefix("m.").removePrefix("music.")) {
+            "youtu.be" -> u.pathSegments.first()
+            "youtube.com" -> if (u.encodedPath == "/watch") u.queryParameter("v") else if (u.pathSegments[0] == "shorts") u.pathSegments.getOrNull(1) else null
+            else -> null
+        }
+        return id?.takeIf { Regex("[A-Za-z0-9_-]{11}").matches(it) }
+    }
+
+    private fun youtubeVideo(id: String): SearchResult? {
+        val page = "https://www.youtube.com/watch?v=$id"
+        val ask = "https://www.youtube.com/oembed?format=json".toHttpUrl().newBuilder().addQueryParameter("url", page).build()
+        val about = JSONObject(answer(Request.Builder().url(ask).build()))
+        val title = about.str("title").ifBlank { return null }
+        val by = about.str("author_name")
+        // Only the search tells the length, by which the song is recognised elsewhere.
+        val listed = try { quickSearch("$by $title").firstOrNull { it.url == page } } catch (e: java.io.IOException) { null } catch (e: org.json.JSONException) { null }
+        return SearchResult(title, listOf(listed ?: Track(title, by, url = page, thumbnail = "https://i.ytimg.com/vi/$id/mqdefault.jpg")))
     }
 
     private val quick = http.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()

@@ -217,6 +217,34 @@ class DesktopTest {
         }
     }
 
+    @Test fun linksToOneYouTubeVideo() {
+        for (link in listOf("https://www.youtube.com/watch?v=abcdefghij-&t=5", "https://youtu.be/abcdefghij-?si=x", "https://music.youtube.com/watch?v=abcdefghij-", "http://m.youtube.com/shorts/abcdefghij-"))
+            assertEquals(link, "abcdefghij-", Sources.videoId(link))
+        for (link in listOf("https://www.youtube.com/watch?v=abcdefghij-&list=PL1", "https://www.youtube.com/playlist?list=PL1", "https://www.youtube.com/@someone", "https://youtu.be/",
+            "https://www.youtube.com/", "https://youtube.com.example/watch?v=abcdefghij-", "https://www.bilibili.com/video/BV1imnd6gEHz", "not a link"))
+            assertNull(link, Sources.videoId(link))
+    }
+
+    @Test fun linksToTheOtherSite() {
+        fun view(vararg parts: String) = """{"code":0,"data":{"bvid":"BV1imnd6gEHz","title":"Title","pic":"http://i0.hdslb.com/a.jpg","owner":{"name":"Someone"},"pages":[${parts.joinToString(",")}]}}"""
+        fun part(n: Int, name: String) = """{"page":$n,"part":"$name","duration":${n * 100}}"""
+        val one = SecondSource.parseListing(view(part(1, "file name")), null)!!
+        assertNull(one.collection)
+        one.tracks.single().let {
+            assertEquals(listOf("Title", "Someone", 100, "https://www.bilibili.com/video/BV1imnd6gEHz"), listOf(it.title, it.artist, it.durationSec, it.url))
+            assertEquals("https://i0.hdslb.com/a.jpg@480w_270h_1c.jpg", it.thumbnail)
+        }
+        val several = view(part(1, "First"), part(2, "Second"))
+        SecondSource.parseListing(several, null)!!.let {
+            assertEquals("Title", it.collection)
+            assertEquals(listOf("First", "Second"), it.tracks.map { t -> t.title })
+            assertEquals("https://www.bilibili.com/video/BV1imnd6gEHz?p=2", it.tracks[1].url)
+        }
+        assertEquals("Second", SecondSource.parseListing(several, 2)!!.tracks.single().title)
+        assertNull(SecondSource.parseListing(several, 3))
+        assertNull(SecondSource.parseListing("""{"code":-404}""", null))
+    }
+
     @Test fun resultsNameTheSiteTheyComeFrom() {
         fun site(url: String?, source: Source = Source.YOUTUBE) = Track("x", url = url, source = source).site
         assertEquals("YouTube", site(null))

@@ -216,6 +216,34 @@ internal object SecondSource {
         }
     }
 
+    /** What is behind a link to the site, also a shortened one: a track, or all parts of a page that has several. Null for other links. Blocking. */
+    fun listed(link: String): SearchResult? {
+        val short = Regex("^https?://b23\\.tv/[0-9A-Za-z]+").find(link)?.value?.replace("http://", "https://")
+        val page = if (short == null) link else unfollowed.newCall(Request.Builder().url(short).header("User-Agent", BROWSER).build()).execute().use { it.header("Location").orEmpty() }
+        val m = video.find(page.replace(Regex("^http://"), "https://")) ?: return null
+        val part = Regex("(?:^|&)p=(\\d{1,4})(?:&|$)").find(m.groupValues[2])?.groupValues?.get(1)?.toInt()
+        return parseListing(ask("web-interface/view", "bvid" to m.groupValues[1]), part)
+    }
+
+    private val unfollowed by lazy { http.newBuilder().followRedirects(false).build() }
+
+    /** Reads the site's description of a page; with [part], only that one of its parts. */
+    internal fun parseListing(json: String, part: Int?): SearchResult? {
+        val d = JSONObject(json).optJSONObject("data") ?: return null
+        val page = "${HOME}video/${d.str("bvid").ifBlank { return null }}"
+        val title = d.str("title").ifBlank { return null }
+        // The picture as uploaded can be several megabytes large.
+        val picture = d.str("pic").replace(Regex("^http://"), "https://").takeIf { it.startsWith("https://") }?.let { "$it@480w_270h_1c.jpg" }
+        val all = d.optJSONArray("pages")
+        val parts = (0 until (all?.length() ?: 0)).mapNotNull { all!!.optJSONObject(it) }
+        val tracks = parts.map { p ->
+            Track(if (parts.size == 1) title else p.str("part").ifBlank { "$title ${p.optInt("page")}" }, d.optJSONObject("owner")?.str("name").orEmpty(),
+                p.optInt("duration").takeIf { it > 0 }, if (parts.size == 1) page else "$page?p=${p.optInt("page")}", picture)
+        }
+        if (part != null || tracks.size == 1) return tracks.getOrNull((part ?: 1) - 1)?.let { SearchResult(it.title, listOf(it)) }
+        return if (tracks.isEmpty()) null else SearchResult(tr("歌单：$title", "Playlist: $title"), tracks, collection = title)
+    }
+
     private fun <T> asked(page: String, question: (id: String, part: Int) -> T?): T? = try {
         video.find(page)?.let { m -> question(m.groupValues[1], Regex("(?:^|&)p=(\\d{1,4})").find(m.groupValues[2])?.groupValues?.get(1)?.toInt() ?: 1) }
     } catch (e: IOException) {

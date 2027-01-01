@@ -160,8 +160,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         searchJob = viewModelScope.launch {
             _search.value = SearchUi(loading = true)
             try {
-                // Words are searched without the engine; links need it.
-                if (!plain) App.instance.ready.await()
                 val began = android.os.SystemClock.elapsedRealtime()
                 val r = withContext(Dispatchers.IO) { orderResults(q, Sources.resolve(q)) }
                 android.util.Log.i("Liyue", "${r.tracks.size} results in ${android.os.SystemClock.elapsedRealtime() - began} ms")
