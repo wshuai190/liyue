@@ -33,9 +33,9 @@ Liyue (里乐, *lǐ yuè*) is a free and open-source music player. Type the name
 |---|---|---|
 | **Android** | 8.0 or later, arm64 | [APK](https://github.com/wshuai190/liyue/releases/latest) |
 | **iOS** (beta) | 16 or later, sideloading | [Unsigned IPA](https://github.com/wshuai190/liyue/releases/download/ios-v1.0.0/Liyue-iOS-1.0.0-unsigned.ipa) |
-| **Windows** | 10 or later, x64 | [Installer](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.0/Liyue-Desktop-1.1.0-Windows-x64.msi) · [Portable ZIP](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.0/Liyue-Desktop-1.1.0-Windows-x64-portable.zip) |
-| **macOS** | 12 or later | [Apple silicon](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.0/Liyue-Desktop-1.1.0-macOS-AppleSilicon.dmg) · [Intel](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.0/Liyue-Desktop-1.1.0-macOS-Intel.dmg) |
-| **Linux** | Debian or Ubuntu, x64 | [DEB](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.0/Liyue-Desktop-1.1.0-Linux-x64.deb) |
+| **Windows** | 10 or later, x64 | [Installer](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.1/Liyue-Desktop-1.1.1-Windows-x64.msi) · [Portable ZIP](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.1/Liyue-Desktop-1.1.1-Windows-x64-portable.zip) |
+| **macOS** | 12 or later | [Apple silicon](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.1/Liyue-Desktop-1.1.1-macOS-AppleSilicon.dmg) · [Intel](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.1/Liyue-Desktop-1.1.1-macOS-Intel.dmg) |
+| **Linux** | Debian or Ubuntu, x64 | [DEB](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.1/Liyue-Desktop-1.1.1-Linux-x64.deb) |
 
 The apps are not signed with a paid developer certificate, so each system asks for confirmation once. See [Installation](#installation).
 
@@ -106,14 +106,14 @@ If SmartScreen appears, choose *More info → Run anyway*. The portable ZIP need
 <details>
 <summary><b>macOS</b></summary>
 
-Drag Liyue to Applications and open it. If macOS blocks it, go to *System Settings → Privacy & Security* and choose *Open Anyway*.
+Drag Liyue to Applications and open it. macOS says that “Apple could not verify Liyue is free of malware”. This means the app has not been sent to Apple for review, which needs a paid developer account; nothing was found in it. Choose *Done*, then go to *System Settings → Privacy & Security*, scroll down and choose *Open Anyway*. This is needed once.
 </details>
 
 <details>
 <summary><b>Linux</b></summary>
 
 ```bash
-sudo apt install libpulse0 libxcb-shm0 ./Liyue-Desktop-1.1.0-Linux-x64.deb
+sudo apt install libpulse0 libxcb-shm0 ./Liyue-Desktop-1.1.1-Linux-x64.deb
 ```
 </details>
 

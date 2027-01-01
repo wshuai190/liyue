@@ -38,7 +38,7 @@ object Downloader {
             (Storage.find(ctx, displayName, subfolder) ?: findAnywhere(ctx, displayName, track.durationSec))?.let { return SaveResult(it, true) }
             val source = track.url ?: "ytsearch1:${track.youtubeQuery}"
             try {
-                fetch(ctx, SecondSource.known(source) ?: source, height, quality, tmp, jobId, cancelled, onProgress)
+                fetch(ctx, SecondSource.first(source, track) ?: source, height, quality, tmp, jobId, cancelled, onProgress)
             } catch (e: java.io.IOException) {
                 if (!SecondSource.refused(e) || cancelled()) throw e
                 onProgress(-1f, tr("YouTube 不放行，换个来源…", "YouTube refused, trying another source…"))

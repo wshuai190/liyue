@@ -23,7 +23,7 @@ class RadioHistoryTest {
         assertTrue(seeds.getValue("刘宇宁 歌曲") > seeds.getValue("周杰伦 歌曲"))
         assertTrue(seeds.getValue("周杰伦 歌曲") > seeds.getValue("林俊杰 歌曲"))
         assertTrue(seeds.getValue("林俊杰 歌曲") > 0)
-        assertTrue("国漫 主题曲" in seeds)
+        assertTrue("华语 流行 新歌" in seeds)
     }
 
     @Test fun favouritesAndDislikesChangeTheSeeds() {

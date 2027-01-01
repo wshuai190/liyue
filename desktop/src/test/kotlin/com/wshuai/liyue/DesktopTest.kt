@@ -79,6 +79,14 @@ class DesktopTest {
         assertEquals(4000.0, loudness(tone(500).also { EqualizerFilter().process(it, it.size, List(10) { 0f }, 0.5f) }).toDouble(), 20.0)
     }
 
+    @Test fun neighbouringBoostsDoNotClipEither() {
+        val bass = listOf(12f, 12f, 12f, 12f, 0f, 0f, 0f, 0f, 0f, 0f)
+        for (hz in listOf(45, 62, 90, 125, 180)) {
+            val loud = tone(hz, 32_000).also { EqualizerFilter().process(it, it.size, bass, 1f) }
+            assertTrue("$hz Hz: ${loudness(loud)}", loudness(loud) <= 32_500)
+        }
+    }
+
     @Test fun readsLengthFromFfmpeg() {
         assertEquals(269_850L, Sound.parseDuration("  Duration: 00:04:29.85, start: 0.000000, bitrate: 129 kb/s"))
         assertNull(Sound.parseDuration("  Duration: N/A, start: 0"))
@@ -93,14 +101,42 @@ class DesktopTest {
         assertEquals(606 to 1080, com.wshuai.liyue.ui.fitVideo(1080, 1920))
     }
 
-    @Test fun secondSourceMustBeTheSameRecording() {
-        fun c(title: String, seconds: Int, id: String) = SecondSource.Candidate(title, "", seconds, id)
-        val rows = listOf(c("周杰伦《晴天》演唱会现场", 270, "live"), c("晴天 翻唱 小明", 268, "cover"), c("周杰伦 - 稻香", 269, "other"),
-            c("周杰伦《晴天》一小时循环", 3600, "loop"), c("周杰伦 - 晴天 完整版", 269, "right"))
+    @Test fun namesInTitlesOfAnyLanguage() {
+        fun names(title: String, artist: String = "") = songNames(title, artist)
+        names("ILLIT (아일릿) '체포하겠어 (You’re Under Arrest)’ Official MV", "HYBE LABELS and ILLIT").let {
+            assertEquals(listOf("ILLIT", "아일릿"), it.singers)
+            assertEquals(listOf("체포하겠어", "You’re Under Arrest"), it.songs)
+            assertEquals("ILLIT You’re Under Arrest", SecondSource.searches(it, "").first())
+        }
+        assertEquals(listOf("You’re Under Arrest"), names("ILLIT 'You’re Under Arrest' | PRESS START").songs)
+        assertEquals(SongNames(listOf("Alan Walker"), listOf("Faded")), names("Alan Walker - Faded (Official Video)", "Alan Walker"))
+        assertEquals(SongNames(listOf("YOASOBI"), listOf("アイドル")), names("YOASOBI「アイドル」 Official Music Video"))
+        assertEquals(SongNames(listOf("米津玄師"), listOf("Lemon")), names("米津玄師 - Lemon"))
+        assertEquals("晴天", names("周杰倫 Jay Chou【晴天 Sunny Day】-Official Music Video", "周杰倫 Jay Chou").songs.first())
+        assertEquals(listOf("Despacito"), names("Luis Fonsi - Despacito ft. Daddy Yankee").songs)
+    }
+
+    @Test fun secondSourceMustBeTheSameSong() {
+        fun c(title: String, seconds: Int, id: String, by: String = "") = SecondSource.Candidate(title, by, seconds, id)
+        val rows = listOf(c("周杰伦《晴天》翻唱 小明", 269, "cover"), c("周杰伦 - 稻香", 269, "other"), c("周杰伦《晴天》一小时循环", 3600, "loop"),
+            c("周杰伦《晴天》演唱会现场", 270, "live"), c("周杰伦 - 晴天 完整版", 268, "right"), c("周杰伦《晴天》吉他教学", 270, "lesson"), c("别人 - 晴天", 270, "namesake"))
         assertEquals("right", SecondSource.pick(rows, "晴天 周杰伦 (歌词版)", "", 270))
         assertNull(SecondSource.pick(rows, "晴天 周杰伦", "", 120))
+        val korean = listOf(c("ILLIT - You're Under Arrest 翻跳", 190, "dance"), c("IVE - You're Under Arrest 挑战", 190, "challenge"), c("ILLIT 'You're Under Arrest' Official MV", 190, "own", "ILLIT"))
+        assertEquals("own", SecondSource.pick(korean, "ILLIT (아일릿) '체포하겠어 (You’re Under Arrest)’ Official MV", "HYBE LABELS", 190))
+        assertEquals("a long film of a short song", "song", SecondSource.pick(listOf(c("NewJeans - Ditto 无损", 186, "song")), "NewJeans (뉴진스) 'Ditto' Official MV (side A)", "HYBE LABELS", 331))
         assertTrue(SecondSource.refused(java.io.IOException("x", Exception("Sign in to confirm you’re not a bot"))))
         assertFalse(SecondSource.refused(java.io.IOException("HTTP Error 403: Forbidden")))
+    }
+
+    @Test fun readsTheOtherSitesSearch() {
+        val json = """{"code":0,"data":{"result":[{"type":"video","bvid":"BV1imnd6gEHz","author":"ILLIT","duration":"3:10","title":"<em class=\"keyword\">ILLIT</em> &#x27;You&#39;re&#x27; &amp; co"},{"type":"ketang","duration":"1:00","title":"a course"}]}}"""
+        val row = SecondSource.parseSearch(json).single()
+        assertEquals("ILLIT 'You're' & co", row.title)
+        assertEquals(190, row.seconds)
+        assertEquals("https://www.bilibili.com/video/BV1imnd6gEHz", row.page)
+        assertThrows(java.io.IOException::class.java) { SecondSource.parseSearch("""{"code":-412}""") }
+        assertThrows(java.io.IOException::class.java) { SecondSource.parseSearch("<html>") }
     }
 
     @Test fun systemPanelIsOnlyToldWhatItCannotKnow() {

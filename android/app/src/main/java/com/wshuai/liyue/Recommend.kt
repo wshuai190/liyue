@@ -55,7 +55,9 @@ import org.json.JSONObject
 
 internal const val LISTEN_OBJECTIVE = "寻找可以直接听的单曲视频页面：官方音源、官方MV或完整单曲。" +
     "不要整集正片、访谈、综艺花絮、reaction、教学、合集、串烧和翻唱。"
-private val fallbackSeeds = listOf("国漫 主题曲", "古风 歌曲", "影视剧 OST 主题曲", "华语 流行 新歌")
+/** General themes, for an empty library and for some variety. */
+private val fallbackSeeds get() = if (I18n.english) listOf("new pop songs", "indie songs", "classic rock songs", "film soundtrack theme song", "acoustic love songs")
+    else listOf("华语 流行 新歌", "经典 老歌", "影视剧 OST 主题曲", "民谣 歌曲", "欧美 流行 热门歌曲")
 
 /**
  * Search phrases built from the library, most listened-to names first: singers and shows that

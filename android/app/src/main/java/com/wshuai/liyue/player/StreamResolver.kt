@@ -87,7 +87,9 @@ internal object StreamResolver {
     /** Like [resolve], but falls back to the same song elsewhere when YouTube refuses this network. */
     @Throws(IOException::class)
     fun resolveAnywhere(pageUrl: String): StreamAddress {
-        SecondSource.known(pageUrl)?.let { return lookUp(it) }
+        // Once YouTube has refused, waiting for it to refuse every other song too only takes time.
+        val instead = SecondSource.known(pageUrl) ?: if (isYouTube(pageUrl) && SecondSource.refusing()) runCatching { SecondSource.find(pageUrl) }.getOrNull() else null
+        if (instead != null) return lookUp(instead)
         return try {
             lookUp(pageUrl)
         } catch (e: IOException) {

@@ -113,7 +113,7 @@ public enum Charts {
 
 /// Endless radio: songs by the singers and from the shows in the library, without repeats.
 public enum Radio {
-    private static let themes = ["国漫 主题曲", "古风 歌曲", "影视剧 OST 主题曲", "华语 流行 新歌"]
+    private static let themes = ["华语 流行 新歌", "经典 老歌", "影视剧 OST 主题曲", "民谣 歌曲", "欧美 流行 热门歌曲"]
 
     /// Search phrases with weights: more songs by a singer, a higher chance. Favourites count four times more.
     static func seeds(library: [Track], favourites: Set<String>) -> [(phrase: String, weight: Double)] {

@@ -8,7 +8,7 @@ plugins {
     id("org.jetbrains.compose") version "1.7.3"
 }
 
-val appVersion = "1.1.0"
+val appVersion = "1.1.1"
 
 // ---- Code shared with the Android app: these files are compiled from its source folder as they are. ----
 val androidSources = "../android/app/src/main/java"

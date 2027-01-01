@@ -42,7 +42,7 @@ class MediaPageTest {
         val seeds=listenSeeds(lib)
         assertEquals("凡人修仙传 主题曲 插曲",seeds.first())
         assertTrue("周杰伦 歌曲" in seeds && "王铮亮 歌曲" in seeds)
-        assertEquals(listOf("国漫 主题曲","古风 歌曲","影视剧 OST 主题曲","华语 流行 新歌"),listenSeeds(emptyList()))
+        assertEquals(listOf("华语 流行 新歌","经典 老歌","影视剧 OST 主题曲","民谣 歌曲","欧美 流行 热门歌曲"),listenSeeds(emptyList()))
         val rows=listOf(
             musicPage("晴天","https://music.apple.com/tw/song/x/456")!!,
             mediaPage("凡人修仙传 EP206 MultiSub","https://www.bilibili.com/video/BV1aaaaaaaaa")!!,
@@ -53,7 +53,7 @@ class MediaPageTest {
     }
     @Test fun batch(){
         assertEquals(listOf("凡人修仙传 主题曲","刘宇宁","周杰伦"),bulkKeywords("凡人修仙传 主题曲\n\n 刘宇宁 ，周杰伦\n刘宇宁\nhttps://x.y/z"))
-        assertEquals(7,bulkKeywords(BULK_DEFAULT).size)
+        assertEquals(2,bulkKeywords("歌手甲\n歌手乙").size)
         val list=listOf(
             Track("凡人修仙传 EP206 MultiSub",durationSec=1500,url="a"),
             Track("刘宇宁《讲真的》官方MV",durationSec=240,url="b"),

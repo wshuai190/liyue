@@ -10,10 +10,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal val BULK_DEFAULT = listOf(
-    "凡人修仙传 主题曲", "仙逆 主题曲", "牧神记 主题曲", "剑来 主题曲", "刘宇宁", "周杰伦", "林俊杰",
-).joinToString("\n")
-
 /** Keywords from the batch box: one per line (or separated by commas), blanks and repeats dropped. */
 internal fun bulkKeywords(text: String): List<String> =
     text.split('\n', ',', '，', '、', ';', '；').map { it.trim() }

@@ -37,6 +37,9 @@ class PlaybackService : MediaSessionService() {
             .setConnectTimeoutMs(15_000).setReadTimeoutMs(20_000).setAllowCrossProtocolRedirects(false)
         val resolving = androidx.media3.datasource.ResolvingDataSource.Factory(http) { spec ->
             val page = spec.uri.takeIf(::isStreamUri)?.let(::pageOf) ?: return@Factory spec
+            // Once YouTube has refused, the next songs go elsewhere at once, see playElsewhere.
+            if (isYouTube(page) && SecondSource.refusing() && runCatching { SecondSource.find(page) }.getOrNull() != null)
+                throw java.io.IOException("Sign in to confirm you're not a bot (remembered)")
             val stream = StreamResolver.resolve(page)
             // Some hosts (Bilibili's overseas mirrors answer 567) refuse a request without a
             // Range header, which the HTTP source leaves out when reading from the start.

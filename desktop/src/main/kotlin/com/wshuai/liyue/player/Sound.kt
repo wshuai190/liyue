@@ -44,8 +44,20 @@ internal class EqualizerFilter(private val rate: Int = SAMPLE_RATE) {
             val a0 = 1 + alpha / a
             Band((1 + alpha * a) / a0, -2 * cos(w) / a0, (1 - alpha * a) / a0, -2 * cos(w) / a0, (1 - alpha / a) / a0)
         }
-        // Room for the largest boost, so that loud music does not clip.
-        preamp = 10.0.pow(-(next.maxOrNull() ?: 0f).coerceAtLeast(0f) / 20.0)
+        // Room for the largest boost, so that loud music does not clip. Neighbouring bands add up, so
+        // that is more than the highest slider; twelve tones in each octave from 20 Hz are tried.
+        preamp = 1 / (0 until 120).maxOf { k -> strength(20 * 2.0.pow(k / 12.0)) }.coerceAtLeast(1.0)
+    }
+
+    /** How much louder all bands together make a tone. */
+    private fun strength(hz: Double): Double {
+        val w = 2 * PI * hz / rate
+        fun size(c0: Double, c1: Double, c2: Double): Double {
+            val re = c0 + c1 * cos(w) + c2 * cos(2 * w)
+            val im = c1 * sin(w) + c2 * sin(2 * w)
+            return re * re + im * im
+        }
+        return kotlin.math.sqrt(bands.fold(1.0) { all, b -> all * size(b.b0, b.b1, b.b2) / size(1.0, b.a1, b.a2) })
     }
 
     /** Applies [wanted] gains (dB) and [volume] to [length] bytes of [pcm] in place. */

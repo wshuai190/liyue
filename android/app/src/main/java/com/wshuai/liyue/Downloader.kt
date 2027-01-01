@@ -102,7 +102,7 @@ object Downloader {
                 }
             }
             try {
-                fetch(SecondSource.known(wanted) ?: wanted)
+                fetch(SecondSource.first(wanted, track) ?: wanted)
             } catch (e: YoutubeDL.CanceledException) {
                 throw e
             } catch (e: Exception) {

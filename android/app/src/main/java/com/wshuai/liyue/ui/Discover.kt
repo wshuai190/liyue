@@ -128,7 +128,7 @@ fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openSettings:()-
         val stars=ctx.getSharedPreferences("local_music",0).getStringSet("stars",null).orEmpty()
         val artists=library.orEmpty().filter{it.uri.toString() in stars}.map{it.artist}.filter{it.isNotBlank()}.distinct()
         (artists.shuffled(kotlin.random.Random(java.time.LocalDate.now().toEpochDay())).take(2).map{"$it 新歌"}+
-            listOf("古琴","凡人修仙传 动画 原声带","刘宇宁 让酒","周杰伦 晴天","古风 江湖 影视原声")).distinct()
+            listOf(tr("钢琴 纯音乐","Piano instrumentals"),tr("电影 原声带","Film soundtracks"),tr("华语 经典老歌","Classic ballads"),tr("民谣 吉他","Acoustic folk"),tr("适合专注的音乐","Music for focus"))).distinct()
     }
     var pendingPlay by remember { mutableStateOf<Long?>(null) }
     val pending=jobs.firstOrNull{it.jobId==pendingPlay}
@@ -161,7 +161,7 @@ fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openSettings:()-
     var bulk by remember{mutableStateOf(false)}
     if(bulk){
         val saved=remember{ctx.getSharedPreferences("discovery_filters",0)}
-        var words by remember{mutableStateOf(saved.getString("bulk_words",null)?:BULK_DEFAULT)}
+        var words by remember{mutableStateOf(saved.getString("bulk_words",null).orEmpty())}
         var each by remember{mutableStateOf(saved.getInt("bulk_each2",3))}
         val list=bulkKeywords(words)
         AlertDialog(onDismissRequest={bulk=false},shape=RoundedCornerShape(30.dp),
