@@ -57,11 +57,18 @@ jobs:
           if [ "$RUNNER_OS" = macOS ]; then
             for f in out/*.dmg; do hdiutil convert "$f" -quiet -format ULMO -o "$RUNNER_TEMP/small.dmg" && mv "$RUNNER_TEMP/small.dmg" "$f"; done
           fi
+          if [ "$RUNNER_OS" = Linux ]; then
+            for f in out/*.deb; do
+              dpkg-deb -R "$f" "$RUNNER_TEMP/deb" && dpkg-deb --root-owner-group -Zxz -z9 -b "$RUNNER_TEMP/deb" "$f"
+              dpkg-deb -I "$f"; sudo apt-get install -yq --simulate "./$f" | tail -2
+            done
+          fi
           ls -l out
       - name: Portable version
         if: runner.os == 'Windows'
-        shell: pwsh
-        run: Compress-Archive build/compose/binaries/main/app/Liyue "out/Liyue-Desktop-$env:VERSION-Windows-x64-portable.zip"
+        run: |
+          zip="$PWD/out/Liyue-Desktop-$VERSION-Windows-x64-portable.zip"
+          cd build/compose/binaries/main/app && 7z a -tzip -mx=9 "$(cygpath -w "$zip")" Liyue | tail -3
       - name: The packaged app starts and finds its engine
         run: |
           case "$RUNNER_OS" in
