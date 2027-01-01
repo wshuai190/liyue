@@ -33,9 +33,9 @@ Liyue (里乐, *lǐ yuè*) is a free and open-source music player. Type the name
 |---|---|---|
 | **Android** | 8.0 or later, arm64 | [APK](https://github.com/wshuai190/liyue/releases/latest) |
 | **iOS** (beta) | 16 or later, sideloading | [Unsigned IPA](https://github.com/wshuai190/liyue/releases/download/ios-v1.1.0/Liyue-iOS-1.1.0-unsigned.ipa) |
-| **Windows** | 10 or later, x64 | [Installer](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.1/Liyue-Desktop-1.1.1-Windows-x64.msi) · [Portable ZIP](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.1/Liyue-Desktop-1.1.1-Windows-x64-portable.zip) |
-| **macOS** | 12 or later | [Apple silicon](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.1/Liyue-Desktop-1.1.1-macOS-AppleSilicon.dmg) · [Intel](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.1/Liyue-Desktop-1.1.1-macOS-Intel.dmg) |
-| **Linux** | Debian or Ubuntu, x64 | [DEB](https://github.com/wshuai190/liyue/releases/download/desktop-v1.1.1/Liyue-Desktop-1.1.1-Linux-x64.deb) |
+| **Windows** | 10 or later, x64 | [Installer](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.0/Liyue-Desktop-1.2.0-Windows-x64.msi) · [Portable ZIP](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.0/Liyue-Desktop-1.2.0-Windows-x64-portable.zip) |
+| **macOS** | 12 or later | [Apple silicon](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.0/Liyue-Desktop-1.2.0-macOS-AppleSilicon.dmg) · [Intel](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.0/Liyue-Desktop-1.2.0-macOS-Intel.dmg) |
+| **Linux** | Debian or Ubuntu, x64 | [DEB](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.0/Liyue-Desktop-1.2.0-Linux-x64.deb) |
 
 The apps are not signed with a paid developer certificate, so each system asks for confirmation once. See [Installation](#installation).
 
@@ -112,7 +112,7 @@ Drag Liyue to Applications and open it. macOS says that “Apple could not verif
 <summary><b>Linux</b></summary>
 
 ```bash
-sudo apt install libpulse0 libxcb-shm0 ./Liyue-Desktop-1.1.1-Linux-x64.deb
+sudo apt install libpulse0 libxcb-shm0 ./Liyue-Desktop-1.2.0-Linux-x64.deb
 ```
 </details>
 

@@ -38,6 +38,7 @@ class App : Application() {
             }
             // Give the engine update a short head start, then let searching and downloading begin
             // whether or not it has finished: a slow connection must not block the whole app.
+            android.util.Log.i("Liyue", "engine ready")
             val update = Thread { updateEngineIfDue() }.apply { isDaemon = true; start() }
             runCatching { update.join(10_000) }
             prepStatus.value = null
