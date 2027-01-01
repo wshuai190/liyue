@@ -48,6 +48,16 @@ jobs:
             windows-*) x86_64-w64-mingw32-objdump -p *.dll *.exe | grep "DLL Name" | sort | uniq -c ;;
             *) for f in *; do objdump -p "$f" 2>/dev/null | grep -E "NEEDED|RUNPATH"; done | sort | uniq -c ;;
           esac
+      - name: Programs find their own libraries
+        run: |
+          cd out/${{ matrix.target }}
+          case ${{ matrix.target }} in
+            linux-*|android-*)
+              for f in *ffmpeg* *ffprobe*; do objdump -p "$f" | grep -E "R(UN)?PATH +\$ORIGIN$"; done ;;
+          esac
+          case ${{ matrix.target }} in
+            linux-*) (cd / && "$OLDPWD/ffmpeg" -v error -f s16le -ar 44100 -ac 1 -i /dev/zero -t 1 -af loudnorm -ar 48000 -c:a aac -f adts - | wc -c) ;;
+          esac
       - name: Package
         run: cd out/${{ matrix.target }} && zip -9 -r ../ffmpeg-${{ matrix.target }}.zip .
       - uses: actions/upload-artifact@v4

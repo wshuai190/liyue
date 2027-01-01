@@ -29,7 +29,7 @@ case $target in
     cc=clang; cflags="$cflags -arch $arch -mmacosx-version-min=11.0"; ldflags="-arch $arch -mmacosx-version-min=11.0"; host="--host=${arch/arm64/aarch64}-apple-darwin"
     opts=(--arch=$arch --target-os=darwin --enable-cross-compile --cc="clang -arch $arch" --install-name-dir=@loader_path --enable-securetransport); strip="strip -x" ;;
   linux-x64)
-    opts=(--enable-openssl --enable-version3 --extra-ldexeflags=-Wl,-rpath,'$$ORIGIN' --extra-ldsoflags=-Wl,-rpath,'$$ORIGIN') ;;
+    opts=(--enable-openssl --enable-version3 --extra-ldexeflags=-Wl,-rpath,OWN_FOLDER --extra-ldsoflags=-Wl,-rpath,OWN_FOLDER) ;;
   windows-x64)
     cc=x86_64-w64-mingw32-gcc; host=--host=x86_64-w64-mingw32; strip=x86_64-w64-mingw32-strip; ldflags="-static-libgcc -static"
     opts=(--arch=x86_64 --target-os=mingw32 --cross-prefix=x86_64-w64-mingw32- --enable-schannel --disable-pthreads --enable-w32threads) ;;
@@ -38,7 +38,7 @@ case $target in
     bin=$(echo "${ANDROID_NDK_HOME:?}"/toolchains/llvm/prebuilt/*/bin); cc=$bin/$abi-linux-android26-clang; host=--host=$abi-linux-android; strip=$bin/llvm-strip
     ldflags="-Wl,-z,max-page-size=16384"
     opts=(--arch=$abi --target-os=android --enable-cross-compile --cc=$cc --cxx=$cc++ --ar=$bin/llvm-ar --nm=$bin/llvm-nm --ranlib=$bin/llvm-ranlib --strip=$strip
-      --extra-ldexeflags=-Wl,-rpath,'$$ORIGIN') ;;
+      --extra-ldexeflags=-Wl,-rpath,OWN_FOLDER) ;;
 esac
 
 export PATH; prefix=$work/prefix; rm -rf "$prefix"
@@ -68,6 +68,9 @@ cd ffmpeg-$ffmpeg
   --enable-parser=aac,aac_latm,ac3,av1,flac,h264,hevc,mjpeg,mpeg4video,mpegaudio,opus,png,vorbis,vp8,vp9,webp \
   --enable-bsf=aac_adtstoasc,av1_frame_merge,extract_extradata,h264_mp4toannexb,hevc_mp4toannexb,null,opus_metadata,setts,vp9_superframe,vp9_superframe_split \
   >configure.log 2>&1 || { tail -40 configure.log; tail -40 ffbuild/config.log; exit 1; }
+# The programs look for their libraries next to themselves. Written here, because configure, make and
+# the shell would each replace the $ of $ORIGIN.
+perl -pi -e "s/OWN_FOLDER/'\\\$\\\$ORIGIN'/g" ffbuild/config.mak
 make -j"$jobs" >make.log 2>&1 || { grep -iE "error|undefined" make.log | head -30; exit 1; }
 make install >/dev/null 2>&1
 
