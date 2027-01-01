@@ -32,4 +32,4 @@ jobs:
         run: |
           commit=$(gh run view "$RUN" --json headSha --jq .headSha)
           gh release create "desktop-v$VERSION" out/* --target "$commit" --latest=false \
-            --title "Liyue Desktop $VERSION" --notes-file desktop/RELEASE_NOTES.md
+            --title "Liyue for Desktop $VERSION" --notes-file desktop/RELEASE_NOTES.md

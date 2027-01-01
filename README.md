@@ -4,24 +4,27 @@
 
 # Liyue
 
-**A free, open-source music player for Android, iOS, Windows, macOS and Linux.**<br/>
-Search online, play instantly, keep songs offline.
+**One music player for your phone and your computer.**<br/>
+Android · iOS · Windows · macOS · Linux
 
+[![Release](https://img.shields.io/github/v/release/wshuai190/liyue?label=Android&color=3DDC84)](https://github.com/wshuai190/liyue/releases/latest)
 [![Licence](https://img.shields.io/github/license/wshuai190/liyue?color=blue)](LICENSE)
 [![Desktop](https://github.com/wshuai190/liyue/actions/workflows/desktop.yml/badge.svg?branch=main)](https://github.com/wshuai190/liyue/actions/workflows/desktop.yml)
 [![iOS](https://github.com/wshuai190/liyue/actions/workflows/ios.yml/badge.svg?branch=main)](https://github.com/wshuai190/liyue/actions/workflows/ios.yml)
-![Platforms](https://img.shields.io/badge/platforms-Android%20%7C%20iOS%20%7C%20Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 
 **English** | [简体中文](README_ZH.md)
 
-<img src="docs/screenshots/desktop-home.png" width="76%" alt="Liyue on the desktop"/>
+<img src="docs/screenshots/en/desktop-library.png" width="82%" alt="The library with synced lyrics, on a computer"/>
+<br/><br/>
 
-<img src="docs/screenshots/home.png" width="18%" alt="Discover on Android"/>
-<img src="docs/screenshots/player.png" width="18%" alt="Player on Android"/>
-<img src="docs/screenshots/lyrics.png" width="18%" alt="Lyrics on Android"/>
-<img src="docs/screenshots/works.png" width="18%" alt="Songs by show on Android"/>
+<img src="docs/screenshots/en/android-home.png" width="20%" alt="Discover, on Android"/>
+<img src="docs/screenshots/en/android-library.png" width="20%" alt="Library, on Android"/>
+<img src="docs/screenshots/en/android-player.png" width="20%" alt="Now playing, on Android"/>
+<img src="docs/screenshots/en/android-lyrics.png" width="20%" alt="Synced lyrics, on Android"/>
 
 </div>
+
+Liyue (里乐, *lǐ yuè*) is a free and open-source music player. Type the name of a song and it plays. Press download and it is yours offline, with the right title, artist, cover and lyrics. There is no account to create, nothing to set up, and no advertising.
 
 ## Download
 
@@ -37,31 +40,47 @@ The apps are not signed with a paid developer certificate, so each system asks f
 
 ## Features
 
+### Find and play
+
+- **Search that understands songs.** Results are ranked by relevance. Full episodes, compilations and talk clips move down; live, karaoke and cover versions are labelled.
+- **Instant playback.** Results play at once, without downloading first. What you have heard is kept in a cache and plays again offline.
+- **Radio.** An endless stream of new songs, chosen from the artists and shows you listen to, without repeats for 30 days.
+- **A second source.** When YouTube refuses your network, the Android and desktop apps use the same recording from Bilibili instead.
+
+### Keep
+
+- **Downloads that arrive tidy.** Liyue works out song, artist, show and version from messy video titles, then names, tags and files each download.
+- **Audio or video.** Save MP3 at the bitrate you choose, or MP4 video up to 4K.
+- **No duplicates.** The same song is recognised under different titles. Bulk download skips what you already have.
+
+### Listen
+
+- **Synced lyrics** that follow the song line by line, with alternatives to choose from and timing you can adjust.
+- **Equalizer, playback speed and sleep timer.**
+- **Playlists, favourites and automatic lists** such as most played and not played lately.
+- **Listening statistics**, worked out on your device.
+- **Media keys, headset buttons and the system's own player controls.**
+
+<p align="center">
+<img src="docs/screenshots/en/desktop-sound.png" width="48%" alt="Equalizer, speed and sleep timer"/>
+<img src="docs/screenshots/en/desktop-stats.png" width="48%" alt="Listening statistics"/>
+</p>
+
+### What each app has
+
 | | Android | Desktop | iOS |
 |---|:---:|:---:|:---:|
-| Online search, instant playback, playback cache | ✓ | ✓ | ✓ |
-| Offline downloads | MP3, MP4 video | MP3, MP4 video | M4A |
-| Radio based on your listening, charts | ✓ | ✓ | ✓ |
-| Synced lyrics, queue, speed, sleep timer | ✓ | ✓ | ✓ |
+| Search, instant playback, radio, charts | ✓ | ✓ | ✓ |
+| Lyrics, queue, speed, sleep timer | ✓ | ✓ | ✓ |
 | Library, playlists, favourites | ✓ | ✓ | ✓ |
-| Automatic categories and filing | ✓ | ✓ | – |
-| Equalizer | ✓ | ✓ | – |
-| Bulk download, web search | ✓ | ✓ | – |
-| Listening statistics, backup and restore | ✓ | ✓ | – |
-| Optional AI features | ✓ | Library filter, lyric translation | – |
-| Background playback, media keys and system media controls | ✓ | ✓ | ✓ |
-| Tag editor, home-screen widget | ✓ | – | – |
+| System media controls | ✓ | ✓ | ✓ |
 | English and Chinese interface | ✓ | ✓ | ✓ |
-
-**Search that understands songs.** Results are ranked by relevance. Full episodes, compilations and talk clips are moved down; live, karaoke and cover versions are labelled.
-
-**A library that files itself.** Liyue reads the song, artist, show and version from messy video titles. It uses them for tags, folders, duplicate detection and lyrics.
-
-**A second source.** When YouTube refuses your network, the Android and desktop apps look for the same recording on Bilibili and use that instead.
-
-**Radio.** Radio keeps choosing new songs from the artists and shows you listen to, without repeating any for 30 days.
-
-**Private by design.** No account, ads, analytics or crash reporting. Your data stays on your device.
+| Downloads | MP3, MP4 | MP3, MP4 | M4A |
+| Equalizer | ✓ | ✓ | – |
+| Bulk download, statistics | ✓ | ✓ | – |
+| Automatic filing, web search, backup | ✓ | ✓ | – |
+| Optional AI features | ✓ | Library filter, lyric translation | – |
+| Tag editor, home-screen widget | ✓ | – | – |
 
 ## Installation
 

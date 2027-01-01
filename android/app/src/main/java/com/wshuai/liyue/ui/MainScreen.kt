@@ -504,7 +504,7 @@ private fun EmptySearch() {
             Text(it, color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 3.dp))
         }
         Spacer(Modifier.height(14.dp))
-        Text(tr("全部保存为 MP3，并附带封面。", "Everything is saved as MP3 with cover art."), color = Accent, style = MaterialTheme.typography.bodyMedium)
+        Text(tr("保存为带封面的 MP3，也可以存 MP4 视频。", "Saved as MP3 with cover art, or as MP4 video."), color = Accent, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

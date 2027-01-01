@@ -4,23 +4,27 @@
 
 # 里乐 Liyue
 
-**免费开源的音乐播放器，支持 Android、iOS、Windows、macOS 与 Linux。**<br/>
-在线搜索，即点即播，离线保存。
+**手机和电脑都能用的音乐播放器。**<br/>
+Android · iOS · Windows · macOS · Linux
 
+[![Release](https://img.shields.io/github/v/release/wshuai190/liyue?label=Android&color=3DDC84)](https://github.com/wshuai190/liyue/releases/latest)
 [![Licence](https://img.shields.io/github/license/wshuai190/liyue?color=blue)](LICENSE)
 [![Desktop](https://github.com/wshuai190/liyue/actions/workflows/desktop.yml/badge.svg?branch=main)](https://github.com/wshuai190/liyue/actions/workflows/desktop.yml)
 [![iOS](https://github.com/wshuai190/liyue/actions/workflows/ios.yml/badge.svg?branch=main)](https://github.com/wshuai190/liyue/actions/workflows/ios.yml)
 
 [English](README.md) | **简体中文**
 
-<img src="docs/screenshots/desktop-home.png" width="76%" alt="里乐电脑版"/>
+<img src="docs/screenshots/zh/desktop-library.png" width="82%" alt="电脑版曲库与同步歌词"/>
+<br/><br/>
 
-<img src="docs/screenshots/home.png" width="18%" alt="安卓版发现页"/>
-<img src="docs/screenshots/player.png" width="18%" alt="安卓版播放页"/>
-<img src="docs/screenshots/lyrics.png" width="18%" alt="安卓版歌词"/>
-<img src="docs/screenshots/works.png" width="18%" alt="安卓版作品页"/>
+<img src="docs/screenshots/zh/android-home.png" width="20%" alt="安卓版发现页"/>
+<img src="docs/screenshots/zh/android-library.png" width="20%" alt="安卓版曲库"/>
+<img src="docs/screenshots/zh/android-player.png" width="20%" alt="安卓版播放页"/>
+<img src="docs/screenshots/zh/android-lyrics.png" width="20%" alt="安卓版同步歌词"/>
 
 </div>
+
+里乐（Liyue）是一个免费开源的音乐播放器。输入歌名就能听；点一下下载，就能离线保存，歌名、歌手、封面和歌词都整理好。不用注册，不用设置，没有广告。
 
 ## 下载
 
@@ -36,31 +40,47 @@
 
 ## 功能
 
+### 找歌和播放
+
+- **懂歌的搜索。** 结果按相关度排序。整集正片、合集和闲聊视频自动靠后，现场、伴奏、翻唱会标注出来。
+- **即点即播。** 不用先下载。听过的歌会留在缓存里，再听不用联网。
+- **随便听听。** 根据你常听的歌手和作品一直放新歌，30 天内不重复。
+- **第二来源。** YouTube 拒绝当前网络时，Android 与电脑版会自动改用哔哩哔哩上的同一首歌。
+
+### 下载和整理
+
+- **下载即整理。** 从杂乱的视频标题里识别歌名、歌手、作品和版本，自动命名、写标签、归档。
+- **音频或视频。** 可存 MP3（音质可选），也可存 MP4 视频，最高 4K。
+- **不重复。** 同一首歌换了标题也认得出来，批量下载会跳过已有的。
+
+### 听歌
+
+- **同步歌词**：逐句高亮，可更换候选歌词、调整时间。
+- **均衡器、倍速和睡眠定时。**
+- **歌单、收藏和自动歌单**，例如最常听、很久没听。
+- **听歌统计**，全部在本机计算。
+- **媒体键、耳机按键和系统自带的播放控制。**
+
+<p align="center">
+<img src="docs/screenshots/zh/desktop-sound.png" width="48%" alt="均衡器、倍速与睡眠定时"/>
+<img src="docs/screenshots/zh/desktop-stats.png" width="48%" alt="听歌统计"/>
+</p>
+
+### 各平台功能对照
+
 | | Android | 电脑 | iOS |
 |---|:---:|:---:|:---:|
-| 在线搜索、即点即播、播放缓存 | ✓ | ✓ | ✓ |
-| 离线下载 | MP3、MP4 视频 | MP3、MP4 视频 | M4A |
-| 随便听听（连续电台）、热门榜单 | ✓ | ✓ | ✓ |
-| 同步歌词、播放队列、倍速、睡眠定时 | ✓ | ✓ | ✓ |
+| 搜索、即点即播、随便听听、榜单 | ✓ | ✓ | ✓ |
+| 歌词、队列、倍速、睡眠定时 | ✓ | ✓ | ✓ |
 | 曲库、歌单、收藏 | ✓ | ✓ | ✓ |
-| 自动分类与归档 | ✓ | ✓ | – |
-| 均衡器 | ✓ | ✓ | – |
-| 批量下载、网页搜索 | ✓ | ✓ | – |
-| 听歌统计、备份与恢复 | ✓ | ✓ | – |
-| AI 功能（可选） | ✓ | 一句话挑歌、歌词翻译 | – |
-| 后台播放、媒体键与系统媒体控制 | ✓ | ✓ | ✓ |
-| 标签编辑、桌面小组件 | ✓ | – | – |
+| 系统媒体控制 | ✓ | ✓ | ✓ |
 | 中英文界面 | ✓ | ✓ | ✓ |
-
-**懂歌的搜索。** 结果按相关度排序；整集正片、合集和闲聊视频自动靠后；现场、伴奏、翻唱会标注出来。
-
-**自动整理的曲库。** 从杂乱的视频标题里识别歌名、歌手、作品和版本，用于写标签、归档、去重和匹配歌词。
-
-**第二来源。** YouTube 拒绝当前网络时，Android 与电脑版会自动改用哔哩哔哩上的同一首歌。
-
-**随便听听。** 根据你常听的歌手和作品持续选新歌，30 天内不重复。
-
-**注重隐私。** 没有账号、广告、统计和崩溃上报，个人数据只保存在本机。
+| 下载 | MP3、MP4 | MP3、MP4 | M4A |
+| 均衡器 | ✓ | ✓ | – |
+| 批量下载、听歌统计 | ✓ | ✓ | – |
+| 自动归档、网页搜索、备份 | ✓ | ✓ | – |
+| AI 功能（可选） | ✓ | 一句话挑歌、歌词翻译 | – |
+| 标签编辑、桌面小组件 | ✓ | – | – |
 
 ## 安装说明
 

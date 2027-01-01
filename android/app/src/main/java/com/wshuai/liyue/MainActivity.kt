@@ -28,9 +28,17 @@ class MainActivity : ComponentActivity() {
     /** Set when the media notification is tapped, so the full player opens. */
     private val openPlayer = MutableStateFlow(false)
 
+    /** The app is always dark, whatever the phone is set to; sheets and dialogs look at this too. */
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(newBase)
+        applyOverrideConfiguration(android.content.res.Configuration().apply { uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES })
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // The system's icons have to be light as well.
+        val dark = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(dark, dark)
         askPermissions()
         openPlayer.value = savedInstanceState?.getBoolean(KEY_PLAYER_OPEN, false) ?: false
         if (savedInstanceState == null) {
