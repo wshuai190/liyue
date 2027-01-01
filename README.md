@@ -93,7 +93,7 @@ Drag Liyue to Applications and open it. If macOS blocks it, go to *System Settin
 <summary><b>Linux</b></summary>
 
 ```bash
-sudo apt install libpulse0 ./Liyue-Desktop-1.0.0-Linux-x64.deb
+sudo apt install libpulse0 libxcb-shm0 ./Liyue-Desktop-1.0.0-Linux-x64.deb
 ```
 </details>
 

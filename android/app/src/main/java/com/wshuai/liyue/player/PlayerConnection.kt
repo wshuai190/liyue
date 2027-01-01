@@ -1,5 +1,6 @@
 package com.wshuai.liyue.player
 
+import com.wshuai.liyue.SecondSource
 import com.wshuai.liyue.tr
 import android.content.ComponentName
 import android.content.ContentUris
@@ -57,6 +58,7 @@ fun mediaUri(mediaId: String): Uri =
 data class StreamItem(val title: String, val artist: String, val pageUrl: String)
 
 fun StreamItem.toMediaItem(): MediaItem = MediaItem.Builder()
+    .also { SecondSource.note(pageUrl, title, artist) }
     .setMediaId(streamMediaId(pageUrl))
     .setUri(streamUri(pageUrl))
     .setMediaMetadata(
@@ -71,6 +73,7 @@ fun StreamItem.toMediaItem(): MediaItem = MediaItem.Builder()
     .build()
 
 fun SavedTrack.toMediaItem(): MediaItem = MediaItem.Builder()
+    .also { if (isStreamId(mediaId)) SecondSource.note(streamPage(mediaId), title, artist) }
     .setMediaId(mediaId)
     .setUri(mediaUri(mediaId))
     .setMediaMetadata(

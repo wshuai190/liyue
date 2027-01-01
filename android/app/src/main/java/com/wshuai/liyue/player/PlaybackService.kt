@@ -1,5 +1,6 @@
 package com.wshuai.liyue.player
 
+import com.wshuai.liyue.SecondSource
 import com.wshuai.liyue.tr
 import kotlinx.coroutines.launch
 import android.app.PendingIntent
@@ -91,11 +92,56 @@ class PlaybackService : MediaSessionService() {
             .build()
     }
 
+    /** Goes on with the next item after one that cannot be played, or stops when none can. */
+    private fun skipBroken(player: ExoPlayer, wasPlaying: Boolean) {
+        val stop = failures.record(player.mediaItemCount)
+        val title = player.currentMediaItem?.mediaMetadata?.title?.toString()?.ifBlank { null }
+            ?: tr("这个文件", "This file")
+        publishError(title, skipped = !stop && player.nextMediaItemIndex != C.INDEX_UNSET)
+        if (stop) {
+            player.pause()
+            return
+        }
+        val next = player.nextMediaItemIndex
+        if (next == C.INDEX_UNSET) {
+            player.pause()
+        } else {
+            player.seekTo(next, 0L)
+            player.prepare()
+            if (wasPlaying) player.play()
+        }
+    }
+
+    /**
+     * YouTube refused this network: puts the same song from another site in the place of the item.
+     * A new item keeps the two recordings apart in the playback cache.
+     */
+    private fun playElsewhere(player: ExoPlayer, id: String, wasPlaying: Boolean) {
+        val at = player.currentPosition
+        timerScope.launch {
+            val other = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { SecondSource.find(streamPage(id)) }
+                    .onFailure { android.util.Log.w("LiyueStream", "no second source: ${it.toString().take(300)}") }.getOrNull()
+            }
+            val item = player.currentMediaItem
+            if (item?.mediaId != id) return@launch   // the listener moved on meanwhile
+            if (other == null) return@launch skipBroken(player, wasPlaying)
+            android.util.Log.i("LiyueStream", "YouTube refused; playing $other instead")
+            com.wshuai.liyue.ListenRadio.moved(id, streamMediaId(other))
+            player.replaceMediaItem(player.currentMediaItemIndex, StreamItem(
+                item.mediaMetadata.title?.toString().orEmpty(), item.mediaMetadata.artist?.toString().orEmpty(), other).toMediaItem())
+            player.prepare()
+            player.seekTo(at)
+            if (wasPlaying) player.play()
+        }
+    }
+
     /**
      * One missing or corrupt file is skipped; a whole queue of them stops instead of
      * looping. This lives in the service so it also works with the app UI closed.
      */
     private fun attachErrorRecovery(player: ExoPlayer) {
+
         player.addListener(object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
                 // Keeps the home-screen widget current even when the app's screens are closed.
@@ -131,6 +177,10 @@ class PlaybackService : MediaSessionService() {
                 // again once before giving up on the item.
                 val id = player.currentMediaItem?.mediaId.orEmpty()
                 android.util.Log.w("LiyueStream", "playback error on ${id.take(60)}: ${error.cause?.message ?: error.message}")
+                if (isStreamId(id) && isYouTube(streamPage(id)) && SecondSource.refused(error)) {
+                    playElsewhere(player, id, wasPlaying)
+                    return
+                }
                 if (isStreamId(id) && streamRetried != id) {
                     streamRetried = id
                     StreamResolver.invalidate(streamPage(id))
@@ -140,22 +190,7 @@ class PlaybackService : MediaSessionService() {
                     if (wasPlaying) player.play()
                     return
                 }
-                val stop = failures.record(player.mediaItemCount)
-                val title = player.currentMediaItem?.mediaMetadata?.title?.toString()?.ifBlank { null }
-                    ?: tr("这个文件", "This file")
-                publishError(title, skipped = !stop && player.nextMediaItemIndex != C.INDEX_UNSET)
-                if (stop) {
-                    player.pause()
-                    return
-                }
-                val next = player.nextMediaItemIndex
-                if (next == C.INDEX_UNSET) {
-                    player.pause()
-                } else {
-                    player.seekTo(next, 0L)
-                    player.prepare()
-                    if (wasPlaying) player.play()
-                }
+                skipBroken(player, wasPlaying)
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {

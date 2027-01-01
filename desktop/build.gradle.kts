@@ -15,7 +15,7 @@ val androidSources = "../android/app/src/main/java"
 val sharedFiles = listOf(
     "BulkDownload", "Backup", "Catalog", "Charts", "CleanTags", "DiscoveryLinks", "DownloadQueue", "DownloadStore",
     "I18n", "Keenable", "MainViewModel", "MediaError", "Model", "OpenSearch", "OpenTransfer", "RadioHistory", "Recommend",
-    "SearchHistory", "SearchOrder", "Sources", "YouTubeCookies", "ai/AiEngine", "ai/AiFeatures",
+    "SearchHistory", "SearchOrder", "SecondSource", "Sources", "YouTubeCookies", "ai/AiEngine", "ai/AiFeatures",
     "player/Browse", "player/Categories", "player/Favourites", "player/Format", "player/Hanzi", "player/LakeTime",
     "player/LibraryFilter", "player/LibrarySort", "player/Lyrics", "player/Mix", "player/PlayStats",
     "player/PlaybackFailureGuard", "player/PlayerPrefs", "player/Playlists", "player/SmartLists", "player/SongIdentity",
@@ -123,7 +123,8 @@ val fetchEngine by tasks.registering {
                     from(zipTree(file)) {
                         include("org/bytedeco/ffmpeg/*/*")
                         exclude("**/*jni*")
-                        eachFile { path = name }
+                        // The Linux build names two of its own libraries differently from how it loads them.
+                        eachFile { path = if (name == "libva.so" || name == "libva-drm.so") "$name.2" else name }
                         includeEmptyDirs = false
                     }
                     into(File(out, "ffmpeg"))

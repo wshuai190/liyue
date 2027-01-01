@@ -56,44 +56,55 @@ object Downloader {
 
         val tmp = File(ctx.cacheDir, "dl/$session-$jobId").apply { deleteRecursively(); mkdirs() }
         try {
-            val source = track.url ?: "ytsearch1:${track.youtubeQuery}"
-            val req = YoutubeDLRequest(source)
-                // YouTube and Bilibili both serve sound on its own. Only if a page has no such
-                // stream is a video fetched, and then a small one.
-                .addOption("-f", "bestaudio/best[height<=480]/best")
-                .addOption("-x")
-                .addOption("--audio-format", "mp3")
-                .addOption("--audio-quality", "${quality.ifBlank { DEFAULT_QUALITY }}K")
-                .apply {
-                    // Optional: bring every download to the same loudness while it is converted
-                    // anyway (EBU R128 target -16 LUFS), so sources stop differing in volume.
-                    if (ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("normalize", false))
-                        addOption("--postprocessor-args", "ExtractAudio:-af loudnorm=I=-16:TP=-1.5:LRA=11")
-                }
-                .addOption("--embed-thumbnail")
-                .addOption("--convert-thumbnails", "jpg")
-                .addOption("--add-metadata")
-                .addOption("--no-playlist")
-                .addOption("--no-mtime")
-                .addOption("--no-warnings")
-                // A stalled connection fails soon; the queue then waits and tries again.
-                .addOption("--socket-timeout", "20")
-                .addOption("--retries", "3")
-                .addOption("--concurrent-fragments", "4")
-                .addOption("-o", "${tmp.absolutePath}/audio.%(ext)s")
+            val wanted = track.url ?: "ytsearch1:${track.youtubeQuery}"
+            fun fetch(source: String) {
+                val req = YoutubeDLRequest(source)
+                    // YouTube and Bilibili both serve sound on its own. Only if a page has no such
+                    // stream is a video fetched, and then a small one.
+                    .addOption("-f", "bestaudio/best[height<=480]/best")
+                    .addOption("-x")
+                    .addOption("--audio-format", "mp3")
+                    .addOption("--audio-quality", "${quality.ifBlank { DEFAULT_QUALITY }}K")
+                    .apply {
+                        // Optional: bring every download to the same loudness while it is converted
+                        // anyway (EBU R128 target -16 LUFS), so sources stop differing in volume.
+                        if (ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("normalize", false))
+                            addOption("--postprocessor-args", "ExtractAudio:-af loudnorm=I=-16:TP=-1.5:LRA=11")
+                    }
+                    .addOption("--embed-thumbnail")
+                    .addOption("--convert-thumbnails", "jpg")
+                    .addOption("--add-metadata")
+                    .addOption("--no-playlist")
+                    .addOption("--no-mtime")
+                    .addOption("--no-warnings")
+                    // A stalled connection fails soon; the queue then waits and tries again.
+                    .addOption("--socket-timeout", "20")
+                    .addOption("--retries", "3")
+                    .addOption("--concurrent-fragments", "4")
+                    .addOption("-o", "${tmp.absolutePath}/audio.%(ext)s")
 
-            if (cancelled()) throw CancellationException()
-            onProgress(-1f, if (track.url == null) tr("正在找音源…", "Finding a source…") else tr("开始…", "Starting…"))
-            YoutubeDL.getInstance().execute(req, processId(jobId)) { progress, _, line ->
-                when {
-                    // Cancelled just before the process existed.
-                    cancelled() -> kill(jobId)
-                    line.contains("[ExtractAudio]") -> onProgress(-1f, tr("转成 MP3…", "Converting to MP3…"))
-                    line.contains("[EmbedThumbnail]") -> onProgress(-1f, tr("写入封面…", "Adding cover…"))
-                    line.contains("[Metadata]") -> onProgress(-1f, tr("写入标签…", "Writing tags…"))
-                    line.startsWith("[download]") && progress > 0f ->
-                        onProgress(progress.coerceAtMost(99f), tr("下载中 ${progress.toInt()}%", "Downloading ${progress.toInt()}%"))
+                if (cancelled()) throw CancellationException()
+                onProgress(-1f, if (track.url == null) tr("正在找音源…", "Finding a source…") else tr("开始…", "Starting…"))
+                YoutubeDL.getInstance().execute(req, processId(jobId)) { progress, _, line ->
+                    when {
+                        // Cancelled just before the process existed.
+                        cancelled() -> kill(jobId)
+                        line.contains("[ExtractAudio]") -> onProgress(-1f, tr("转成 MP3…", "Converting to MP3…"))
+                        line.contains("[EmbedThumbnail]") -> onProgress(-1f, tr("写入封面…", "Adding cover…"))
+                        line.contains("[Metadata]") -> onProgress(-1f, tr("写入标签…", "Writing tags…"))
+                        line.startsWith("[download]") && progress > 0f ->
+                            onProgress(progress.coerceAtMost(99f), tr("下载中 ${progress.toInt()}%", "Downloading ${progress.toInt()}%"))
+                    }
                 }
+            }
+            try {
+                fetch(SecondSource.known(wanted) ?: wanted)
+            } catch (e: YoutubeDL.CanceledException) {
+                throw e
+            } catch (e: Exception) {
+                if (!SecondSource.refused(e) || cancelled()) throw e
+                onProgress(-1f, tr("YouTube 不放行，换个来源…", "YouTube refused, trying another source…"))
+                fetch(runCatching { SecondSource.find(wanted, track.title, track.artist, track.durationSec) }.getOrNull() ?: throw e)
             }
 
             var mp3 = tmp.listFiles()?.firstOrNull { it.extension.equals("mp3", true) }

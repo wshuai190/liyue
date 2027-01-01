@@ -104,7 +104,7 @@ private fun saveVideo(t: Track) {
     Notices.show(tr("已加入下载（MP4 视频）", "Added to downloads (MP4 video)"))
 }
 
-private fun Track.stream() = url?.takeIf { source != Source.ARCHIVE }?.let { rememberPicture(it, thumbnail); durationSec?.let { s -> pageSeconds.put(it, s) }; StreamItem(title, artist, it) }
+private fun Track.stream() = url?.takeIf { source != Source.ARCHIVE }?.let { rememberPicture(it, thumbnail); SecondSource.note(it, title, artist, durationSec); StreamItem(title, artist, it) }
 
 /** Plays a result: the saved copy when there is one, else straight from its page. */
 internal fun MainViewModel.listen(t: Track, there: Boolean) {

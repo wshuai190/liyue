@@ -3,6 +3,7 @@ package com.wshuai.liyue.player
 import com.wshuai.liyue.tr
 import android.net.Uri
 import com.wshuai.liyue.App
+import com.wshuai.liyue.SecondSource
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import kotlinx.coroutines.runBlocking
@@ -67,7 +68,13 @@ internal object StreamResolver {
     private val cache = ConcurrentHashMap<String, StreamAddress>()
     private val locks = ConcurrentHashMap<String, Any>()
 
-    fun invalidate(pageUrl: String) { cache.remove(pageUrl) }
+    /** Told when a song is played from elsewhere because its own page was refused. Called on a loading thread. */
+    @Volatile var onSecondSource: (page: String) -> Unit = {}
+
+    fun invalidate(pageUrl: String) {
+        cache.remove(pageUrl)
+        SecondSource.known(pageUrl)?.let(cache::remove)
+    }
 
     /**
      * The stream for a page, from a short-lived cache or the engine. Blocks; call it off the main
@@ -75,7 +82,22 @@ internal object StreamResolver {
      * one lookup.
      */
     @Throws(IOException::class)
-    fun resolve(pageUrl: String): StreamAddress {
+    fun resolve(pageUrl: String): StreamAddress = lookUp(pageUrl)
+
+    /** Like [resolve], but falls back to the same song elsewhere when YouTube refuses this network. */
+    @Throws(IOException::class)
+    fun resolveAnywhere(pageUrl: String): StreamAddress {
+        SecondSource.known(pageUrl)?.let { return lookUp(it) }
+        return try {
+            lookUp(pageUrl)
+        } catch (e: IOException) {
+            if (!isYouTube(pageUrl) || !SecondSource.refused(e)) throw e
+            val other = runCatching { SecondSource.find(pageUrl) }.getOrNull() ?: throw e
+            lookUp(other).also { onSecondSource(pageUrl) }
+        }
+    }
+
+    private fun lookUp(pageUrl: String): StreamAddress {
         cache[pageUrl]?.takeIf { it.expiresAt > System.currentTimeMillis() }?.let { return it }
         synchronized(locks.getOrPut(pageUrl) { Any() }) {
             cache[pageUrl]?.takeIf { it.expiresAt > System.currentTimeMillis() }?.let { return it }

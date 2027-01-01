@@ -29,7 +29,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Libraries a desktop has anyway
         if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -yq libpulse0 libasound2
+        run: sudo apt-get update -q && sudo apt-get install -yq libpulse0 libasound2 libxcb-shm0
       - name: Test
         timeout-minutes: 12
         run: ./gradlew --console plain test

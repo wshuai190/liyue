@@ -449,6 +449,9 @@ object ListenRadio {
         scope.launch(Dispatchers.IO) { RadioStore.update(app) { it.withOffers(picks, System.currentTimeMillis()) } }
     }
 
+    /** A radio song now comes from another page, see [SecondSource]; it stays the radio's. */
+    internal fun moved(from: String, to: String) { mine[from]?.let { mine[to] = it } }
+
     /** Skips to the next song; when there is none yet, waits for it in silence. */
     fun next() {
         val hasNext = PlayerConnection.state.value.let { it.index < it.queue.lastIndex }

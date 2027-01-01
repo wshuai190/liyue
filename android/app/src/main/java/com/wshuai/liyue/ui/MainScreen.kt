@@ -401,6 +401,7 @@ private fun SearchTab(vm: MainViewModel, onShowDownloads: () -> Unit) {
                         onStream = t.url?.let { page -> {
                             PlayerConnection.playStreams(streamCtx, listOf(
                                 com.wshuai.liyue.player.StreamItem(t.title, t.artist, page)))
+                            com.wshuai.liyue.SecondSource.note(page, t.title, t.artist, t.durationSec)
                         } },
                     )
                 }

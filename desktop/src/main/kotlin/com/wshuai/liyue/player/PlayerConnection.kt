@@ -5,6 +5,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import com.wshuai.liyue.App
+import com.wshuai.liyue.SecondSource
 import com.wshuai.liyue.YouTubeCookies
 import com.wshuai.liyue.tr
 import kotlinx.coroutines.CoroutineScope
@@ -156,6 +157,9 @@ object PlayerConnection {
         connect(ctx)
         Equalizer.load(ctx)
         StreamCache.clearParts(ctx)
+        StreamResolver.onSecondSource = {
+            com.wshuai.liyue.ui.Notices.show(tr("YouTube 暂时不放行，已改放哔哩哔哩的同一首", "YouTube refused; playing the same song from Bilibili"))
+        }
         val saved = PlayerPrefs.load(ctx) ?: return
         queue.set(saved.queue.map { PlayQueue.Item(it.mediaId, it.title, it.artist) }, saved.index, saved.shuffle)
         resumeAt = saved.positionMs
@@ -214,7 +218,8 @@ object PlayerConnection {
         }
         resumeAt = at
         buffering = true
-        sound = Sound(item.mediaId, item.title, item.artist, at, speed, volume, !wanted, events).also { it.start() }
+        if (isStreamId(item.mediaId)) SecondSource.note(streamPage(item.mediaId), item.title, item.artist)
+        sound = Sound(item.mediaId, at, speed, volume, !wanted, events).also { it.start() }
         publish()
         save()
     }
@@ -228,7 +233,7 @@ object PlayerConnection {
         prepared = next
         scope.launch(Dispatchers.IO) {
             val page = streamPage(next)
-            if (StreamCache.get(App.instance, page) == null) runCatching { StreamResolver.resolve(page) }
+            if (StreamCache.get(App.instance, page) == null) runCatching { StreamResolver.resolveAnywhere(page) }
         }
     }
 

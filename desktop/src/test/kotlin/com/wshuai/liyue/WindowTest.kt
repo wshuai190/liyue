@@ -18,6 +18,7 @@ import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
+import org.junit.AfterClass
 import org.junit.BeforeClass
 import org.junit.FixMethodOrder
 import org.junit.Test
@@ -97,9 +98,10 @@ class WindowTest {
         click("Rock")
         click("2.0×")
         until("it plays twice as fast") { state.isPlaying && state.speed == 2f }
-        val at = state.positionMs; val t = System.nanoTime()
+        // The position itself: what the window shows is up to a quarter of a second old.
+        val at = PlayerConnection.positionMs(); val t = System.nanoTime()
         delay(2_000)
-        val rate = (state.positionMs - at) / ((System.nanoTime() - t) / 1e6)
+        val rate = (PlayerConnection.positionMs() - at) / ((System.nanoTime() - t) / 1e6)
         println("2x speed measured as $rate")
         assertTrue("rate $rate", rate in 1.6..2.4)
         click("After this song")
@@ -215,8 +217,33 @@ class WindowTest {
         }
     }
 
+    @Test fun h_onlineRadio() {
+        assumeTrue(System.getProperty("liyue.online") == "true")
+        window {
+            until("the chart is shown", 30) { shows("Top songs") }
+            shot("online-chart")
+            ui { ListenRadio.setSavesPicks(App.instance, false) }
+            click("Start")
+            until("the radio plays", 100) { state.isPlaying && state.positionMs > 2_000 && ListenRadio.now.value != null }
+            val first = state.current?.title
+            println("RADIO $first, ${state.queue.size} queued")
+            shot("online-radio")
+            ui { ListenRadio.next() }
+            until("the next one plays", 60) { state.isPlaying && state.current?.title != first && state.positionMs > 1_000 }
+            println("RADIO then ${state.current?.title}")
+            click("Stop")
+            until("it stops") { !state.isPlaying && !ListenRadio.active.value }
+        }
+    }
+
     companion object {
         private val models by lazy { Models() }
+
+        /** The other tests in this process expect the language the app starts with. */
+        @AfterClass @JvmStatic fun leave() {
+            runBlocking { withContext(Dispatchers.Main) { PlayerConnection.shutdown() } }
+            I18n.setMode(App.instance, I18n.CHINESE)
+        }
 
         @BeforeClass @JvmStatic fun music() {
             val root = Storage.root(App.instance)
@@ -235,6 +262,8 @@ class WindowTest {
                     "-disposition:v", "attached_pic", "-metadata", "title=$name", "-metadata", "artist=Liyue Demo", File(root, "$name.mp3").path)
             }
             I18n.setMode(App.instance, I18n.ENGLISH)
+            // By name: files made within the same second have no fixed order by date.
+            App.instance.getSharedPreferences("local_music", 0).edit().putString("sort", "TITLE").commit()
             PlaylistStore.load(App.instance)
             runBlocking { withContext(Dispatchers.Main) { PlayerConnection.restore(App.instance); PlayerConnection.setVolume(0f); models; Notices.current.value = null } }
         }
