@@ -42,7 +42,7 @@ struct EqualizerView: View {
         Text(tr("马上生效，对所有歌曲有效。调高某个频段时，整体音量会相应降低，避免破音。", "Works at once and for every song. Raising a band lowers the overall volume a little, so that loud music does not distort."))
             .font(.caption).foregroundStyle(.secondary).padding(.top, 8).accessibilityIdentifier("eq-note")
             #if DEBUG
-            .accessibilityValue(String(Equalizer.filtered))
+            .accessibilityValue("\(String(Equalizer.filtered)) \(String(player.position))")
             #endif
     }
 }

@@ -80,39 +80,45 @@ final class LiyueUITests: XCTestCase {
     /// The song must go on while its sound is changed, and the next one must follow with the new sound.
     func testEqualizerWhilePlaying() {
         app.launch(); playTheTones()
-        app.buttons["mini"].tap(); app.buttons["Repeat"].tap(); app.buttons["equalizer"].tap()
-        let rock = app.buttons["eq-rock"], note = app.staticTexts["eq-note"]
-        XCTAssertTrue(rock.waitForExistence(timeout: 5)); XCTAssertTrue(app.buttons["eq-off"].isSelected)
-        func filtered() -> Int { Int(note.value as? String ?? "") ?? -1 }
-        XCTAssertEqual(filtered(), 0, "nothing is changed while it is off")
-        rock.tap()
-        for _ in 0..<30 where filtered() < 20_000 { sleep(1) }
-        XCTAssertTrue(rock.isSelected); shot("9-equalizer")
-        let first = filtered(); sleep(2)
-        XCTAssertGreaterThan(filtered(), first + 40_000, "the sound must run through the filters")
-        app.sliders["1 kHz"].adjust(toNormalizedSliderPosition: 0.2); XCTAssertFalse(rock.isSelected)
-        rock.tap(); app.buttons["done"].tap()
-        func running() {
-            let before = app.staticTexts["position"].label; sleep(2)
-            XCTAssertNotEqual(app.staticTexts["position"].label, before, "the song must be running"); XCTAssertTrue(app.buttons["Pause"].firstMatch.exists)
+        app.buttons["mini"].tap(); app.buttons["Repeat"].tap()
+        let rock = app.buttons["eq-rock"], off = app.buttons["eq-off"], note = app.staticTexts["eq-note"]
+        /// Frames filtered so far, and the position in the song.
+        func state() -> (frames: Double, position: Double) {
+            let parts = (note.value as? String ?? "").split(separator: " ").compactMap { Double($0) }
+            return parts.count == 2 ? (parts[0], parts[1]) : (-1, -1)
         }
-        running()
-        // Each tone takes 12 seconds, so waiting for both shows at least one change of song.
-        for name in ["测试音 A", "测试音 B"] { waitFor(app.staticTexts["now"], name, 20); running() }
-        shot("10-player-equalizer")
+        /// How many seconds of music are heard and filtered during `seconds`. The tones start again after 12.
+        func follow(_ seconds: Double, _ name: String) -> (heard: Double, filtered: Double) {
+            let start = Date(), first = state()
+            var last = first, heard = 0.0, lines = ["0.0 \(first)"]
+            while Date().timeIntervalSince(start) < seconds {
+                let now = state()
+                heard += now.position >= last.position ? now.position - last.position : now.position
+                last = now; lines.append(String(format: "%.1f ", Date().timeIntervalSince(start)) + "\(now)")
+            }
+            let a = XCTAttachment(string: lines.joined(separator: "\n")); a.name = name; a.lifetime = .keepAlways; add(a)
+            return (heard, (last.frames - first.frames) / 44100)
+        }
+        for round in 1...3 {
+            app.buttons["equalizer"].tap()
+            XCTAssertTrue(off.waitForExistence(timeout: 5))
+            if round == 1 { XCTAssertTrue(off.isSelected); XCTAssertEqual(state().frames, 0, "nothing is changed while it is off") }
+            // This song began without filters and gets them now.
+            rock.tap(); XCTAssertTrue(rock.isSelected)
+            let went = follow(8, "round \(round)")
+            XCTAssertGreaterThan(went.heard, 4, "the song must go on"); XCTAssertGreaterThan(went.filtered, 4, "through the filters")
+            if round == 1 { shot("9-equalizer") }
+            if round < 3 { off.tap(); app.buttons["done"].tap(); app.buttons["next"].tap() }
+        }
+        app.sliders["1 kHz"].adjust(toNormalizedSliderPosition: 0.2); XCTAssertFalse(rock.isSelected)
+        rock.tap()
+        // Longer than a tone, so at least one song begins with filters.
+        let went = follow(16, "next songs")
+        XCTAssertGreaterThan(went.heard, 9); XCTAssertGreaterThan(went.filtered, 9)
+        app.buttons["done"].tap(); XCTAssertTrue(app.buttons["Pause"].firstMatch.waitForExistence(timeout: 5)); shot("10-player-equalizer")
         relaunch()
         app.buttons["mini"].tap(); app.buttons["equalizer"].tap()
         XCTAssertTrue(rock.waitForExistence(timeout: 5)); XCTAssertTrue(rock.isSelected, "the sound is kept")
-    }
-
-    /// Temporary: times the ways to start and filter a song in the simulator.
-    func testMeasure() {
-        app.launchEnvironment["LIYUE_MEASURE"] = "1"
-        app.launch()
-        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 400))
-        let text = app.alerts.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: "\n")
-        let a = XCTAttachment(string: text); a.name = "measured"; a.lifetime = .keepAlways; add(a)
-        text.split(separator: "\n").forEach { print("TEST " + $0) }
     }
 
     func testStatistics() {

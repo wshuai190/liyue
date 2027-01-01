@@ -12,7 +12,6 @@ import SwiftUI
         let library = Library()
         #if DEBUG
         Demo.fill(library)
-        if ProcessInfo.processInfo.environment["LIYUE_MEASURE"] == "1" { Task { library.problem = await Measure.run(4) } }
         #endif
         _library = StateObject(wrappedValue: library)
         _player = StateObject(wrappedValue: Player(library: library))
