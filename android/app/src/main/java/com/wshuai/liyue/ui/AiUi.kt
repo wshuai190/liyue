@@ -39,6 +39,8 @@ import com.wshuai.liyue.ai.TrackInfo
 import com.wshuai.liyue.ai.applyFilter
 import com.wshuai.liyue.ai.requestFilter
 import com.wshuai.liyue.player.LocalTrack
+import com.wshuai.liyue.label
+import com.wshuai.liyue.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -66,28 +68,30 @@ fun AiSettingsSection() {
     fun show(text: String, error: Boolean) { notice = text; failed = error }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("AI 功能", style = MaterialTheme.typography.titleMedium)
-        Text(if (configured) "Key 已加密保存在本机" else "未设置 Key，AI 功能关闭，其他功能照常使用",
+        Text(tr("AI 功能", "AI features"), style = MaterialTheme.typography.titleMedium)
+        Text(if (configured) tr("Key 已加密保存在本机", "Key is stored encrypted on this device") else tr("未设置 Key，AI 功能关闭，其他功能照常使用", "No key set. AI features are off; everything else works as usual."),
             style = MaterialTheme.typography.bodyMedium)
-        Text("使用 AI 功能时，只会把歌名或文件名、歌手或上传者名、你输入的句子或搜索词，以及要翻译的歌词发送给下面的服务。" +
+        Text(tr("使用 AI 功能时，只会把歌名或文件名、歌手或上传者名、你输入的句子或搜索词，以及要翻译的歌词发送给下面的服务。" +
             "音频文件不会发送。免费模型的服务方可能会保留这些文字。",
+            "AI features send only song or file names, artist or uploader names, the sentences or searches you type, " +
+            "and lyrics to translate to the service below. Audio files are never sent. Providers of free models may keep this text."),
             color = Muted, style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(
             value = key, onValueChange = { key = it; deleting = false; notice = "" }, singleLine = true, enabled = !busy,
-            label = { Text(if (configured) "粘贴新 Key" else "粘贴 API Key") },
+            label = { Text(if (configured) tr("粘贴新 Key", "Paste new key") else tr("粘贴 API Key", "Paste API key")) },
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
             modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
         )
         OutlinedTextField(
             value = base, onValueChange = { base = it; notice = "" }, singleLine = true, enabled = !busy,
-            label = { Text("服务地址（兼容 OpenAI 接口）") },
+            label = { Text(tr("服务地址（兼容 OpenAI 接口）", "Service URL (OpenAI-compatible)")) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
             modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
         )
         OutlinedTextField(
             value = model, onValueChange = { model = it; notice = "" }, singleLine = true, enabled = !busy,
-            label = { Text("模型") },
+            label = { Text(tr("模型", "Model")) },
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
             modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
         )
@@ -102,21 +106,21 @@ fun AiSettingsSection() {
                         key = ""
                         savedBase = AiEngine.baseUrl(ctx); base = savedBase
                         savedModel = AiEngine.model(ctx); model = savedModel
-                        show("已保存", false)
+                        show(tr("已保存", "Saved"), false)
                     } else show(error, true)
                     busy = false
                 }
-            }) { Text("保存") }
+            }) { Text(tr("保存", "Save")) }
             TextButton(enabled = configured && !edited && !busy, onClick = {
                 busy = true
                 deleting = false
-                show("正在测试…", false)
+                show(tr("正在测试…", "Testing…"), false)
                 scope.launch {
                     val (ok, text) = AiEngine.test()
                     show(text, !ok)
                     busy = false
                 }
-            }) { Text("测试连接") }
+            }) { Text(tr("测试连接", "Test connection")) }
             if (busy) CircularProgressIndicator(Modifier.size(20.dp), color = Accent, strokeWidth = 2.dp)
         }
         if (configured) TextButton(enabled = !busy, onClick = {
@@ -126,10 +130,10 @@ fun AiSettingsSection() {
                 val error = AiEngine.deleteKey(ctx)
                 configured = AiEngine.configured(ctx)
                 deleting = false
-                show(error ?: "已删除 Key", error != null)
+                show(error ?: tr("已删除 Key", "Key deleted"), error != null)
                 busy = false
             }
-        }) { Text(if (deleting) "确认删除 Key" else "删除本机 Key", color = Danger) }
+        }) { Text(if (deleting) tr("确认删除 Key", "Confirm key deletion") else tr("删除本机 Key", "Delete key from device"), color = Danger) }
         if (notice.isNotEmpty()) Text(notice, color = if (failed) Danger else Muted, style = MaterialTheme.typography.bodyMedium)
     }
 }
@@ -156,7 +160,7 @@ fun AskLibraryDialog(tracks: List<LocalTrack>, onPlay: (List<LocalTrack>) -> Uni
         scope.launch {
             try {
                 val spec = requestFilter(sentence)
-                if (spec == null) message = "没能从这句话里得到筛选条件，换个说法，或直接用曲库搜索"
+                if (spec == null) message = tr("没能从这句话里得到筛选条件，换个说法，或直接用曲库搜索", "Could not turn that into a filter. Rephrase it, or use library search.")
                 else {
                     val found = withContext(Dispatchers.Default) {
                         applyFilter(spec, tracks.map { TrackInfo(it.title, it.artist, it.album, it.folder, it.durationMs) })
@@ -164,7 +168,7 @@ fun AskLibraryDialog(tracks: List<LocalTrack>, onPlay: (List<LocalTrack>) -> Uni
                     }
                     matched = found
                     conditions = describe(spec)
-                    message = if (found.isEmpty()) "曲库里没有符合条件的歌" else "找到 ${found.size} 首"
+                    message = if (found.isEmpty()) tr("曲库里没有符合条件的歌", "No songs in your library match") else tr("找到 ${found.size} 首", "Found ${found.size} ${if (found.size == 1) "song" else "songs"}")
                 }
             } catch (e: AiException) {
                 message = e.message.orEmpty()
@@ -177,10 +181,10 @@ fun AskLibraryDialog(tracks: List<LocalTrack>, onPlay: (List<LocalTrack>) -> Uni
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(30.dp),
         containerColor = Surface1,
-        title = { Text("一句话找歌") },
+        title = { Text(tr("一句话找歌", "Describe what to play")) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (!configured) Text("还没有设置 AI Key。在设置的「AI 功能」里粘贴 Key 后即可使用。")
+                if (!configured) Text(tr("还没有设置 AI Key。在设置的「AI 功能」里粘贴 Key 后即可使用。", "No AI key yet. Paste one under “AI features” in settings to use this."))
                 else {
                     OutlinedTextField(
                         value = sentence,
@@ -189,7 +193,7 @@ fun AskLibraryDialog(tracks: List<LocalTrack>, onPlay: (List<LocalTrack>) -> Uni
                             matched = emptyList(); message = ""; conditions = ""
                         },
                         enabled = !busy, maxLines = 3,
-                        placeholder = { Text("来点适合睡前的古风，不要翻唱") },
+                        placeholder = { Text(tr("来点适合睡前的古风，不要翻唱", "Calm traditional songs for bedtime, no covers")) },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { ask() }),
                         modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
@@ -197,24 +201,30 @@ fun AskLibraryDialog(tracks: List<LocalTrack>, onPlay: (List<LocalTrack>) -> Uni
                     if (busy) CircularProgressIndicator(Modifier.size(24.dp), color = Accent, strokeWidth = 2.dp)
                     if (message.isNotEmpty()) Text(message)
                     if (conditions.isNotEmpty()) Text(conditions, color = Muted, style = MaterialTheme.typography.bodySmall)
-                    Text("只发送这句话，曲库内容不会上传。", color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Text(tr("只发送这句话，曲库内容不会上传。", "Only this sentence is sent. Your library is not uploaded."), color = Muted, style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
         confirmButton = {
-            if (matched.isNotEmpty()) Button(onClick = { onPlay(matched); onDismiss() }) { Text("播放") }
-            else if (configured) Button(enabled = !busy && sentence.isNotBlank(), onClick = { ask() }) { Text("找歌") }
+            if (matched.isNotEmpty()) Button(onClick = { onPlay(matched); onDismiss() }) { Text(tr("播放", "Play")) }
+            else if (configured) Button(enabled = !busy && sentence.isNotBlank(), onClick = { ask() }) { Text(tr("找歌", "Find songs")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("关闭", "Close")) } },
     )
 }
 
+private fun listed(words: List<String>): String = words.joinToString(tr("、", ", "))
+
 /** The conditions in words, so an unexpected result can be understood. */
 private fun describe(spec: LibraryFilterSpec): String = listOfNotNull(
-    spec.categories.takeIf { it.isNotEmpty() }?.let { "类型：" + it.joinToString("、") },
-    spec.singers.takeIf { it.isNotEmpty() }?.let { "歌手：" + it.joinToString("、") },
-    spec.works.takeIf { it.isNotEmpty() }?.let { "作品：" + it.joinToString("、") },
-    spec.includeWords.takeIf { it.isNotEmpty() }?.let { "包含：" + it.joinToString("、") },
-    spec.excludeWords.takeIf { it.isNotEmpty() }?.let { "排除：" + it.joinToString("、") },
-    spec.maxMinutes?.let { "最长 " + (if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()) + " 分钟" },
+    spec.categories.takeIf { it.isNotEmpty() }?.let { tr("类型：", "Type: ") + listed(it.map(::label)) },
+    spec.singers.takeIf { it.isNotEmpty() }?.let { tr("歌手：", "Artist: ") + listed(it) },
+    spec.works.takeIf { it.isNotEmpty() }?.let { tr("作品：", "From: ") + listed(it) },
+    spec.includeWords.takeIf { it.isNotEmpty() }?.let { tr("包含：", "Includes: ") + listed(it) },
+    // Category names can appear among the excluded words.
+    spec.excludeWords.takeIf { it.isNotEmpty() }?.let { tr("排除：", "Excludes: ") + listed(it.map(::label)) },
+    spec.maxMinutes?.let {
+        val minutes = if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()
+        tr("最长 $minutes 分钟", "Up to $minutes min")
+    },
 ).joinToString(" · ")

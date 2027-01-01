@@ -71,6 +71,7 @@ import com.wshuai.liyue.player.seekTarget
 import com.wshuai.liyue.player.steadyLine
 import com.wshuai.liyue.player.stepOffset
 import com.wshuai.liyue.player.untilNextLine
+import com.wshuai.liyue.tr
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -121,9 +122,9 @@ internal fun LyricsContent(s: PlayerState) {
 
     when (val r = result) {
         null -> CircularProgressIndicator(Modifier.size(28.dp), color = MaterialTheme.colorScheme.onSurface, strokeWidth = 2.dp)
-        LyricsResult.NotFound -> NoLyrics("没有找到歌词", "重试", { attempt++ }, ::openDialog)
-        LyricsResult.NetworkError -> NoLyrics("网络不通，稍后重试", "重试", { attempt++ }, ::openDialog)
-        LyricsResult.Hidden -> NoLyrics("这首歌已设为不显示歌词", "显示歌词", { setHidden(false) }, null)
+        LyricsResult.NotFound -> NoLyrics(tr("没有找到歌词", "No lyrics found"), tr("重试", "Retry"), { attempt++ }, ::openDialog)
+        LyricsResult.NetworkError -> NoLyrics(tr("网络不通，稍后重试", "No connection, try again later"), tr("重试", "Retry"), { attempt++ }, ::openDialog)
+        LyricsResult.Hidden -> NoLyrics(tr("这首歌已设为不显示歌词", "Lyrics are hidden for this song"), tr("显示歌词", "Show lyrics"), { setHidden(false) }, null)
         is LyricsResult.Found -> Column(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxWidth().weight(1f)) { LyricsList(s, r.lines, offset) }
             notice?.let { Text(it, color = Danger, style = MaterialTheme.typography.bodySmall) }
@@ -139,7 +140,7 @@ internal fun LyricsContent(s: PlayerState) {
                         val done = Lyrics.translate(ctx, key)
                         // Remembered state belongs to the song it was created for, so a late answer changes nothing visible.
                         translating = false
-                        if (key == currentKey) { if (done != null) result = done else notice = "翻译失败，请稍后再试" }
+                        if (key == currentKey) { if (done != null) result = done else notice = tr("翻译失败，请稍后再试", "Translation failed, try again later") }
                     }
                 }),
                 onOpen = ::openDialog, onHide = { setHidden(true) },
@@ -167,8 +168,8 @@ private fun NoLyrics(message: String, action: String, onAction: () -> Unit, onOp
         Text(message, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
         TextButton(onClick = onAction) { Text(action) }
         if (onOpen != null) Row {
-            TextButton(onClick = { onOpen(LyricsDialog.SEARCH) }) { Text("换一份歌词", maxLines = 1) }
-            TextButton(onClick = { onOpen(LyricsDialog.PASTE) }) { Text("粘贴歌词", maxLines = 1) }
+            TextButton(onClick = { onOpen(LyricsDialog.SEARCH) }) { Text(tr("换一份歌词", "Find other lyrics"), maxLines = 1) }
+            TextButton(onClick = { onOpen(LyricsDialog.PASTE) }) { Text(tr("粘贴歌词", "Paste lyrics"), maxLines = 1) }
         }
     }
 }
@@ -261,7 +262,7 @@ private fun LyricsList(s: PlayerState, lines: List<LyricLine>, offset: Long) {
             },
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp)
                 .clip(RoundedCornerShape(50)).background(Surface3),
-        ) { Text("回到当前句", maxLines = 1) }
+        ) { Text(tr("回到当前句", "Back to current line"), maxLines = 1) }
     }
 }
 
@@ -276,22 +277,22 @@ private fun LyricsTools(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
             if (synced) {
-                Tool("-0.5 秒") { onOffset(stepOffset(offset, -OFFSET_STEP_MS)) }
-                Tool("+0.5 秒") { onOffset(stepOffset(offset, OFFSET_STEP_MS)) }
+                Tool(tr("-0.5 秒", "-0.5 s")) { onOffset(stepOffset(offset, -OFFSET_STEP_MS)) }
+                Tool(tr("+0.5 秒", "+0.5 s")) { onOffset(stepOffset(offset, OFFSET_STEP_MS)) }
                 if (offset != 0L) {
                     Text(offsetLabel(offset), color = Muted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                    Tool("复位") { onOffset(0L) }
+                    Tool(tr("复位", "Reset")) { onOffset(0L) }
                 }
             }
-            if (onTranslate != null) Tool(if (translating) "翻译中…" else "翻译", enabled = !translating, onClick = onTranslate)
+            if (onTranslate != null) Tool(if (translating) tr("翻译中…", "Translating…") else tr("翻译", "Translate"), enabled = !translating, onClick = onTranslate)
         }
         Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "歌词选项") }
+            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, tr("歌词选项", "Lyrics options")) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("换一份歌词") }, onClick = { menu = false; onOpen(LyricsDialog.SEARCH) })
-                DropdownMenuItem(text = { Text("粘贴歌词") }, onClick = { menu = false; onOpen(LyricsDialog.PASTE) })
-                DropdownMenuItem(text = { Text("这首不显示歌词") }, onClick = { menu = false; onHide() })
-                DropdownMenuItem(text = { Text("来源：$source", color = Muted) }, enabled = false, onClick = {})
+                DropdownMenuItem(text = { Text(tr("换一份歌词", "Find other lyrics")) }, onClick = { menu = false; onOpen(LyricsDialog.SEARCH) })
+                DropdownMenuItem(text = { Text(tr("粘贴歌词", "Paste lyrics")) }, onClick = { menu = false; onOpen(LyricsDialog.PASTE) })
+                DropdownMenuItem(text = { Text(tr("这首不显示歌词", "Hide lyrics for this song")) }, onClick = { menu = false; onHide() })
+                DropdownMenuItem(text = { Text(tr("来源：${Lyrics.sourceName(source)}", "Source: ${Lyrics.sourceName(source)}"), color = Muted) }, enabled = false, onClick = {})
             }
         }
     }
@@ -312,19 +313,19 @@ private fun SearchLyricsDialog(target: LyricsTarget, onDismiss: () -> Unit, onPi
     var found by remember(target) { mutableStateOf<LyricSearch?>(null) }
     val scope = rememberCoroutineScope()
     AlertDialog(
-        onDismissRequest = onDismiss, shape = RoundedCornerShape(30.dp), title = { Text("换一份歌词") },
+        onDismissRequest = onDismiss, shape = RoundedCornerShape(30.dp), title = { Text(tr("换一份歌词", "Find other lyrics")) },
         text = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(song, { song = it }, singleLine = true, label = { Text("歌名") },
+                OutlinedTextField(song, { song = it }, singleLine = true, label = { Text(tr("歌名", "Song")) },
                     shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(singer, { singer = it }, singleLine = true, label = { Text("歌手") },
+                OutlinedTextField(singer, { singer = it }, singleLine = true, label = { Text(tr("歌手", "Artist")) },
                     shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 found?.takeIf { !busy }?.let { r ->
                     val note = when {
-                        r.rows.isEmpty() && r.failed -> "网络不通，稍后重试"
-                        r.rows.isEmpty() -> "没有找到歌词，换个写法试试"
-                        r.failed -> "有一个来源没有连上，结果可能不全"
+                        r.rows.isEmpty() && r.failed -> tr("网络不通，稍后重试", "No connection, try again later")
+                        r.rows.isEmpty() -> tr("没有找到歌词，换个写法试试", "No lyrics found, try another spelling")
+                        r.failed -> tr("有一个来源没有连上，结果可能不全", "One source could not be reached, results may be incomplete")
                         else -> null
                     }
                     note?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }
@@ -341,17 +342,18 @@ private fun SearchLyricsDialog(target: LyricsTarget, onDismiss: () -> Unit, onPi
                     found = Lyrics.candidates(song, singer, target.durationMs)
                     busy = false
                 }
-            }) { Text("搜索") }
+            }) { Text(tr("搜索", "Search")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("取消", "Cancel")) } },
     )
 }
 
 @Composable
 private fun CandidateRow(c: LyricCandidate, onClick: () -> Unit) {
+    // The only translations the sources have are Chinese, so the English interface does not mention them.
     val detail = listOf(
-        c.artist, formatDuration((c.durationMs / 1000).toInt()), if (c.synced) "逐句同步" else "无时间轴",
-        if (c.translated != null) "有翻译" else "", c.source,
+        c.artist, formatDuration((c.durationMs / 1000).toInt()), if (c.synced) tr("逐句同步", "Synced") else tr("无时间轴", "Not synced"),
+        if (c.translated != null) tr("有翻译", "") else "", Lyrics.sourceName(c.source),
     ).filter { it.isNotBlank() }.joinToString(" · ")
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp)) {
         Text(c.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
@@ -366,19 +368,19 @@ private fun PasteLyricsDialog(target: LyricsTarget, onDismiss: () -> Unit, onSav
     var error by remember(target) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     AlertDialog(
-        onDismissRequest = onDismiss, shape = RoundedCornerShape(30.dp), title = { Text("粘贴歌词") },
+        onDismissRequest = onDismiss, shape = RoundedCornerShape(30.dp), title = { Text(tr("粘贴歌词", "Paste lyrics")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(target.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Muted, style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(text, { text = it; error = false }, minLines = 6, maxLines = 10, isError = error,
-                    placeholder = { Text("普通文字或带时间的 LRC 歌词") },
+                    placeholder = { Text(tr("普通文字或带时间的 LRC 歌词", "Plain text or timed LRC lyrics")) },
                     shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
-                if (error) Text("没有识别到歌词内容", color = Danger, style = MaterialTheme.typography.bodySmall)
+                if (error) Text(tr("没有识别到歌词内容", "No lyrics recognised in this text"), color = Danger, style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {
-            TextButton(enabled = text.isNotBlank(), onClick = { scope.launch { error = !onSave(text) } }) { Text("保存") }
+            TextButton(enabled = text.isNotBlank(), onClick = { scope.launch { error = !onSave(text) } }) { Text(tr("保存", "Save")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("取消", "Cancel")) } },
     )
 }

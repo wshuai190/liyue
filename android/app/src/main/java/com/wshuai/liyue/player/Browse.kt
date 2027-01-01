@@ -1,11 +1,16 @@
 package com.wshuai.liyue.player
 
+import com.wshuai.liyue.tr
 import java.text.Collator
 import java.util.Locale
 
 // The library arranged by singer, album or folder, for the browse page. Pure, so it can be unit-tested.
 
-internal enum class BrowseKind(val label: String) { ARTIST("歌手"), ALBUM("专辑"), FOLDER("文件夹") }
+internal enum class BrowseKind(private val zh: String, private val en: String) {
+    ARTIST("歌手", "Artists"), ALBUM("专辑", "Albums"), FOLDER("文件夹", "Folders");
+
+    val label get() = tr(zh, en)
+}
 
 internal const val UNKNOWN_ARTIST = "未知歌手"
 internal const val UNKNOWN_ALBUM = "未知专辑"

@@ -1,5 +1,6 @@
 package com.wshuai.liyue.player
 
+import com.wshuai.liyue.tr
 import kotlinx.coroutines.launch
 import android.app.PendingIntent
 import android.content.Intent
@@ -141,7 +142,7 @@ class PlaybackService : MediaSessionService() {
                 }
                 val stop = failures.record(player.mediaItemCount)
                 val title = player.currentMediaItem?.mediaMetadata?.title?.toString()?.ifBlank { null }
-                    ?: "这个文件"
+                    ?: tr("这个文件", "This file")
                 publishError(title, skipped = !stop && player.nextMediaItemIndex != C.INDEX_UNSET)
                 if (stop) {
                     player.pause()

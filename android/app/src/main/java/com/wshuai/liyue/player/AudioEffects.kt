@@ -6,6 +6,7 @@ import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
 import android.media.audiofx.LoudnessEnhancer
 import android.util.Log
+import com.wshuai.liyue.tr
 import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.roundToInt
@@ -16,26 +17,34 @@ import kotlinx.coroutines.flow.asStateFlow
 /** One equalizer band as the device reports it. Levels are in millibels (100 mB = 1 dB). */
 data class EqBand(val centerHz: Int, val levelMb: Int, val minMb: Int, val maxMb: Int)
 
-/** [id] is what gets saved; [name] is what the listener sees. */
-data class EqPreset(val id: String, val name: String)
+/** [id] is what gets saved; [name] is what the listener sees, in the interface language. */
+data class EqPreset(val id: String) {
+    val name: String get() = AudioEffects.nameOf(id)
+}
 
 data class AudioEffectsState(
     /** The equalizer is attached to the player and can be adjusted. */
     val available: Boolean = false,
     /** Not attached yet (the player is not running), as opposed to unsupported by the device. */
     val waiting: Boolean = true,
-    /** Why it is unavailable, when the device refused it. */
+    /** Why it is unavailable, when the device refused it; show [reasonText]. */
     val reason: String? = null,
     val enabled: Boolean = false,
     val bands: List<EqBand> = emptyList(),
     val presets: List<EqPreset> = emptyList(),
     val presetId: String = AudioEffects.FLAT,
-    val presetName: String = "平直",
     val bassAvailable: Boolean = false,
     val bassStrength: Int = 0,
     val loudnessAvailable: Boolean = false,
     val loudnessGainMb: Int = 0,
-)
+) {
+    val presetName: String get() = AudioEffects.nameOf(presetId)
+    val reasonText: String? get() = when (reason) {
+        AudioEffects.NO_BANDS -> tr("系统没有提供可调节的频段", "The system offers no adjustable bands")
+        AudioEffects.REFUSED -> tr("系统拒绝创建音效", "The system refused to create the effect")
+        else -> reason
+    }
+}
 
 /**
  * Equalizer, bass boost and loudness for the player's audio session, using the platform's own
@@ -44,11 +53,14 @@ data class AudioEffectsState(
 object AudioEffects {
     const val CUSTOM = "custom"
     const val FLAT = "own:平直"
+    internal const val NO_BANDS = "no adjustable bands"
+    internal const val REFUSED = "effect refused"
     const val MAX_BASS = 1000
     const val MAX_LOUDNESS_MB = 1000
 
     private const val TAG = "LiyueEffects"
     private const val DEVICE = "device:"
+    private const val OWN = "own:"
     private const val K_ENABLED = "enabled"
     private const val K_PRESET = "preset"
     private const val K_CUSTOM = "custom_levels"
@@ -73,7 +85,6 @@ object AudioEffects {
         _state.value = _state.value.copy(
             enabled = p.getBoolean(K_ENABLED, false),
             presetId = id,
-            presetName = nameOf(id),
             bassStrength = p.getInt(K_BASS, 0).coerceIn(0, MAX_BASS),
             loudnessGainMb = p.getInt(K_LOUDNESS, 0).coerceIn(0, MAX_LOUDNESS_MB),
         )
@@ -95,14 +106,14 @@ object AudioEffects {
             val bands = (0 until eq.numberOfBands.toInt()).map { i ->
                 EqBand(eq.getCenterFreq(i.toShort()) / 1000, 0, min, max)
             }
-            if (bands.isEmpty() || min >= max) throw UnsupportedOperationException("系统没有提供可调节的频段")
+            if (bands.isEmpty() || min >= max) throw UnsupportedOperationException(NO_BANDS)
             sessionId = audioSessionId
             bass = attempt("bass boost") { BassBoost(0, audioSessionId) }
             loudness = attempt("loudness") { LoudnessEnhancer(audioSessionId) }
             _state.value = _state.value.copy(
                 available = true, waiting = false, reason = null, bands = bands,
-                presets = EqMath.curves.keys.map { EqPreset("own:$it", it) } + devicePresets(eq) +
-                    EqPreset(CUSTOM, nameOf(CUSTOM)),
+                presets = EqMath.curves.keys.map { EqPreset(OWN + it) } + devicePresets(eq) +
+                    EqPreset(CUSTOM),
                 bassAvailable = bass != null, loudnessAvailable = loudness != null,
             )
             applyPreset(_state.value.presetId)
@@ -112,7 +123,7 @@ object AudioEffects {
         } catch (e: RuntimeException) {
             Log.w(TAG, "equalizer unavailable", e)
             release()
-            _state.value = _state.value.copy(waiting = false, reason = e.message ?: "系统拒绝创建音效")
+            _state.value = _state.value.copy(waiting = false, reason = e.message ?: REFUSED)
         }
     }
 
@@ -152,7 +163,7 @@ object AudioEffects {
         if (level == band.levelMb) return
         attempt("band") { eq.setBandLevel(index.toShort(), level.toShort()) }
         val changed = bands.mapIndexed { i, b -> if (i == index) b.copy(levelMb = level) else b }
-        _state.value = _state.value.copy(bands = changed, presetId = CUSTOM, presetName = nameOf(CUSTOM))
+        _state.value = _state.value.copy(bands = changed, presetId = CUSTOM)
         prefs?.edit()
             ?.putString(K_PRESET, CUSTOM)
             ?.putString(K_CUSTOM, EqMath.encodeLevels(changed.map { it.levelMb }))
@@ -186,7 +197,7 @@ object AudioEffects {
         val eq = equalizer ?: return
         val now = _state.value
         // A saved preset can be missing after a system update.
-        val preset = now.presets.firstOrNull { it.id == wanted } ?: EqPreset(FLAT, nameOf(FLAT))
+        val preset = now.presets.firstOrNull { it.id == wanted } ?: EqPreset(FLAT)
         val levels: List<Int> = when {
             preset.id == CUSTOM -> EqMath.decodeLevels(prefs?.getString(K_CUSTOM, null), now.bands.size)
                 ?: now.bands.map { it.levelMb }
@@ -196,13 +207,13 @@ object AudioEffects {
                 eq.usePreset(n.toShort())
                 now.bands.indices.map { eq.getBandLevel(it.toShort()).toInt() }
             } ?: now.bands.map { 0 }
-            else -> EqMath.levelsFor(EqMath.curves[preset.name].orEmpty(), now.bands.map { it.centerHz })
+            else -> EqMath.levelsFor(EqMath.curves[preset.id.removePrefix(OWN)].orEmpty(), now.bands.map { it.centerHz })
         }
         val bands = now.bands.mapIndexed { i, b -> b.copy(levelMb = EqMath.clamp(levels[i], b.minMb, b.maxMb)) }
         bands.forEachIndexed { i, b ->
             attempt("band") { eq.setBandLevel(i.toShort(), b.levelMb.toShort()) }
         }
-        _state.value = now.copy(bands = bands, presetId = preset.id, presetName = preset.name)
+        _state.value = now.copy(bands = bands, presetId = preset.id)
     }
 
     private fun applyEnabled() {
@@ -235,13 +246,13 @@ object AudioEffects {
         (0 until eq.numberOfPresets.toInt())
             .mapNotNull { eq.getPresetName(it.toShort())?.takeIf(String::isNotBlank) }
             .distinct()
-            .map { EqPreset(DEVICE + it, nameOf(DEVICE + it)) }
+            .map { EqPreset(DEVICE + it) }
     }.orEmpty()
 
-    private fun nameOf(id: String): String = when {
-        id == CUSTOM -> "自定义"
+    internal fun nameOf(id: String): String = when {
+        id == CUSTOM -> tr("自定义", "Custom")
         id.startsWith(DEVICE) -> EqMath.deviceName(id.removePrefix(DEVICE))
-        else -> id.removePrefix("own:")
+        else -> EqMath.shownName(id.removePrefix(OWN))
     }
 
     /** Device effects can fail at any call (lost control, media server restart); never crash for it. */
@@ -255,7 +266,7 @@ object AudioEffects {
 
 /** The arithmetic behind the equalizer, free of Android classes. */
 internal object EqMath {
-    /** Own presets: frequency in Hz to gain in dB. */
+    /** Own presets: frequency in Hz to gain in dB. The names are saved; [shownName] is for display. */
     val curves: Map<String, List<Pair<Int, Float>>> = linkedMapOf(
         "平直" to listOf(1000 to 0f),
         "低音增强" to listOf(60 to 6f, 150 to 4.5f, 400 to 1.5f, 1000 to 0f, 14000 to 0f),
@@ -313,7 +324,26 @@ internal object EqMath {
         return "$sign$number dB"
     }
 
-    /** Chinese name for Android's stock presets; ones named like our own are marked. */
+    /** A preset name from [curves] or [deviceName] in the interface language; unknown names stay as they are. */
+    fun shownName(name: String): String = when (name) {
+        "平直" -> tr("平直", "Flat")
+        "低音增强" -> tr("低音增强", "Bass boost")
+        "人声增强" -> tr("人声增强", "Vocal boost")
+        "古风柔和" -> tr("古风柔和", "Soft traditional")
+        "流行" -> tr("流行", "Pop")
+        "摇滚" -> tr("摇滚", "Rock")
+        "电子" -> tr("电子", "Electronic")
+        "古典" -> tr("古典", "Classical")
+        "标准" -> tr("标准", "Normal")
+        "舞曲" -> tr("舞曲", "Dance")
+        "民谣" -> tr("民谣", "Folk")
+        "重金属" -> tr("重金属", "Heavy metal")
+        "嘻哈" -> tr("嘻哈", "Hip hop")
+        "爵士" -> tr("爵士", "Jazz")
+        else -> name
+    }
+
+    /** Shown name for Android's stock presets; ones named like our own are marked. */
     fun deviceName(raw: String): String {
         val name = when (raw.trim().lowercase()) {
             "normal" -> "标准"
@@ -328,6 +358,7 @@ internal object EqMath {
             "rock" -> "摇滚"
             else -> raw.trim()
         }
-        return if (name in curves) "$name（系统）" else name
+        val shown = shownName(name)
+        return if (name in curves) tr("$shown（系统）", "$shown (system)") else shown
     }
 }

@@ -13,6 +13,7 @@ private val ccRegion = Regex("[a-z]{2,6}")
 /**
  * Short label for a licence that permits downloading a personal copy: CC0, the public domain
  * mark, or one of the six standard Creative Commons licences. Anything else is null.
+ * Saved with downloads, so it stays the same in every interface language; show it with [label].
  */
 internal fun openLicense(raw: String): String? {
     val u = raw.trim().lowercase().removePrefix("https://").removePrefix("http://").removePrefix("www.")
@@ -74,13 +75,20 @@ internal fun openTerms(input: String): List<OpenTerm> {
     }
 }
 
-internal enum class OpenTier(val note: String) {
+internal enum class OpenTier {
     /** Every word in the title, creator or subject. */
-    STRICT(""),
+    STRICT,
     /** Every word anywhere in the item, including its description. */
-    WIDE("含简介匹配"),
+    WIDE,
     /** Any of the words in the title, creator or subject. */
-    ANY("含部分关键词匹配")
+    ANY;
+
+    /** What to tell the listener about looser matches; empty for [STRICT]. */
+    val note: String get() = when (this) {
+        STRICT -> ""
+        WIDE -> tr("含简介匹配", "includes description matches")
+        ANY -> tr("含部分关键词匹配", "includes partial matches")
+    }
 }
 
 internal fun openTiers(terms: List<OpenTerm>) =
@@ -227,8 +235,8 @@ internal data class OpenFound(val tracks: List<Track>, val tier: OpenTier = Open
     val info: String
         get() {
             val doubtful = tracks.count { it.license == DOUBTFUL_LICENSE }
-            val hid = if (doubtful > 0) " · $doubtful 条许可存疑" else ""
-            if (tracks.isEmpty()) return "Internet Archive 暂无匹配的开放音频$hid"
-            return "可保存 · ${tracks.size}" + (if (tier.note.isEmpty()) "" else " · ${tier.note}") + hid
+            val hid = if (doubtful > 0) tr(" · $doubtful 条许可存疑", " · $doubtful with unverified licence") else ""
+            if (tracks.isEmpty()) return tr("Internet Archive 暂无匹配的开放音频$hid", "No matching open audio on the Internet Archive$hid")
+            return tr("可保存 · ${tracks.size}", "Available to save · ${tracks.size}") + (if (tier.note.isEmpty()) "" else " · ${tier.note}") + hid
         }
 }

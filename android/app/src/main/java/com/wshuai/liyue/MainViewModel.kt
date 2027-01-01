@@ -121,7 +121,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val all = LocalLibrary.load(app).also(::setLibrary)
             val start = startIn(all)
             if (start >= 0) play(all, start)
-            else Toast.makeText(app, "还没下载，先下载再播放", Toast.LENGTH_SHORT).show()
+            else Toast.makeText(app, tr("还没下载，先下载再播放", "Not downloaded yet, download it first"), Toast.LENGTH_SHORT).show()
         }
     }
 

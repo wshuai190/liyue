@@ -1,7 +1,12 @@
 package com.wshuai.liyue.player
 
-internal enum class SmartKind(val label: String) {
-    ADDED("最近添加"), MOST("最常听"), RECENT("最近播放"), FORGOTTEN("很久没听"), NEVER("从没听过")
+import com.wshuai.liyue.tr
+
+internal enum class SmartKind(private val zh: String, private val en: String) {
+    ADDED("最近添加", "Recently added"), MOST("最常听", "Most played"), RECENT("最近播放", "Recently played"),
+    FORGOTTEN("很久没听", "Not played lately"), NEVER("从没听过", "Never played");
+
+    val label get() = tr(zh, en)
 }
 
 private const val SMART_LIMIT = 100

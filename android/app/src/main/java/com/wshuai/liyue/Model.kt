@@ -44,7 +44,7 @@ data class DownloadItem(
     val subfolder: String?,
     val state: DlState = DlState.QUEUED,
     val progress: Float = -1f,        // 0..100, or -1 = busy / unknown
-    val status: String = "排队中…",
+    val status: String = tr("排队中…", "Waiting…"),
     val uri: String? = null,
     val quality: String = "",         // MP3 kbps it was asked for
     val batch: Boolean = false,       // gives way to downloads the user is waiting for

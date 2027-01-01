@@ -91,6 +91,7 @@ import com.wshuai.liyue.formatDuration
 import com.wshuai.liyue.player.Favourites
 import com.wshuai.liyue.player.PlayerConnection
 import com.wshuai.liyue.player.PlayerState
+import com.wshuai.liyue.tr
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -131,14 +132,14 @@ fun MiniPlayer(s: PlayerState, onExpand: () -> Unit) {
                 Text(cur.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold,
                     style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    s.message ?: cur.artist.ifBlank { "本机音乐" },
+                    s.message ?: cur.artist.ifBlank { tr("本机音乐", "On this device") },
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = if (s.message != null) Danger else Muted,
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
             PlayPauseButton(s, size = 40, onAccent = false)
-            IconButton(onClick = { PlayerConnection.next() }) { Icon(Icons.Filled.SkipNext, "下一首") }
+            IconButton(onClick = { PlayerConnection.next() }) { Icon(Icons.Filled.SkipNext, tr("下一首", "Next")) }
         }
         if (s.durationMs > 0) LinearProgressIndicator(
             progress = { (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f) },
@@ -160,7 +161,7 @@ private fun PlayPauseButton(s: PlayerState, size: Int, onAccent: Boolean) {
         if (s.buffering) CircularProgressIndicator(Modifier.size((size / 2).dp), color = tint, strokeWidth = 2.dp)
         else Icon(
             if (s.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-            if (s.isPlaying) "暂停" else "播放",
+            if (s.isPlaying) tr("暂停", "Pause") else tr("播放", "Play"),
             tint = tint, modifier = Modifier.size((size * 0.55f).dp),
         )
     }
@@ -214,13 +215,13 @@ fun NowPlayingSheet(s: PlayerState, onDismiss: () -> Unit) {
                 .padding(horizontal = 20.dp),
         ) {
             Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onDismiss) { Icon(Icons.Filled.KeyboardArrowDown, "收起", modifier = Modifier.size(30.dp)) }
+                IconButton(onClick = onDismiss) { Icon(Icons.Filled.KeyboardArrowDown, tr("收起", "Close player"), modifier = Modifier.size(30.dp)) }
                 Spacer(Modifier.weight(1f))
-                Text(if (showLyrics) "歌词" else "正在播放", style = MaterialTheme.typography.titleSmall,
+                Text(if (showLyrics) tr("歌词", "Lyrics") else tr("正在播放", "Now playing"), style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = { showLyrics = !showLyrics }) {
-                    Icon(Icons.Filled.Lyrics, "歌词", tint = if (showLyrics) Accent else MaterialTheme.colorScheme.onSurface)
+                    Icon(Icons.Filled.Lyrics, tr("歌词", "Lyrics"), tint = if (showLyrics) Accent else MaterialTheme.colorScheme.onSurface)
                 }
             }
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
@@ -279,13 +280,14 @@ private fun PlayerTools(s: PlayerState, onQueue: () -> Unit) {
     val radioNow by com.wshuai.liyue.ListenRadio.now.collectAsStateWithLifecycle()
     radioNow?.let { now ->
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("随便听听", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), style = MaterialTheme.typography.labelMedium)
+            Text(tr("随便听听", "Radio"), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f), style = MaterialTheme.typography.labelMedium)
             Spacer(Modifier.weight(1f))
             TextButton(onClick = { com.wshuai.liyue.ListenRadio.dislikeCurrent(com.wshuai.liyue.DislikeScope.SONG) }) {
-                Text("不喜欢这首", color = MaterialTheme.colorScheme.onSurface)
+                Text(tr("不喜欢这首", "Dislike song"), color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
             }
             if (now.singer != null) TextButton(onClick = { com.wshuai.liyue.ListenRadio.dislikeCurrent(com.wshuai.liyue.DislikeScope.SINGER) }) {
-                Text("不喜欢${now.singer}", color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                Text(tr("不喜欢${now.singer}", "Dislike ${now.singer}"), color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -302,30 +304,30 @@ private fun PlayerTools(s: PlayerState, onQueue: () -> Unit) {
             val left = sleepAt?.takeIf { !afterTrack }?.let { ((it - System.currentTimeMillis()).coerceAtLeast(0) + 59_999) / 60_000 }
             ToolButton(
                 Icons.Filled.Bedtime,
-                label = if (afterTrack) "播完停" else if (left != null) "$left 分钟" else "定时",
-                description = if (afterTrack) "定时停止：播完这首停" else if (left != null) "定时停止：$left 分钟后停" else "定时停止",
+                label = if (afterTrack) tr("播完停", "After song") else if (left != null) tr("$left 分钟", "$left min") else tr("定时", "Timer"),
+                description = if (afterTrack) tr("定时停止：播完这首停", "Sleep timer: stops after this song") else if (left != null) tr("定时停止：$left 分钟后停", "Sleep timer: stops in $left min") else tr("定时停止", "Sleep timer"),
                 modifier = Modifier.fillMaxWidth(), active = sleepAt != null,
             ) { menu = true }
             androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 for (m in listOf(15, 30, 45, 60, 90)) androidx.compose.material3.DropdownMenuItem(
-                    text = { Text("$m 分钟后停止") }, onClick = { PlayerConnection.sleepIn(m); menu = false })
-                androidx.compose.material3.DropdownMenuItem(text = { Text("播完这首停止") }, onClick = { PlayerConnection.sleepAfterTrack(); menu = false })
-                if (sleepAt != null) androidx.compose.material3.DropdownMenuItem(text = { Text("取消定时", color = Danger) }, onClick = { PlayerConnection.sleepIn(0); menu = false })
+                    text = { Text(tr("$m 分钟后停止", "Stop in $m minutes")) }, onClick = { PlayerConnection.sleepIn(m); menu = false })
+                androidx.compose.material3.DropdownMenuItem(text = { Text(tr("播完这首停止", "Stop after this song")) }, onClick = { PlayerConnection.sleepAfterTrack(); menu = false })
+                if (sleepAt != null) androidx.compose.material3.DropdownMenuItem(text = { Text(tr("取消定时", "Turn off timer"), color = Danger) }, onClick = { PlayerConnection.sleepIn(0); menu = false })
             }
         }
         val normal = abs(s.speed - 1f) < 0.01f
         ToolButton(
-            Icons.Filled.Speed, label = if (normal) "倍速" else playbackSpeedLabel(s.speed),
-            description = "播放速度 ${playbackSpeedLabel(s.speed)}，点按切换到 ${playbackSpeedLabel(nextSpeed(s.speed))}",
+            Icons.Filled.Speed, label = if (normal) tr("倍速", "Speed") else playbackSpeedLabel(s.speed),
+            description = tr("播放速度 ${playbackSpeedLabel(s.speed)}，点按切换到 ${playbackSpeedLabel(nextSpeed(s.speed))}", "Playback speed ${playbackSpeedLabel(s.speed)}, tap for ${playbackSpeedLabel(nextSpeed(s.speed))}"),
             modifier = Modifier.weight(1f), active = !normal,
         ) { PlayerConnection.setSpeed(nextSpeed(s.speed)) }
         ToolButton(
-            if (s.volume == 0f) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp, label = "音量",
-            description = if (volume) "收起音量" else "调节音量", modifier = Modifier.weight(1f), active = volume,
+            if (s.volume == 0f) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp, label = tr("音量", "Volume"),
+            description = if (volume) tr("收起音量", "Hide volume") else tr("调节音量", "Adjust volume"), modifier = Modifier.weight(1f), active = volume,
         ) { volume = !volume }
         ToolButton(
-            Icons.Filled.QueueMusic, label = "队列 ${s.queue.size}",
-            description = "播放队列，${s.queue.size} 首", modifier = Modifier.weight(1f), onClick = onQueue,
+            Icons.Filled.QueueMusic, label = tr("队列 ${s.queue.size}", "Queue ${s.queue.size}"),
+            description = tr("播放队列，${s.queue.size} 首", "Queue, ${s.queue.size} ${if (s.queue.size == 1) "song" else "songs"}"), modifier = Modifier.weight(1f), onClick = onQueue,
         )
     }
 }
@@ -361,7 +363,7 @@ private fun FavouriteButton(uri: String) {
     }) {
         Icon(
             if (starred) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-            if (starred) "取消收藏" else "收藏",
+            if (starred) tr("取消收藏", "Remove from favourites") else tr("收藏", "Add to favourites"),
             tint = if (starred) Accent else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(26.dp),
         )
     }
@@ -376,7 +378,7 @@ private fun NowPlayingHeader(s: PlayerState) {
             Column(Modifier.weight(1f)) {
                 Text(cur.title, style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
-                Text(cur.artist.ifBlank { "未知歌手" }, style = MaterialTheme.typography.titleMedium,
+                Text(cur.artist.ifBlank { tr("未知歌手", "Unknown artist") }, style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             // Favourites are files in the library, so a streamed song has no heart.
@@ -396,19 +398,19 @@ private fun NowPlayingHeader(s: PlayerState) {
         ) {
             val on = MaterialTheme.colorScheme.onSurface
             IconButton(onClick = { PlayerConnection.toggleShuffle() }) {
-                Icon(Icons.Filled.Shuffle, "随机播放", tint = if (s.shuffle) Accent else on.copy(alpha = 0.6f))
+                Icon(Icons.Filled.Shuffle, tr("随机播放", "Shuffle"), tint = if (s.shuffle) Accent else on.copy(alpha = 0.6f))
             }
             IconButton(onClick = { PlayerConnection.previous() }, modifier = Modifier.size(56.dp)) {
-                Icon(Icons.Filled.SkipPrevious, "上一首", modifier = Modifier.size(38.dp))
+                Icon(Icons.Filled.SkipPrevious, tr("上一首", "Previous"), modifier = Modifier.size(38.dp))
             }
             PlayPauseButton(s, size = 76, onAccent = false)
             IconButton(onClick = { PlayerConnection.next() }, modifier = Modifier.size(56.dp)) {
-                Icon(Icons.Filled.SkipNext, "下一首", modifier = Modifier.size(38.dp))
+                Icon(Icons.Filled.SkipNext, tr("下一首", "Next"), modifier = Modifier.size(38.dp))
             }
             IconButton(onClick = { PlayerConnection.cycleRepeat() }) {
                 Icon(
                     if (s.repeatMode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
-                    "循环", tint = if (s.repeatMode == Player.REPEAT_MODE_OFF) on.copy(alpha = 0.6f) else Accent,
+                    tr("循环", "Repeat"), tint = if (s.repeatMode == Player.REPEAT_MODE_OFF) on.copy(alpha = 0.6f) else Accent,
                 )
             }
         }
@@ -420,7 +422,7 @@ private fun VolumeBar(s: PlayerState) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Icon(
             if (s.volume == 0f) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
-            contentDescription = "音量",
+            contentDescription = tr("音量", "Volume"),
             tint = Muted,
             modifier = Modifier.size(20.dp),
         )
@@ -465,6 +467,6 @@ fun OfflineChip() {
     ) {
         Icon(Icons.Outlined.DownloadDone, null, tint = Accent, modifier = Modifier.size(12.dp))
         Spacer(Modifier.width(4.dp))
-        Text("离线", color = Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(tr("离线", "Offline"), color = Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }

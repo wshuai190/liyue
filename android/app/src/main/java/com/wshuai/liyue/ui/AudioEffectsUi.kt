@@ -58,6 +58,7 @@ import com.wshuai.liyue.player.AudioEffectsState
 import com.wshuai.liyue.player.EqBand
 import com.wshuai.liyue.player.EqMath
 import com.wshuai.liyue.player.PlayerConnection
+import com.wshuai.liyue.tr
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -100,9 +101,9 @@ fun EqualizerEntryRow(onOpen: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text("均衡器与播放速度")
+            Text(tr("均衡器与播放速度", "Equalizer and playback speed"))
             Text(
-                "${if (s.enabled) s.presetName else "均衡器已关闭"} · ${speedLabel(speed)}",
+                "${if (s.enabled) s.presetName else tr("均衡器已关闭", "Equalizer off")} · ${speedLabel(speed)}",
                 color = Muted, style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -125,19 +126,19 @@ fun EqualizerSheet(onDismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("均衡器", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Text(tr("均衡器", "Equalizer"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 if (s.available) {
-                    TextButton(onClick = AudioEffects::reset, enabled = s.enabled) { Text("重置") }
+                    TextButton(onClick = AudioEffects::reset, enabled = s.enabled) { Text(tr("重置", "Reset")) }
                     Spacer(Modifier.width(8.dp))
                     Switch(
                         checked = s.enabled, onCheckedChange = AudioEffects::setEnabled,
-                        modifier = Modifier.semantics { contentDescription = "启用均衡器" },
+                        modifier = Modifier.semantics { contentDescription = tr("启用均衡器", "Enable equalizer") },
                     )
                 }
             }
             if (s.available) EqualizerControls(s) else Unavailable(s)
 
-            Text("播放速度", style = MaterialTheme.typography.titleMedium)
+            Text(tr("播放速度", "Playback speed"), style = MaterialTheme.typography.titleMedium)
             SpeedControl(currentSpeed()) { PlayerConnection.setSpeed(it) }
         }
     }
@@ -163,11 +164,11 @@ fun SpeedControl(speed: Float, onSpeed: (Float) -> Unit) {
 @Composable
 private fun Unavailable(s: AudioEffectsState) = Panel {
     if (s.waiting) {
-        Text("播放器还没有启动")
-        Text("开始播放一首歌后就可以调节均衡器", color = Muted, style = MaterialTheme.typography.bodySmall)
+        Text(tr("播放器还没有启动", "The player has not started yet"))
+        Text(tr("开始播放一首歌后就可以调节均衡器", "Play a song to adjust the equalizer"), color = Muted, style = MaterialTheme.typography.bodySmall)
     } else {
-        Text("这台设备不支持均衡器")
-        s.reason?.let { Text("原因：$it", color = Muted, style = MaterialTheme.typography.bodySmall) }
+        Text(tr("这台设备不支持均衡器", "This device does not support the equalizer"))
+        s.reasonText?.let { Text(tr("原因：$it", "Reason: $it"), color = Muted, style = MaterialTheme.typography.bodySmall) }
     }
 }
 
@@ -199,17 +200,17 @@ private fun EqualizerControls(s: AudioEffectsState) {
     }
     if (s.bassAvailable || s.loudnessAvailable) Panel {
         if (s.bassAvailable) {
-            EffectSlider("低音增强", "${s.bassStrength / 10}%", s.bassStrength, AudioEffects.MAX_BASS, s.enabled) {
+            EffectSlider(tr("低音增强", "Bass boost"), "${s.bassStrength / 10}%", s.bassStrength, AudioEffects.MAX_BASS, s.enabled) {
                 AudioEffects.setBassStrength(it)
             }
         }
         if (s.loudnessAvailable) {
             EffectSlider(
-                "响度增益", EqMath.decibelLabel(s.loudnessGainMb),
+                tr("响度增益", "Loudness gain"), EqMath.decibelLabel(s.loudnessGainMb),
                 s.loudnessGainMb, AudioEffects.MAX_LOUDNESS_MB, s.enabled,
             ) { AudioEffects.setLoudnessGain(it) }
             Text(
-                "数值过高可能导致声音失真，请先调低音量再尝试",
+                tr("数值过高可能导致声音失真，请先调低音量再尝试", "High values may distort the sound. Lower the volume before trying them."),
                 color = if (s.loudnessGainMb > 500) Danger else Muted, style = MaterialTheme.typography.bodySmall,
             )
         }

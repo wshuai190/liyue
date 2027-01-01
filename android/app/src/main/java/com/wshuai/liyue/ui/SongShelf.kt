@@ -48,10 +48,10 @@ internal fun SongShelf(main:MainViewModel, library:List<LocalTrack>, close:()->U
                     check(prefs.edit().putString("songs",saveRefs(merged)).commit())
                     merged
                 }
-                note="新增 ${updated.size-old.size} 首，重复曲目已跳过"
+                note=tr("新增 ${updated.size-old.size} 首，重复曲目已跳过", "Added ${updated.size-old.size} song${if(updated.size-old.size==1)"" else "s"}, duplicates skipped")
                 songs=updated
             }catch(e:CancellationException){throw e}
-            catch(_:Exception){note="未导入。请选择包含歌名和歌手的 JSON，限 4 MB、合计 3000 首。"}
+            catch(_:Exception){note=tr("未导入。请选择包含歌名和歌手的 JSON，限 4 MB、合计 3000 首。", "Not imported. Choose a JSON file with titles and artists, up to 4 MB and 3000 songs in total.")}
             finally{loading=false}
         }
     }
@@ -61,12 +61,12 @@ internal fun SongShelf(main:MainViewModel, library:List<LocalTrack>, close:()->U
             ?.let{candidates->candidates.firstOrNull{it.title==s.title}?:candidates.singleOrNull()}
     }}
     val playable=remember(matches){matches.values.filterNotNull()}
-    AlertDialog(onDismissRequest=close,shape=RoundedCornerShape(30.dp),title={Text("导入的歌 · ${songs.size}")},text={
+    AlertDialog(onDismissRequest=close,shape=RoundedCornerShape(30.dp),title={Text(tr("导入的歌 · ${songs.size}", "Imported songs · ${songs.size}"))},text={
         Column{
-            Text("MusicFree v2 备份、Nuclear 歌单、musicdl SongInfo 或 MusicLake Music 的 JSON。读取曲名、歌手和可用时长。",style=MaterialTheme.typography.bodySmall)
+            Text(tr("MusicFree v2 备份、Nuclear 歌单、musicdl SongInfo 或 MusicLake Music 的 JSON。读取曲名、歌手和可用时长。", "JSON from a MusicFree v2 backup, a Nuclear playlist, musicdl SongInfo or MusicLake Music. Reads titles, artists and any durations."),style=MaterialTheme.typography.bodySmall)
             if(loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             if(note.isNotBlank()) Text(note,color=Accent)
-            if(playable.isNotEmpty()) TextButton(onClick={main.play(playable); close()}){Text("播放已匹配的 ${playable.size} 首")}
+            if(playable.isNotEmpty()) TextButton(onClick={main.play(playable); close()}){Text(tr("播放已匹配的 ${playable.size} 首", "Play ${playable.size} matched song${if(playable.size==1)"" else "s"}"))}
             LazyColumn(Modifier.heightIn(max=350.dp)){
                 items(songs){s->
                     val track=matches[s]
@@ -76,12 +76,12 @@ internal fun SongShelf(main:MainViewModel, library:List<LocalTrack>, close:()->U
                             Text(s.artist+" · "+s.origin,color=Muted,style=MaterialTheme.typography.bodySmall,maxLines=2)
                         }
                         TextButton(onClick={if(track==null) search(s.query) else {main.play(playable,playable.indexOf(track));close()}}){
-                            Text(if(track==null)"搜索" else "播放")
+                            Text(if(track==null)tr("搜索", "Search") else tr("播放", "Play"))
                         }
                     }
                 }
             }
         }
-    },confirmButton={TextButton(enabled=!loading,onClick={picker.launch(arrayOf("application/json","text/plain","application/octet-stream"))}){Text("导入 JSON")}},
-    dismissButton={TextButton(onClick=close){Text("完成")}})
+    },confirmButton={TextButton(enabled=!loading,onClick={picker.launch(arrayOf("application/json","text/plain","application/octet-stream"))}){Text(tr("导入 JSON", "Import JSON"))}},
+    dismissButton={TextButton(onClick=close){Text(tr("完成", "Done"))}})
 }

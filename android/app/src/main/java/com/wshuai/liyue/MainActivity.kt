@@ -97,11 +97,11 @@ class MainActivity : ComponentActivity() {
         Storage.playableUri(this, Uri.parse(uriString)) { uri ->
             runOnUiThread {
                 if (uri == null) {
-                    Toast.makeText(this, "Saved in ${Storage.displayPath}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, tr("已保存到 ${Storage.displayPath}", "Saved in ${Storage.displayPath}"), Toast.LENGTH_SHORT).show()
                     return@runOnUiThread
                 }
                 vm.playDownloaded(uri) {
-                    Toast.makeText(this, "Song not found in ${Storage.displayPath}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, tr("找不到这首歌：${Storage.displayPath}", "Song not found in ${Storage.displayPath}"), Toast.LENGTH_SHORT).show()
                 }
             }
         }

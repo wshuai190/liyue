@@ -10,7 +10,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-internal const val INTERRUPTED_STATUS = "上次未完成"
+internal val INTERRUPTED_STATUS get() = tr("上次未完成", "Unfinished from last time")
 private const val KEEP_FINISHED_MS = 24 * 3600_000L
 private const val MAX_FINISHED = 200
 

@@ -25,7 +25,7 @@ object Sources {
     /** Blocking – call from a background thread. */
     fun resolve(input: String): SearchResult {
         val text = input.trim()
-        require(text.isNotEmpty()) { "请输入歌名或粘贴链接" }
+        require(text.isNotEmpty()) { tr("请输入歌名或粘贴链接", "Enter a song or paste a link") }
         SPOTIFY_RE.find(text)?.let { return spotify(it.groupValues[1], it.groupValues[2]) }
         // Shared text from apps often looks like "Check this out https://youtu.be/xyz"
         URL_RE.find(text)?.let { return youtubeUrl(it.value) }
@@ -59,7 +59,7 @@ object Sources {
         val entries = info.optJSONArray("entries")
         if (entries != null) {
             val name = info.str("title").ifBlank { "Playlist" }
-            return SearchResult("歌单：$name", entries.toTracks(), collection = name)
+            return SearchResult(tr("歌单：$name", "Playlist: $name"), entries.toTracks(), collection = name)
         }
         val t = entryToTrack(info)
         return SearchResult(info.str("title").ifBlank { "Video" }, listOfNotNull(t))
@@ -105,13 +105,13 @@ object Sources {
             .header("Accept-Language", "en")
             .build()
         val html = http.newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) error("Spotify 返回 HTTP ${resp.code}")
+            if (!resp.isSuccessful) error(tr("Spotify 返回 HTTP ${resp.code}", "Spotify answered HTTP ${resp.code}"))
             resp.body?.string().orEmpty()
         }
         val m = Regex("""<script id="__NEXT_DATA__"[^>]*>(.*?)</script>""", RegexOption.DOT_MATCHES_ALL)
-            .find(html) ?: error("读不了这个 Spotify 链接（页面格式可能变了）")
+            .find(html) ?: error(tr("读不了这个 Spotify 链接（页面格式可能变了）", "Could not read this Spotify link (the page format may have changed)"))
         val entity = findKey(JSONObject(m.groupValues[1]), "entity") as? JSONObject
-            ?: error("没找到这个 Spotify 内容，链接是公开的吗？")
+            ?: error(tr("没找到这个 Spotify 内容，链接是公开的吗？", "Spotify item not found. Is the link public?"))
 
         val name = clean(entity.str("name").ifBlank { entity.str("title") }).ifBlank { "Spotify" }
         val cover = cover(entity)
@@ -125,7 +125,7 @@ object Sources {
             val dur = entity.optLong("duration", 0)
             val t = Track(name, artists, if (dur > 0) (dur / 1000).toInt() else null,
                 thumbnail = cover, source = Source.SPOTIFY)
-            return SearchResult("Spotify 单曲：$name", listOf(t))
+            return SearchResult(tr("Spotify 单曲：$name", "Spotify track: $name"), listOf(t))
         }
 
         val list = entity.optJSONArray("trackList") ?: JSONArray()

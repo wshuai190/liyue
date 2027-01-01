@@ -23,6 +23,8 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        I18n.init(this)
+        prepStatus.value = tr("正在准备…", "Getting ready…")
         createNotificationChannel()
 
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
@@ -30,7 +32,7 @@ class App : Application() {
                 YoutubeDL.getInstance().init(this@App)
                 FFmpeg.getInstance().init(this@App)
             } catch (e: Exception) {
-                prepStatus.value = "初始化失败：${e.message}"
+                prepStatus.value = tr("初始化失败：${e.message}", "Could not start: ${e.message}")
                 ready.completeExceptionally(e)
                 return@launch
             }
@@ -51,7 +53,7 @@ class App : Application() {
     private fun updateEngineIfDue() {
         val prefs = getSharedPreferences("app", MODE_PRIVATE)
         if (System.currentTimeMillis() < prefs.getLong("engine_next", 0)) return
-        prepStatus.value = "正在更新下载引擎…"
+        prepStatus.value = tr("正在更新下载引擎…", "Updating the download engine…")
         val ok = try {
             YoutubeDL.getInstance().updateYoutubeDL(this, YoutubeDL.UpdateChannel.STABLE)
             true
@@ -68,8 +70,8 @@ class App : Application() {
     private fun createNotificationChannel() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "下载", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "显示下载进度"
+            NotificationChannel(CHANNEL_ID, tr("下载", "Downloads"), NotificationManager.IMPORTANCE_LOW).apply {
+                description = tr("显示下载进度", "Shows download progress")
             }
         )
     }

@@ -45,6 +45,7 @@ import com.wshuai.liyue.ai.requestQueries
 import com.wshuai.liyue.ai.requestTitles
 import com.wshuai.liyue.ai.titleForAi
 import com.wshuai.liyue.player.LocalTrack
+import com.wshuai.liyue.tr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -75,10 +76,10 @@ private fun RewriteRow(query: String, onPick: (String) -> Unit) {
                         try { found = requestQueries(query) } catch (e: AiException) { error = e.message.orEmpty() }
                         busy = false
                     }
-                }) { Text("换个搜法") }
+                }) { Text(tr("换个搜法", "Try other searches")) }
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = Accent, strokeWidth = 2.dp)
             }
-            queries.isEmpty() -> Text("AI 没有想到别的搜法", color = Muted, style = MaterialTheme.typography.bodySmall)
+            queries.isEmpty() -> Text(tr("AI 没有想到别的搜法", "AI found no other way to search"), color = Muted, style = MaterialTheme.typography.bodySmall)
             else -> Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -156,7 +157,7 @@ fun CleanLibraryTitlesDialog(
             var failed = 0
             for ((n, row) in work.withIndex()) {
                 if (stop) break
-                report = "正在写入 ${n + 1} / ${work.size}"
+                report = tr("正在写入 ${n + 1} / ${work.size}", "Saving ${n + 1} / ${work.size}")
                 val ok = try {
                     onApply(row.first, row.second)
                 } catch (e: CancellationException) {
@@ -170,7 +171,8 @@ fun CleanLibraryTitlesDialog(
                     ticked = ticked - row.first.id
                 } else failed++
             }
-            report = "已更新 $saved 首" + if (failed > 0) "，$failed 首没有写入" else ""
+            report = tr("已更新 $saved 首", "Updated $saved ${if (saved == 1) "song" else "songs"}") +
+                if (failed > 0) tr("，$failed 首没有写入", ", $failed could not be saved") else ""
             applying = false
         }
     }
@@ -179,22 +181,22 @@ fun CleanLibraryTitlesDialog(
         onDismissRequest = { if (!applying) onDismiss() },
         shape = RoundedCornerShape(30.dp),
         containerColor = Surface1,
-        title = { Text("AI 整理歌名") },
+        title = { Text(tr("AI 整理歌名", "Clean up titles with AI")) },
         text = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(if (chosen.size > batch.size) "选了 ${chosen.size} 首，每次最多 $MAX_CLEAN_TITLES 首，这次只处理前 ${batch.size} 首。"
-                    else "这次处理 ${batch.size} 首（每次最多 $MAX_CLEAN_TITLES 首）。")
-                Text("会把这些歌的歌名或文件名、歌手名发送给 AI 服务。按下「应用」之前，不会改动任何文件。",
+                Text(if (chosen.size > batch.size) tr("选了 ${chosen.size} 首，每次最多 $MAX_CLEAN_TITLES 首，这次只处理前 ${batch.size} 首。", "${chosen.size} songs selected. The limit is $MAX_CLEAN_TITLES at a time, so only the first ${batch.size} will be processed.")
+                    else tr("这次处理 ${batch.size} 首（每次最多 $MAX_CLEAN_TITLES 首）。", "${batch.size} ${if (batch.size == 1) "song" else "songs"} to process (up to $MAX_CLEAN_TITLES at a time)."))
+                Text(tr("会把这些歌的歌名或文件名、歌手名发送给 AI 服务。按下「应用」之前，不会改动任何文件。", "Song or file names and artist names are sent to the AI service. No file is changed until you tap “Apply”."),
                     color = Muted, style = MaterialTheme.typography.bodySmall)
                 if (asking || (asked in 1 until batch.size)) {
-                    Text("已处理 $asked / ${batch.size}", style = MaterialTheme.typography.bodySmall)
+                    Text(tr("已处理 $asked / ${batch.size}", "Processed $asked / ${batch.size}"), style = MaterialTheme.typography.bodySmall)
                     LinearProgressIndicator(progress = { asked.toFloat() / batch.size }, modifier = Modifier.fillMaxWidth())
                 }
                 if (error.isNotEmpty()) Text(error, color = Danger, style = MaterialTheme.typography.bodySmall)
-                if (asked in 1 until batch.size && !asking) TextButton(enabled = !applying, onClick = { ask() }) { Text("继续处理剩下的") }
+                if (asked in 1 until batch.size && !asking) TextButton(enabled = !applying, onClick = { ask() }) { Text(tr("继续处理剩下的", "Process the rest")) }
                 if (report.isNotEmpty()) Text(report, style = MaterialTheme.typography.bodySmall)
                 if (rows.isNotEmpty()) {
-                    Text("已勾选 ${ticked.size} / ${rows.size}", color = Muted, style = MaterialTheme.typography.labelMedium)
+                    Text(tr("已勾选 ${ticked.size} / ${rows.size}", "${ticked.size} / ${rows.size} selected"), color = Muted, style = MaterialTheme.typography.labelMedium)
                     LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp)) {
                         items(rows, key = { it.first.id }) { (track, name) ->
                             CleanRow(track, name, track.id in ticked, !applying) {
@@ -202,18 +204,18 @@ fun CleanLibraryTitlesDialog(
                             }
                         }
                     }
-                } else if (asked == batch.size && report.isEmpty()) Text("没有需要改的歌名")
+                } else if (asked == batch.size && report.isEmpty()) Text(tr("没有需要改的歌名", "No titles need changing"))
             }
         },
         confirmButton = {
-            if (asked == 0) Button(enabled = !asking, onClick = { ask() }) { Text(if (asking) "整理中…" else "开始整理") }
+            if (asked == 0) Button(enabled = !asking, onClick = { ask() }) { Text(if (asking) tr("整理中…", "Working…") else tr("开始整理", "Start")) }
             else if (rows.isNotEmpty()) Button(enabled = !asking && !applying && ticked.isNotEmpty(), onClick = { apply() }) {
-                Text("应用 ${ticked.size} 首")
+                Text(tr("应用 ${ticked.size} 首", "Apply to ${ticked.size}"))
             }
         },
         dismissButton = {
-            if (applying) TextButton(enabled = !stop, onClick = { stop = true }) { Text("停止") }
-            else TextButton(onClick = onDismiss) { Text("关闭") }
+            if (applying) TextButton(enabled = !stop, onClick = { stop = true }) { Text(tr("停止", "Stop")) }
+            else TextButton(onClick = onDismiss) { Text(tr("关闭", "Close")) }
         },
     )
 }
@@ -227,9 +229,9 @@ private fun CleanRow(track: LocalTrack, name: CleanTitle, ticked: Boolean, enabl
         Checkbox(checked = ticked, onCheckedChange = null, enabled = enabled, modifier = Modifier.padding(end = 12.dp))
         Column(Modifier.weight(1f)) {
             Text(track.title, color = Muted, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-            name.song?.let { Text("歌名 → $it", style = MaterialTheme.typography.bodyMedium) }
-            name.singer?.let { Text("歌手 → $it", style = MaterialTheme.typography.bodyMedium) }
-            name.work?.let { Text("作品 → $it", style = MaterialTheme.typography.bodyMedium) }
+            name.song?.let { Text(tr("歌名 → $it", "Song → $it"), style = MaterialTheme.typography.bodyMedium) }
+            name.singer?.let { Text(tr("歌手 → $it", "Artist → $it"), style = MaterialTheme.typography.bodyMedium) }
+            name.work?.let { Text(tr("作品 → $it", "From → $it"), style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }

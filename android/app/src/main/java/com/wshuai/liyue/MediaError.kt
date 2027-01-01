@@ -11,27 +11,27 @@ internal fun mediaError(raw:String):String?{
     val s=raw.lowercase()
     val code=httpCode(s)
     return when {
-        code=="403" -> "HTTP 403 · 来源拒绝媒体请求，未保存文件"
-        code=="429" -> "HTTP 429 · 来源限制请求频率，请稍后再试"
-        code=="401" -> "HTTP 401 · 来源要求身份验证"
-        code=="404" || code=="410" -> "HTTP $code · 来源文件已不可用"
-        code!=null -> "HTTP $code · 媒体请求未成功"
-        "no space left" in s || "enospc" in s -> "设备存储空间不足"
-        "timed out" in s || "timeout" in s -> "连接超时，请检查网络"
-        noHost.containsMatchIn(s) -> "域名解析失败，请检查网络"
-        "certificate verify" in s || "sslhandshake" in s -> "安全连接验证失败"
-        brokenLink.containsMatchIn(s) -> "网络连接被中断"
-        "unable to download video data" in s -> "来源未返回媒体数据，未提供状态码"
-        tooMany.containsMatchIn(s) -> "来源限制请求频率，请稍后再试"
-        "private video" in s -> "这是私享视频，无法下载"
-        "in your country" in s || "geo restrict" in s || "geo-restrict" in s -> "来源在当前地区不可用"
-        "confirm your age" in s || "age-restricted" in s -> "来源有年龄限制，需要登录"
-        "copyright" in s -> "因版权原因已下架"
-        "video unavailable" in s || "not available" in s && "format" !in s || "has been removed" in s -> "来源内容已不可用"
-        "requested format is not available" in s || "no video formats" in s -> "来源没有可下载的音频"
-        "unsupported url" in s -> "不支持这个链接"
-        "postprocessing" in s || "ffmpeg" in s -> "转换 MP3 失败"
-        "could not create file" in s || "could not write file" in s -> "无法写入音乐文件夹"
+        code=="403" -> tr("HTTP 403 · 来源拒绝媒体请求，未保存文件", "HTTP 403 · The source refused the request; nothing was saved")
+        code=="429" -> tr("HTTP 429 · 来源限制请求频率，请稍后再试", "HTTP 429 · Too many requests to the source, try again later")
+        code=="401" -> tr("HTTP 401 · 来源要求身份验证", "HTTP 401 · The source requires sign-in")
+        code=="404" || code=="410" -> tr("HTTP $code · 来源文件已不可用", "HTTP $code · The source file is no longer available")
+        code!=null -> tr("HTTP $code · 媒体请求未成功", "HTTP $code · The media request failed")
+        "no space left" in s || "enospc" in s -> tr("设备存储空间不足", "Not enough storage space")
+        "timed out" in s || "timeout" in s -> tr("连接超时，请检查网络", "Connection timed out, check your network")
+        noHost.containsMatchIn(s) -> tr("域名解析失败，请检查网络", "Could not find the server, check your network")
+        "certificate verify" in s || "sslhandshake" in s -> tr("安全连接验证失败", "Could not verify the secure connection")
+        brokenLink.containsMatchIn(s) -> tr("网络连接被中断", "The connection was interrupted")
+        "unable to download video data" in s -> tr("来源未返回媒体数据，未提供状态码", "The source returned no media and gave no status code")
+        tooMany.containsMatchIn(s) -> tr("来源限制请求频率，请稍后再试", "Too many requests to the source, try again later")
+        "private video" in s -> tr("这是私享视频，无法下载", "This video is private")
+        "in your country" in s || "geo restrict" in s || "geo-restrict" in s -> tr("来源在当前地区不可用", "Not available in your region")
+        "confirm your age" in s || "age-restricted" in s -> tr("来源有年龄限制，需要登录", "Age-restricted, sign-in required")
+        "copyright" in s -> tr("因版权原因已下架", "Removed for copyright reasons")
+        "video unavailable" in s || "not available" in s && "format" !in s || "has been removed" in s -> tr("来源内容已不可用", "No longer available at the source")
+        "requested format is not available" in s || "no video formats" in s -> tr("来源没有可下载的音频", "The source has no downloadable audio")
+        "unsupported url" in s -> tr("不支持这个链接", "This link is not supported")
+        "postprocessing" in s || "ffmpeg" in s -> tr("转换 MP3 失败", "Could not convert to MP3")
+        "could not create file" in s || "could not write file" in s -> tr("无法写入音乐文件夹", "Could not write to the music folder")
         else -> null
     }
 }
@@ -50,7 +50,7 @@ internal fun failureKind(raw:String):FailureKind{
         code!=null -> FailureKind.PERMANENT
         "no space left" in s || "enospc" in s -> FailureKind.PERMANENT
         tooMany.containsMatchIn(s) -> FailureKind.RATE_LIMITED
-        "timed out" in s || "timeout" in s || "音频不完整" in s ||
+        "timed out" in s || "timeout" in s || "音频不完整" in s || "audio is incomplete" in s ||
             noHost.containsMatchIn(s) || brokenLink.containsMatchIn(s) -> FailureKind.TRANSIENT
         else -> FailureKind.PERMANENT
     }

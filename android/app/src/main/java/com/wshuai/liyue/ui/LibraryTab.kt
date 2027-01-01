@@ -105,6 +105,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wshuai.liyue.MainViewModel
+import com.wshuai.liyue.label
 import com.wshuai.liyue.player.LakeTime
 import com.wshuai.liyue.player.LibrarySort
 import com.wshuai.liyue.player.LocalLibrary
@@ -125,6 +126,7 @@ import com.wshuai.liyue.player.rankMix
 import com.wshuai.liyue.player.sortedPositions
 import com.wshuai.liyue.player.toRef
 import com.wshuai.liyue.player.toSortRow
+import com.wshuai.liyue.tr
 import java.text.Collator
 import java.util.Locale
 import java.util.UUID
@@ -134,6 +136,12 @@ import kotlinx.coroutines.withContext
 
 private fun Context.libraryPrefs() = getSharedPreferences("local_music", Context.MODE_PRIVATE)
 private fun Context.savedStars(): Set<String> = libraryPrefs().getStringSet("stars", null).orEmpty().toSet()
+
+/** English only: "1 song", "2 songs". */
+internal fun pluralText(n: Int, noun: String) = if (n == 1) "1 $noun" else "$n ${noun}s"
+
+/** "3 首" or "3 songs". */
+internal fun songsText(n: Int) = tr("$n 首", pluralText(n, "song"))
 
 /** Everything already downloaded to this phone — plays without internet. */
 @Composable
@@ -229,18 +237,18 @@ private class Remover(
         if (restoring) {
             val back = favourites intersect keys
             if (back.isNotEmpty()) save(stars.value + back)
-            say(if (uris.isEmpty()) "没有恢复，歌曲还在系统回收站里" else "已恢复 ${uris.size} 首")
+            say(if (uris.isEmpty()) tr("没有恢复，歌曲还在系统回收站里", "Nothing restored. The songs are still in the system trash") else tr("已恢复 ${uris.size} 首", "Restored ${songsText(uris.size)}"))
             return
         }
         // Only what was really removed loses its favourite.
         val lost = stars.value intersect keys
         if (lost.isNotEmpty()) save(stars.value - lost)
         if (uris.isEmpty()) {
-            if (!declined) say("没能删除，请刷新曲库后再试")
+            if (!declined) say(tr("没能删除，请刷新曲库后再试", "Couldn't delete. Refresh the library and try again"))
             return
         }
         if (!LocalLibrary.canTrash) return
-        val answer = say(if (uris.size == 1) "已移到回收站" else "已把 ${uris.size} 首移到回收站", "撤销")
+        val answer = say(if (uris.size == 1) tr("已移到回收站", "Moved to trash") else tr("已把 ${uris.size} 首移到回收站", "Moved ${songsText(uris.size)} to trash"), tr("撤销", "Undo"))
         if (answer == SnackbarResult.ActionPerformed) restore(uris, lost)
     }
 
@@ -366,7 +374,9 @@ private fun LibraryContent(
             scope.launch {
                 val added = withContext(Dispatchers.IO) { addAll(ctx, list, id, if (isNew) name else null) }
                 val skipped = list.size - added
-                Toast.makeText(ctx, "已加入「$name」$added 首" + if (skipped > 0) "，$skipped 首已在里面" else "", Toast.LENGTH_SHORT).show()
+                val text = tr("已加入「$name」$added 首" + if (skipped > 0) "，$skipped 首已在里面" else "",
+                    "Added ${songsText(added)} to “$name”" + if (skipped > 0) ", $skipped already there" else "")
+                Toast.makeText(ctx, text, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -396,35 +406,35 @@ private fun LibraryContent(
         Row(verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = query, onValueChange = { query = it }, singleLine = true,
-                placeholder = { Text("搜歌名、歌手或专辑", maxLines = 1) },
+                placeholder = { Text(tr("搜歌名、歌手或专辑", "Search your library"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)
             )
             Spacer(Modifier.width(8.dp))
             FilterChip(selected = onlyStars, onClick = { onlyStars = !onlyStars },
-                label = { Text("收藏") })
+                label = { Text(tr("收藏", "Favourites")) })
         }
         // Automatic categories: by kind of music first, then by artist.
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AssistChip(onClick = onLists, label = { Text("歌单") })
-            AssistChip(onClick = { showWorks = true }, label = { Text("作品") })
-            AssistChip(onClick = { showBrowse = true }, label = { Text("歌手专辑") })
-            AssistChip(onClick = { showStats = true }, label = { Text("听歌回顾") })
-            AssistChip(onClick = { asking = true }, label = { Text("一句话找歌") })
-            if (aiConfigured(aiCtx)) AssistChip(onClick = { cleaning = tracks }, label = { Text("AI 整理标题") })
+            AssistChip(onClick = onLists, label = { Text(tr("歌单", "Playlists")) })
+            AssistChip(onClick = { showWorks = true }, label = { Text(tr("作品", "Works")) })
+            AssistChip(onClick = { showBrowse = true }, label = { Text(tr("歌手专辑", "Artists & albums")) })
+            AssistChip(onClick = { showStats = true }, label = { Text(tr("听歌回顾", "Listening stats")) })
+            AssistChip(onClick = { asking = true }, label = { Text(tr("一句话找歌", "Describe a song")) })
+            if (aiConfigured(aiCtx)) AssistChip(onClick = { cleaning = tracks }, label = { Text(tr("AI 整理标题", "AI title clean-up")) })
             if (onlyDupes || !dupes.isNullOrEmpty()) FilterChip(selected = onlyDupes, onClick = { onlyDupes = !onlyDupes },
-                label = { Text("重复 ${dupes?.size ?: "…"}", color = if (onlyDupes) Color.Unspecified else Danger) })
-            FilterChip(selected = group.isEmpty(), onClick = { group = "" }, label = { Text("全部 ${all.size}") })
+                label = { Text(tr("重复 ${dupes?.size ?: "…"}", "Duplicates ${dupes?.size ?: "…"}"), color = if (onlyDupes) Color.Unspecified else Danger) })
+            FilterChip(selected = group.isEmpty(), onClick = { group = "" }, label = { Text(tr("全部 ${all.size}", "All ${all.size}")) })
             groups.orEmpty().forEach { (name, count) ->
                 FilterChip(selected = group == name, onClick = { group = if (group == name) "" else name },
-                    label = { Text("$name $count") })
+                    label = { Text("${label(name)} $count") })
             }
         }
-        if (onlyDupes) Text("这些看起来是同一首歌多出来的副本（按歌名和歌手判断，每首保留体积最大的一份）。请先核对列表，确认后再用垃圾桶删除。",
+        if (onlyDupes) Text(tr("这些看起来是同一首歌多出来的副本（按歌名和歌手判断，每首保留体积最大的一份）。请先核对列表，确认后再用垃圾桶删除。", "These look like extra copies of the same song, judged by title and artist; the largest file of each is kept. Check the list before deleting any."),
             color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (tracks.isEmpty()) {
                 if (waiting) CircularProgressIndicator(color = Accent, modifier = Modifier.align(Alignment.Center))
-                else Text(if (query.isBlank()) "点歌曲右侧的爱心即可收藏" else "曲库中没有匹配的歌曲",
+                else Text(if (query.isBlank()) tr("点歌曲右侧的爱心即可收藏", "Tap the heart next to a song to add it to your favourites") else tr("曲库中没有匹配的歌曲", "No matching songs in your library"),
                     modifier = Modifier.padding(vertical = 24.dp), color = Muted)
             } else {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 12.dp),
@@ -437,7 +447,7 @@ private fun LibraryContent(
                     }
                     if (!access.granted) item(key = "access") {
                         Column {
-                            Text("没有读取音乐的权限，现在只能看到本应用保存的歌曲。", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            Text(tr("没有读取音乐的权限，现在只能看到本应用保存的歌曲。", "Without permission to read music, only songs saved by this app are shown."), color = Muted, style = MaterialTheme.typography.bodySmall)
                             AccessButton(access)
                         }
                     }
@@ -445,7 +455,7 @@ private fun LibraryContent(
                         mix.isNotEmpty() && (recent.isNotEmpty() || stars.isNotEmpty())) item(key = "radio") {
                         FilledTonalButton(onClick = { vm.play(mix) }, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Filled.PlayArrow, null)
-                            Text("为你播放 · " + mix.first().title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(tr("为你播放 · ", "For you · ") + mix.first().title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     itemsIndexed(tracks, key = { _, t -> t.id }) { i, t ->
@@ -508,13 +518,14 @@ private fun addAll(ctx: Context, tracks: List<LocalTrack>, id: String, newName: 
 @Composable
 private fun DeleteDialog(list: List<LocalTrack>, onDismiss: () -> Unit, onConfirm: () -> Unit) = AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text(if (list.size == 1) "删除这首歌？" else "删除这 ${list.size} 首歌？") },
+    title = { Text(if (list.size == 1) tr("删除这首歌？", "Delete this song?") else tr("删除这 ${list.size} 首歌？", "Delete these ${list.size} songs?")) },
     text = {
-        Text((if (list.size == 1) list.first().title else "包括「${list.first().title}」等。") + "\n" +
-            if (LocalLibrary.canTrash) "移到回收站，30 天内可恢复。" else "文件会从手机上删除，无法恢复。")
+        Text((if (list.size == 1) list.first().title else tr("包括「${list.first().title}」等。", "Including “${list.first().title}”.")) + "\n" +
+            if (LocalLibrary.canTrash) tr("移到回收站，30 天内可恢复。", "Moves to the trash, where it can be restored for 30 days.")
+            else tr("文件会从手机上删除，无法恢复。", "Deleted from the phone for good. This can't be undone."))
     },
-    confirmButton = { TextButton(onClick = onConfirm) { Text("删除", color = Danger) } },
-    dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    confirmButton = { TextButton(onClick = onConfirm) { Text(tr("删除", "Delete"), color = Danger) } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text(tr("取消", "Cancel")) } },
 )
 
 /** Picks one playlist for [count] songs. [onPick] gets its id, its name and whether it still has to be created. */
@@ -526,14 +537,14 @@ private fun AddManyDialog(count: Int, onDismiss: () -> Unit, onPick: (String, St
     var name by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("把 $count 首加入歌单") },
+        title = { Text(tr("把 $count 首加入歌单", "Add ${songsText(count)} to a playlist")) },
         text = {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("新歌单名称") },
+                    OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text(tr("新歌单名称", "New playlist name")) },
                         shape = RoundedCornerShape(16.dp), modifier = Modifier.weight(1f))
                     TextButton(enabled = name.isNotBlank(),
-                        onClick = { onPick(UUID.randomUUID().toString(), name.trim(), true) }) { Text("新建") }
+                        onClick = { onPick(UUID.randomUUID().toString(), name.trim(), true) }) { Text(tr("新建", "Create")) }
                 }
                 Spacer(Modifier.height(8.dp))
                 LazyColumn(Modifier.heightIn(max = 320.dp)) {
@@ -542,13 +553,13 @@ private fun AddManyDialog(count: Int, onDismiss: () -> Unit, onPick: (String, St
                             .clickable { onPick(p.id, p.name, false) }.padding(horizontal = 8.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text(p.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            Text("${p.entries.size} 首", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            Text(songsText(p.entries.size), color = Muted, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("取消", "Cancel")) } },
     )
 }
 
@@ -560,17 +571,17 @@ private fun SelectionTray(
     Surface(Modifier.fillMaxWidth().padding(vertical = 8.dp), shape = RoundedCornerShape(24.dp), color = Surface2) {
         Column(Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "退出多选") }
-                Text("已选 $count 首", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                TextButton(onClick = onAll) { Text(if (everything) "取消全选" else "全选") }
+                IconButton(onClick = onClose) { Icon(Icons.Filled.Close, tr("退出多选", "Exit selection")) }
+                Text(tr("已选 $count 首", "$count selected"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                TextButton(onClick = onAll) { Text(if (everything) tr("取消全选", "Select none") else tr("全选", "Select all")) }
             }
             Row(Modifier.fillMaxWidth()) {
-                TrayAction(Icons.Filled.PlayArrow, "播放", Modifier.weight(1f), onClick = onPlay)
-                TrayAction(Icons.AutoMirrored.Filled.PlaylistPlay, "下一首播放", Modifier.weight(1f), onClick = onNext)
-                TrayAction(Icons.AutoMirrored.Filled.PlaylistAdd, "加入歌单", Modifier.weight(1f), onClick = onAdd)
+                TrayAction(Icons.Filled.PlayArrow, tr("播放", "Play"), Modifier.weight(1f), onClick = onPlay)
+                TrayAction(Icons.AutoMirrored.Filled.PlaylistPlay, tr("下一首播放", "Play next"), Modifier.weight(1f), onClick = onNext)
+                TrayAction(Icons.AutoMirrored.Filled.PlaylistAdd, tr("加入歌单", "Add to list"), Modifier.weight(1f), onClick = onAdd)
                 TrayAction(if (starred) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    if (starred) "取消收藏" else "收藏", Modifier.weight(1f), onClick = onStar)
-                TrayAction(Icons.Filled.Delete, "删除", Modifier.weight(1f), Danger, onDelete)
+                    if (starred) tr("取消收藏", "Unfavourite") else tr("收藏", "Favourite"), Modifier.weight(1f), onClick = onStar)
+                TrayAction(Icons.Filled.Delete, tr("删除", "Delete"), Modifier.weight(1f), Danger, onDelete)
             }
         }
     }
@@ -583,7 +594,7 @@ private fun TrayAction(icon: ImageVector, label: String, modifier: Modifier, tin
         horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(icon, null, tint = color)
         Spacer(Modifier.height(2.dp))
-        Text(label, color = color, maxLines = 1, style = MaterialTheme.typography.labelSmall)
+        Text(label, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -601,24 +612,24 @@ private fun LibraryHeader(
     Column(Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("本地曲库", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(tr("本地曲库", "Library"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "$count 首 · ${formatBytes(totalBytes)} · ${sort.label}",
+                    "${songsText(count)} · ${formatBytes(totalBytes)} · ${sort.label}",
                     style = MaterialTheme.typography.bodySmall, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
             Box {
                 var menu by remember { mutableStateOf(false) }
-                IconButton(onClick = { menu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "排序方式", tint = Muted) }
+                IconButton(onClick = { menu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, tr("排序方式", "Sort by"), tint = Muted) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     LibrarySort.entries.forEach { s ->
                         DropdownMenuItem(text = { Text(s.label, color = if (s == sort) Accent else Color.Unspecified) },
-                            trailingIcon = if (s == sort) ({ Icon(Icons.Filled.Check, "当前排序", tint = Accent) }) else null,
+                            trailingIcon = if (s == sort) ({ Icon(Icons.Filled.Check, tr("当前排序", "Current order"), tint = Accent) }) else null,
                             onClick = { menu = false; onSort(s) })
                     }
                 }
             }
-            IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, "刷新曲库", tint = Muted) }
+            IconButton(onClick = onRefresh) { Icon(Icons.Filled.Refresh, tr("刷新曲库", "Refresh library"), tint = Muted) }
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -628,7 +639,7 @@ private fun LibraryHeader(
             ) {
                 Icon(Icons.Filled.PlayArrow, null)
                 Spacer(Modifier.width(6.dp))
-                Text("全部播放", fontWeight = FontWeight.SemiBold)
+                Text(tr("全部播放", "Play all"), fontWeight = FontWeight.SemiBold)
             }
             FilledTonalButton(
                 onClick = onShuffle,
@@ -636,7 +647,7 @@ private fun LibraryHeader(
             ) {
                 Icon(Icons.Filled.Shuffle, null)
                 Spacer(Modifier.width(6.dp))
-                Text("随机播放", fontWeight = FontWeight.SemiBold)
+                Text(tr("随机播放", "Shuffle"), fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -658,7 +669,7 @@ private fun LibraryRow(
         }),
         shape = shape,
         modifier = Modifier.fillMaxWidth().clip(shape)
-            .combinedClickable(onClick = onClick, onLongClickLabel = "多选", onLongClick = onLong),
+            .combinedClickable(onClick = onClick, onLongClickLabel = tr("多选", "Select"), onLongClick = onLong),
     ) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             TrackArt(t.uri, 48.dp, 8.dp, maxPx = 144)
@@ -671,28 +682,28 @@ private fun LibraryRow(
                 )
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    listOfNotNull(t.artist.ifBlank { null }, LakeTime.formatTime(t.durationMs), t.folder).joinToString(" · "),
+                    listOfNotNull(t.artist.ifBlank { null }, LakeTime.formatTime(t.durationMs), t.folder?.let(::label)).joinToString(" · "),
                     color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
                 )
             }
             if (checked == null) IconButton(onClick = onStar) {
                 Icon(if (starred) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    if (starred) "取消收藏" else "收藏歌曲", tint = if (starred) Accent else Muted)
+                    if (starred) tr("取消收藏", "Unfavourite") else tr("收藏歌曲", "Add to favourites"), tint = if (starred) Accent else Muted)
             }
-            if (playing) Icon(Icons.Filled.GraphicEq, "正在播放", tint = Accent)
+            if (playing) Icon(Icons.Filled.GraphicEq, tr("正在播放", "Now playing"), tint = Accent)
             if (checked != null) Icon(
                 if (checked) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                if (checked) "已选中" else "未选中", tint = if (checked) Accent else Muted, modifier = Modifier.padding(12.dp))
+                if (checked) tr("已选中", "Selected") else tr("未选中", "Not selected"), tint = if (checked) Accent else Muted, modifier = Modifier.padding(12.dp))
             else Box {
                 var menu by remember { mutableStateOf(false) }
                 val ctx = LocalContext.current
-                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "更多操作", tint = Muted) }
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, tr("更多操作", "More options"), tint = Muted) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("下一首播放") }, onClick = { menu = false; PlayerConnection.playNext(ctx, t) })
-                    DropdownMenuItem(text = { Text("加入队列末尾") }, onClick = { menu = false; PlayerConnection.addToQueue(ctx, t) })
-                    DropdownMenuItem(text = { Text("加入歌单") }, onClick = { menu = false; onAdd() })
-                    DropdownMenuItem(text = { Text("编辑标签") }, onClick = { menu = false; onEdit() })
-                    DropdownMenuItem(text = { Text("删除", color = Danger) }, onClick = { menu = false; onDelete() })
+                    DropdownMenuItem(text = { Text(tr("下一首播放", "Play next")) }, onClick = { menu = false; PlayerConnection.playNext(ctx, t) })
+                    DropdownMenuItem(text = { Text(tr("加入队列末尾", "Add to queue")) }, onClick = { menu = false; PlayerConnection.addToQueue(ctx, t) })
+                    DropdownMenuItem(text = { Text(tr("加入歌单", "Add to playlist")) }, onClick = { menu = false; onAdd() })
+                    DropdownMenuItem(text = { Text(tr("编辑标签", "Edit tags")) }, onClick = { menu = false; onEdit() })
+                    DropdownMenuItem(text = { Text(tr("删除", "Delete"), color = Danger) }, onClick = { menu = false; onDelete() })
                 }
             }
         }
@@ -750,7 +761,7 @@ private fun rememberAudioAccess(onGranted: () -> Unit): AudioAccess {
 
 @Composable
 private fun AccessButton(access: AudioAccess) {
-    Button(onClick = access.request) { Text("授予读取音乐的权限", fontWeight = FontWeight.SemiBold) }
+    Button(onClick = access.request) { Text(tr("授予读取音乐的权限", "Allow access to music"), fontWeight = FontWeight.SemiBold) }
 }
 
 @Composable
@@ -762,11 +773,11 @@ private fun EmptyLibrary(access: AudioAccess, onRefresh: () -> Unit, onLists: ()
     ) {
         Icon(Icons.Filled.LibraryMusic, null, tint = Muted, modifier = Modifier.size(56.dp))
         Spacer(Modifier.height(12.dp))
-        Text("本地曲库还是空的", fontWeight = FontWeight.SemiBold)
+        Text(tr("本地曲库还是空的", "Your library is empty"), fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(6.dp))
         Text(
-            if (access.granted) "下载歌曲，或将音频放入手机 Music 文件夹后刷新。"
-            else "允许读取音乐和音频后，手机里的歌曲会显示在这里。",
+            if (access.granted) tr("下载歌曲，或将音频放入手机 Music 文件夹后刷新。", "Download songs, or put audio files in the phone's Music folder and refresh.")
+            else tr("允许读取音乐和音频后，手机里的歌曲会显示在这里。", "Allow access to music and audio to see the songs on this phone here."),
             color = Muted, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium,
         )
         Spacer(Modifier.height(14.dp))
@@ -781,9 +792,9 @@ private fun EmptyLibrary(access: AudioAccess, onRefresh: () -> Unit, onLists: ()
             ) {
                 Icon(Icons.Filled.Refresh, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("刷新曲库", fontWeight = FontWeight.SemiBold)
+                Text(tr("刷新曲库", "Refresh"), fontWeight = FontWeight.SemiBold)
             }
-            FilledTonalButton(onClick = onLists) { Text("歌单", fontWeight = FontWeight.SemiBold) }
+            FilledTonalButton(onClick = onLists) { Text(tr("歌单", "Playlists"), fontWeight = FontWeight.SemiBold) }
         }
     }
 }

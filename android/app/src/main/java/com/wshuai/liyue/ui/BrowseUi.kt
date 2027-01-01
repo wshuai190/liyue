@@ -54,20 +54,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.wshuai.liyue.formatDuration
+import com.wshuai.liyue.label
 import com.wshuai.liyue.player.BrowseKind
 import com.wshuai.liyue.player.BrowseTrack
 import com.wshuai.liyue.player.LocalTrack
+import com.wshuai.liyue.player.UNKNOWN_ARTIST
 import com.wshuai.liyue.player.browseGroups
 import com.wshuai.liyue.player.workLength
+import com.wshuai.liyue.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** One singer, album or folder with its files. */
 private class BrowseShelf(
-    val key: String, val name: String, val artist: String?, val tracks: List<LocalTrack>, val cover: LocalTrack, durationMs: Long,
+    val key: String, name: String, artist: String?, val tracks: List<LocalTrack>, val cover: LocalTrack, durationMs: Long,
 ) {
-    val count = "${tracks.size} 首"
-    val detail = listOf(artist.orEmpty(), count, workLength(durationMs)).filter { it.isNotEmpty() }.joinToString(" · ")
+    // Only the app's own stand-ins for a missing name are translated, never a name from a file.
+    val name = if (key.isEmpty()) label(name) else name
+    val artist = if (artist == UNKNOWN_ARTIST) label(UNKNOWN_ARTIST) else artist
+    val count = songsText(tracks.size)
+    val detail = listOf(this.artist.orEmpty(), count, workLength(durationMs)).filter { it.isNotEmpty() }.joinToString(" · ")
 }
 
 /** The library by singer, album or folder. Fills the screen; back leaves an open group first. */
@@ -112,8 +118,8 @@ private fun BrowseOverview(
     onKind: (BrowseKind) -> Unit, onClose: () -> Unit, onOpen: (String) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "关闭") }
-        Text("歌手专辑", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
+        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, tr("关闭", "Close")) }
+        Text(tr("歌手专辑", "Artists & albums"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
     }
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         BrowseKind.entries.forEachIndexed { i, k ->
@@ -125,7 +131,7 @@ private fun BrowseOverview(
     }
     when {
         shelves == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
-        shelves.isEmpty() -> Text("曲库里还没有歌曲。", color = Muted, modifier = Modifier.padding(vertical = 24.dp))
+        shelves.isEmpty() -> Text(tr("曲库里还没有歌曲。", "No songs in your library yet."), color = Muted, modifier = Modifier.padding(vertical = 24.dp))
         else -> LazyVerticalGrid(
             GridCells.Fixed(3), Modifier.fillMaxSize(), state = grid, contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -152,7 +158,7 @@ private fun BrowseOverview(
 @Composable
 private fun BrowseDetail(shelf: BrowseShelf, onBack: () -> Unit, onPlay: (List<LocalTrack>, Int) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("返回", "Back")) }
         Column(Modifier.weight(1f).padding(start = 4.dp)) {
             Text(shelf.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(shelf.detail, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
@@ -162,12 +168,12 @@ private fun BrowseDetail(shelf: BrowseShelf, onBack: () -> Unit, onPlay: (List<L
         Button(onClick = { onPlay(shelf.tracks, 0) }) {
             Icon(Icons.Filled.PlayArrow, null)
             Spacer(Modifier.width(6.dp))
-            Text("全部播放")
+            Text(tr("全部播放", "Play all"))
         }
         FilledTonalButton(onClick = { onPlay(shelf.tracks.shuffled(), 0) }) {
             Icon(Icons.Filled.Shuffle, null)
             Spacer(Modifier.width(6.dp))
-            Text("随机播放")
+            Text(tr("随机播放", "Shuffle"))
         }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {

@@ -78,6 +78,7 @@ import com.wshuai.liyue.player.PlayerState
 import com.wshuai.liyue.player.QueueEntry
 import com.wshuai.liyue.player.isStreamId
 import com.wshuai.liyue.player.queueMoveTarget
+import com.wshuai.liyue.tr
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -156,15 +157,15 @@ internal fun remainingMs(currentLeft: Long?, upcoming: List<Long?>, speed: Float
 }
 
 internal fun remainingLabel(count: Int, ms: Long?): String {
-    val songs = if (count == 0) "后面没有歌了" else "还剩 $count 首"
+    val songs = if (count == 0) tr("后面没有歌了", "Nothing up next") else tr("还剩 $count 首", "$count ${if (count == 1) "song" else "songs"} left")
     if (ms == null) return songs
     val minutes = ((ms + 30_000) / 60_000).coerceAtLeast(1)
     val time = when {
-        minutes < 60 -> "$minutes 分钟"
-        minutes % 60 == 0L -> "${minutes / 60} 小时"
-        else -> "${minutes / 60} 小时 ${minutes % 60} 分钟"
+        minutes < 60 -> tr("$minutes 分钟", "$minutes min")
+        minutes % 60 == 0L -> tr("${minutes / 60} 小时", "${minutes / 60} h")
+        else -> tr("${minutes / 60} 小时 ${minutes % 60} 分钟", "${minutes / 60} h ${minutes % 60} min")
     }
-    return "$songs · 约 $time"
+    return tr("$songs · 约 $time", "$songs · about $time")
 }
 
 // --------------------------------------------------------------------------- Queue sheet
@@ -237,14 +238,14 @@ private fun QueueContent(s: PlayerState) {
         entries.sortedByDescending { it.index }.forEach { PlayerConnection.removeAt(it.index) }
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
-            val answer = snackbar.showSnackbar(message, actionLabel = "撤销", duration = SnackbarDuration.Long)
+            val answer = snackbar.showSnackbar(message, actionLabel = tr("撤销", "Undo"), duration = SnackbarDuration.Long)
             if (answer == SnackbarResult.ActionPerformed)
                 entries.sortedBy { it.index }.forEach { PlayerConnection.insertAt(ctx, it.index, it) }
         }
     }
 
     Column(Modifier.fillMaxWidth().fillMaxHeight(0.7f)) {
-        QueueHeader(s, rows, current) { upcoming -> remove(upcoming, "已清空后面的 ${upcoming.size} 首") }
+        QueueHeader(s, rows, current) { upcoming -> remove(upcoming, tr("已清空后面的 ${upcoming.size} 首", "Removed ${upcoming.size} upcoming ${if (upcoming.size == 1) "song" else "songs"}")) }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             LazyColumn(
                 Modifier.fillMaxSize(), state = listState,
@@ -262,7 +263,7 @@ private fun QueueContent(s: PlayerState) {
                             .zIndex(if (lifted) 1f else 0f)
                             // On the drop the rows already are in their new places: no leftover shift.
                             .graphicsLayer { translationY = if (d == null) 0f else if (lifted) d.offset else shift },
-                        onRemove = { remove(listOf(e), "已从队列移除") },
+                        onRemove = { remove(listOf(e), tr("已从队列移除", "Removed from queue")) },
                         onClick = { PlayerConnection.skipTo(e.index) },
                     ) {
                         QueueDragHandle(
@@ -305,16 +306,16 @@ private fun QueueHeader(s: PlayerState, rows: List<QueueEntry>, current: Int, on
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("播放队列 · ${rows.size} 首", style = MaterialTheme.typography.titleMedium)
+                Text(tr("播放队列 · ${rows.size} 首", "Queue · ${rows.size} ${if (rows.size == 1) "song" else "songs"}"), style = MaterialTheme.typography.titleMedium)
                 Text(remainingLabel(upcoming.size, remainingMs(left, times, s.speed)), color = Muted,
                     style = MaterialTheme.typography.bodySmall)
             }
             if (upcoming.isNotEmpty()) TextButton(
                 onClick = { onClear(upcoming) },
-                modifier = Modifier.semantics { contentDescription = "清空当前歌曲后面的队列" },
-            ) { Text("清空后面的") }
+                modifier = Modifier.semantics { contentDescription = tr("清空当前歌曲后面的队列", "Clear the queue after the current song") },
+            ) { Text(tr("清空后面的", "Clear upcoming")) }
         }
-        if (s.shuffle) Text("随机播放时不能拖动排序，关闭随机播放后即可", color = Muted,
+        if (s.shuffle) Text(tr("随机播放时不能拖动排序，关闭随机播放后即可", "Turn off shuffle to reorder the queue"), color = Muted,
             style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
     }
 }
@@ -341,7 +342,7 @@ private fun QueueRow(
                 val online = isStreamId(e.mediaId)
                 if (online || e.artist.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
                     if (online) {
-                        Text("在线", color = Accent, style = MaterialTheme.typography.labelSmall,
+                        Text(tr("在线", "Online"), color = Accent, style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.clip(RoundedCornerShape(5.dp)).background(Surface3).padding(horizontal = 5.dp, vertical = 1.dp))
                         Spacer(Modifier.width(6.dp))
                     }
@@ -351,9 +352,9 @@ private fun QueueRow(
             }
         }
         if (playing) Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.GraphicEq, "正在播放", tint = Accent, modifier = Modifier.size(20.dp))
+            Icon(Icons.Filled.GraphicEq, tr("正在播放", "Now playing"), tint = Accent, modifier = Modifier.size(20.dp))
         } else IconButton(onClick = onRemove, modifier = Modifier.size(40.dp)) {
-            Icon(Icons.Filled.Close, "从队列移除 ${e.title}", modifier = Modifier.size(18.dp))
+            Icon(Icons.Filled.Close, tr("从队列移除 ${e.title}", "Remove ${e.title} from queue"), modifier = Modifier.size(18.dp))
         }
         handle()
     }
@@ -391,10 +392,10 @@ private fun QueueDragHandle(
     }
     Box(
         Modifier.size(40.dp).then(gesture).semantics {
-            contentDescription = if (enabled) "长按拖动排序 $title" else "随机播放时不能排序"
+            contentDescription = if (enabled) tr("长按拖动排序 $title", "Hold and drag to reorder $title") else tr("随机播放时不能排序", "Cannot reorder while shuffling")
             if (enabled) customActions = listOfNotNull(
-                onUp?.let { CustomAccessibilityAction("上移") { it(); true } },
-                onDown?.let { CustomAccessibilityAction("下移") { it(); true } },
+                onUp?.let { CustomAccessibilityAction(tr("上移", "Move up")) { it(); true } },
+                onDown?.let { CustomAccessibilityAction(tr("下移", "Move down")) { it(); true } },
             )
         },
         contentAlignment = Alignment.Center,

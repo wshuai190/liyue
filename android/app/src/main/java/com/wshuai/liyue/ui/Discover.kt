@@ -36,7 +36,15 @@ import com.wshuai.liyue.DiscoveryMode
 
 private fun visit(ctx:android.content.Context,url:String){
     try {ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}
-    catch(_:Exception){Toast.makeText(ctx,"未找到可打开该链接的应用",Toast.LENGTH_SHORT).show()}
+    catch(_:Exception){Toast.makeText(ctx,tr("未找到可打开该链接的应用", "No app can open this link"),Toast.LENGTH_SHORT).show()}
+}
+
+/** Shows the name of a site found by the search; names that are the same in both languages pass through. */
+private fun sourceName(source:String)=when(source){
+    "哔哩哔哩"->tr("哔哩哔哩", "Bilibili")
+    "网易云音乐"->tr("网易云音乐", "NetEase Music")
+    "QQ 音乐"->tr("QQ 音乐", "QQ Music")
+    else->source
 }
 
 @Composable
@@ -49,23 +57,23 @@ fun KeyDialog(vm:DiscoveryVM,close:()->Unit){
     val saving by vm.saving.collectAsStateWithLifecycle()
     val notice by vm.notice.collectAsStateWithLifecycle()
     AlertDialog(onDismissRequest=close,properties=DialogProperties(securePolicy=SecureFlagPolicy.SecureOn),
-        title={Text("Keenable 账号与用量")},
+        title={Text(tr("Keenable 账号与用量", "Keenable account and usage"))},
         text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-            Text((if(configured)"个人 Key 已保存" else "公开搜索 · 免 Key")+"  ·  本机共尝试 $calls 次请求")
-            Text("搜索和「随便听听」会发送关键词；随便听听播放期间会自动再找歌，这部分不计入上面的次数。缓存命中不计次。个人 Key 费用以控制台为准。",color=Muted)
-            TextButton(onClick={visit(ctx,"https://app.keenable.ai/console/api-keys")}){Text("登录官网，创建专用 Key ↗")}
+            Text((if(configured)tr("个人 Key 已保存", "Personal key saved") else tr("公开搜索 · 免 Key", "Public search · no key"))+tr("  ·  本机共尝试 $calls 次请求", "  ·  $calls request${if (calls == 1) "" else "s"} from this device"))
+            Text(tr("搜索和「随便听听」会发送关键词；随便听听播放期间会自动再找歌，这部分不计入上面的次数。缓存命中不计次。个人 Key 费用以控制台为准。", "Search and Radio send your keywords. While Radio plays it keeps looking for more songs; those requests are not counted above, and neither are cached results. See the console for what your personal key costs."),color=Muted)
+            TextButton(onClick={visit(ctx,"https://app.keenable.ai/console/api-keys")}){Text(tr("登录官网，创建专用 Key ↗", "Sign in and create a key ↗"))}
             OutlinedTextField(value=key,onValueChange={key=it;deleting=false},singleLine=true,
-                label={Text(if(configured)"粘贴新 Key" else "粘贴 API Key")},
+                label={Text(if(configured)tr("粘贴新 Key", "Paste new key") else tr("粘贴 API Key", "Paste API key"))},
                 visualTransformation=PasswordVisualTransformation(),
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,autoCorrectEnabled=false))
-            Text("只在这台设备加密保存。请清除剪贴板中的 Key。",color=Muted,style=MaterialTheme.typography.bodySmall)
+            Text(tr("只在这台设备加密保存。请清除剪贴板中的 Key。", "Stored encrypted on this device only. Clear the key from your clipboard."),color=Muted,style=MaterialTheme.typography.bodySmall)
             if(configured) TextButton(enabled=!saving,onClick={
                 if(deleting){vm.save("");key="";deleting=false}else deleting=true
-            }){ Text(if(deleting)"确认删除并回到公开搜索" else "删除本机 Key",color=Danger) }
+            }){ Text(if(deleting)tr("确认删除并回到公开搜索", "Confirm: delete and use public search") else tr("删除本机 Key", "Delete key from this device"),color=Danger) }
             if(notice.isNotEmpty()) Text(notice)
         }},
-        confirmButton={TextButton(enabled=key.isNotBlank() && !saving,onClick={vm.save(key);key=""}){Text("保存")}},
-        dismissButton={TextButton(onClick=close){Text("关闭")}})
+        confirmButton={TextButton(enabled=key.isNotBlank() && !saving,onClick={vm.save(key);key=""}){Text(tr("保存", "Save"))}},
+        dismissButton={TextButton(onClick=close){Text(tr("关闭", "Close"))}})
 }
 
 /** What the radio is doing or playing, with its controls. [line] is its status, null while it simply plays. */
@@ -80,22 +88,22 @@ private fun RadioCard(line:String?,active:Boolean,stop:()->Unit){
             Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                 Column(Modifier.weight(1f)){
                     val song=now
-                    Text(song?.title?:"随便听听",maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
-                    Text(line?:if(song==null)"随便听听" else if(song.queued>0)"随便听听 · 后面还有 ${song.queued} 首" else "随便听听 · 正在准备后面的歌",
+                    Text(song?.title?:tr("随便听听", "Radio"),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,style=MaterialTheme.typography.titleMedium)
+                    Text(line?:if(song==null)tr("随便听听", "Radio") else if(song.queued>0)tr("随便听听 · 后面还有 ${song.queued} 首", "Radio · ${song.queued} more queued") else tr("随便听听 · 正在准备后面的歌", "Radio · finding more songs"),
                         color=Muted,maxLines=1,style=MaterialTheme.typography.bodySmall)
                 }
-                if(now!=null) TextButton(enabled=!working,onClick={ListenRadio.next()}){Text("下一首")}
-                TextButton(onClick=stop){Text(if(active)"停止" else "知道了")}
+                if(now!=null) TextButton(enabled=!working,onClick={ListenRadio.next()}){Text(tr("下一首", "Next"))}
+                TextButton(onClick=stop){Text(if(active)tr("停止", "Stop") else tr("知道了", "Got it"))}
             }
             if(working) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical=8.dp))
             now?.let{ song->
                 Row(Modifier.horizontalScroll(rememberScrollState())){
-                    TextButton(enabled=!working,onClick={ListenRadio.dislikeCurrent(DislikeScope.SONG)}){Text("不喜欢这首")}
-                    if(song.singer!=null) TextButton(enabled=!working,onClick={ListenRadio.dislikeCurrent(DislikeScope.SINGER)}){Text("不喜欢这位歌手")}
+                    TextButton(enabled=!working,onClick={ListenRadio.dislikeCurrent(DislikeScope.SONG)}){Text(tr("不喜欢这首", "Dislike song"))}
+                    if(song.singer!=null) TextButton(enabled=!working,onClick={ListenRadio.dislikeCurrent(DislikeScope.SINGER)}){Text(tr("不喜欢这位歌手", "Dislike artist"))}
                 }
             }
             if(active) Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                Text("自动保存到手机",Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
+                Text(tr("自动保存到手机", "Save songs to phone"),Modifier.weight(1f),style=MaterialTheme.typography.bodySmall)
                 Switch(checked=save,onCheckedChange={save=it;ListenRadio.setSavesPicks(ctx,it)})
             }
         }
@@ -131,7 +139,7 @@ fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openSettings:()-
         if(pending!=null && pending.finished && pendingPlay==pending.jobId){
             pendingPlay=null
             if(pending.succeeded && pending.uri!=null){
-                main.playDownloaded(Uri.parse(pending.uri)){Toast.makeText(ctx,"请在曲库刷新",Toast.LENGTH_SHORT).show()}
+                main.playDownloaded(Uri.parse(pending.uri)){Toast.makeText(ctx,tr("请在曲库刷新", "Please refresh the library"),Toast.LENGTH_SHORT).show()}
             }else Toast.makeText(ctx,pending.status,Toast.LENGTH_LONG).show()
         }
     }
@@ -157,23 +165,23 @@ fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openSettings:()-
         var each by remember{mutableStateOf(saved.getInt("bulk_each2",3))}
         val list=bulkKeywords(words)
         AlertDialog(onDismissRequest={bulk=false},shape=RoundedCornerShape(30.dp),
-            title={Text("批量下载")},
+            title={Text(tr("批量下载", "Bulk download"))},
             text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
-                Text("每行一个关键词：歌手、作品名或歌名。每个词自动挑最匹配的几首单曲，跳过整集、合集、翻唱和手机上已有的歌。",color=Muted,style=MaterialTheme.typography.bodySmall)
+                Text(tr("每行一个关键词：歌手、作品名或歌名。每个词自动挑最匹配的几首单曲，跳过整集、合集、翻唱和手机上已有的歌。", "One keyword per line: an artist, a show or a song. The best matching single tracks are picked for each, skipping full episodes, compilations, covers and songs already on your phone."),color=Muted,style=MaterialTheme.typography.bodySmall)
                 OutlinedTextField(words,{words=it.take(2000)},modifier=Modifier.fillMaxWidth().heightIn(min=160.dp),shape=RoundedCornerShape(18.dp))
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                    Text("每个词")
-                    for(n in listOf(3,5,8,12)) FilterChip(selected=each==n,onClick={each=n},label={Text("$n 首")})
+                    Text(tr("每个词", "Songs each"))
+                    for(n in listOf(3,5,8,12)) FilterChip(selected=each==n,onClick={each=n},label={Text(tr("$n 首", "$n"))})
                 }
                 val kbps by main.quality.collectAsStateWithLifecycle()
-                Text("共 ${list.size} 个关键词，最多 ${list.size*each} 首。按设置里的音质 $kbps kbps 保存，约占 ${estimateMb(list.size*each,kbps)} MB。",color=Muted,style=MaterialTheme.typography.bodySmall)
+                Text(tr("共 ${list.size} 个关键词，最多 ${list.size*each} 首。按设置里的音质 $kbps kbps 保存，约占 ${estimateMb(list.size*each,kbps)} MB。", "${list.size} keyword${if(list.size==1)"" else "s"}, up to ${list.size*each} songs. Saved at $kbps kbps as set in Settings, about ${estimateMb(list.size*each,kbps)} MB."),color=Muted,style=MaterialTheme.typography.bodySmall)
             }},
             confirmButton={TextButton(enabled=list.isNotEmpty() && !BulkDownload.running,onClick={
                 saved.edit().putString("bulk_words",words).putInt("bulk_each2",each).apply()
                 BulkDownload.start(ctx,list,each,main.quality.value,onPhone,songs)
                 bulk=false
-            }){Text("开始下载")}},
-            dismissButton={TextButton(onClick={bulk=false}){Text("取消")}})
+            }){Text(tr("开始下载", "Download"))}},
+            dismissButton={TextButton(onClick={bulk=false}){Text(tr("取消", "Cancel"))}})
     }
     LaunchedEffect(Unit){main.refreshLibrary()}
     if(shelf) SongShelf(main,library.orEmpty(),{shelf=false}){q->
@@ -205,34 +213,34 @@ fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openSettings:()-
                     // The view model owns this search, so leaving the page does not strand it.
                     vm.searchRadio(seed,mode,LISTEN_OBJECTIVE){ res->
                         ListenRadio.offer(ticket,app,res.rows,have,known,quality){
-                            Toast.makeText(app,res.info.takeIf{res.rows.isEmpty()&&it.isNotBlank()}?:"这次没找到新歌，再点一次换个方向",Toast.LENGTH_SHORT).show()
+                            Toast.makeText(app,res.info.takeIf{res.rows.isEmpty()&&it.isNotBlank()}?:tr("这次没找到新歌，再点一次换个方向", "No new songs this time. Tap again to try something else"),Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
             }){
                 Icon(Icons.Filled.PlayArrow,null,modifier=Modifier.size(20.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("随便听听",style=MaterialTheme.typography.labelLarge)
+                Text(tr("随便听听", "Radio"),style=MaterialTheme.typography.labelLarge)
             }
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick={bulk=true}){Text("批量下载")}
+            OutlinedButton(onClick={bulk=true}){Text(tr("批量下载", "Bulk download"),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)}
             Spacer(Modifier.weight(1f))
             Box{
                 var more by remember{mutableStateOf(false)}
-                IconButton(onClick={more=true}){Icon(Icons.Filled.MoreVert,"更多")}
+                IconButton(onClick={more=true}){Icon(Icons.Filled.MoreVert,tr("更多", "More"))}
                 DropdownMenu(expanded=more,onDismissRequest={more=false}){
-                    DropdownMenuItem(text={Text("导入歌单")},onClick={more=false;shelf=true})
-                    DropdownMenuItem(text={Text(if(configured)"Keenable 账号 · 个人 Key" else "Keenable 账号 · 公开搜索")},onClick={more=false;openSettings()})
+                    DropdownMenuItem(text={Text(tr("导入歌单", "Import playlist"))},onClick={more=false;shelf=true})
+                    DropdownMenuItem(text={Text(if(configured)tr("Keenable 账号 · 个人 Key", "Keenable account · personal key") else tr("Keenable 账号 · 公开搜索", "Keenable account · public search"))},onClick={more=false;openSettings()})
                 }
             }
         }
         OutlinedTextField(input,{input=it.take(200);vm.clear()},singleLine=true,modifier=Modifier.fillMaxWidth(),
-            placeholder={Text("歌手、动画名，或描述一个场景",maxLines=1)},
+            placeholder={Text(tr("歌手、动画名，或描述一个场景", "Artist, show, or describe a mood"),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)},
             shape=RoundedCornerShape(24.dp),
             keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
             keyboardActions=KeyboardActions(onSearch={submit()}),
             trailingIcon={IconButton(enabled=input.isNotBlank() && !busy,onClick={submit()}){
-                Icon(Icons.Filled.Search,"搜索发行平台")
+                Icon(Icons.Filled.Search,tr("搜索发行平台", "Search music services"))
             }})
         Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
             FilterChip(selected=openOnly,onClick={
@@ -240,25 +248,25 @@ fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openSettings:()-
                 filters.edit().putBoolean("open_only",openOnly).apply()
                 pendingPlay=null
                 vm.clear()
-            },label={Text(if(openOnly)"✓ 只搜可下载" else "只搜可下载")})
-            if(openOnly) Text("  只列出能直接下载的结果",color=Muted,style=MaterialTheme.typography.bodySmall)
+            },label={Text(if(openOnly)tr("✓ 只搜可下载", "✓ Downloadable only") else tr("只搜可下载", "Downloadable only"))})
+            if(openOnly) Text(tr("  只列出能直接下载的结果", "  Hides everything else"),color=Muted,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)
         }
         if(configured && !openOnly){
             Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 DiscoveryMode.entries.forEach{m->FilterChip(selected=mode==m,onClick={mode=m;vm.clear()},label={Text(m.label)})}
             }
             if(mode==DiscoveryMode.PAST) OutlinedTextField(date,{date=it.take(10);vm.clear()},singleLine=true,
-                label={Text("查看截至该日的网页 · YYYY-MM-DD (UTC)")},modifier=Modifier.fillMaxWidth())
+                label={Text(tr("查看截至该日的网页 · YYYY-MM-DD (UTC)", "Web as of this date · YYYY-MM-DD (UTC)"))},modifier=Modifier.fillMaxWidth())
         }
         if(busy && !lucky) LinearProgressIndicator(Modifier.fillMaxWidth())
         bulkStatus?.let{ line->
             Surface(color=Surface1,shape=RoundedCornerShape(20.dp),modifier=Modifier.fillMaxWidth().padding(top=8.dp)){
                 Row(Modifier.padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                     Column(Modifier.weight(1f)){
-                        Text("批量下载",style=MaterialTheme.typography.titleMedium)
+                        Text(tr("批量下载", "Bulk download"),style=MaterialTheme.typography.titleMedium)
                         Text(line,color=Muted,maxLines=2,style=MaterialTheme.typography.bodySmall)
                     }
-                    TextButton(onClick={BulkDownload.stop()}){Text(if(BulkDownload.running)"停止" else "知道了")}
+                    TextButton(onClick={BulkDownload.stop()}){Text(if(BulkDownload.running)tr("停止", "Stop") else tr("知道了", "Got it"))}
                 }
             }
         }
@@ -266,13 +274,13 @@ fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openSettings:()-
         LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(vertical=12.dp)){
             val res=result
             if(local.isNotEmpty()) item{
-                TextButton(onClick={main.play(local)}){Text("▶  本地播放 · "+local.first().title+if(local.size>1)" 等 ${local.size} 首" else "")}
+                TextButton(onClick={main.play(local)}){Text(tr("▶  本地播放 · ", "▶  Play from device · ")+local.first().title+if(local.size>1)tr(" 等 ${local.size} 首", " and ${local.size-1} more") else "")}
             }
             if(res==null && !busy && catalog.isEmpty() && radio==null){
                 item(key="home-page"){
                     DiscoverHome(library.orEmpty(),
                         suggestions=if(openOnly) (suggestions+listOf("古琴","京剧")).distinct() else suggestions,
-                        note=if(openOnly)"用 Keenable 查找哔哩哔哩和 YouTube 上能直接下载的音源，另查 Internet Archive 的开放许可 MP3。下载完自动播放，离开此页仅保存。" else "搜索会查询 Keenable、Apple Music 和 Internet Archive。标有「下载并播放」的结果可直接保存，离开此页仅保存。",
+                        note=if(openOnly)tr("用 Keenable 查找哔哩哔哩和 YouTube 上能直接下载的音源，另查 Internet Archive 的开放许可 MP3。下载完自动播放，离开此页仅保存。", "Uses Keenable to find audio on Bilibili and YouTube that can be downloaded, plus openly licensed MP3s on the Internet Archive. Downloads play when finished; if you leave this page they are only saved.") else tr("搜索会查询 Keenable、Apple Music 和 Internet Archive。标有「下载并播放」的结果可直接保存，离开此页仅保存。", "Searches Keenable, Apple Music and the Internet Archive. Results marked Download & play can be saved directly; if you leave this page they are only saved."),
                         onPlay={main.play(it)},onFill={input=it},onSearch={input=it;submit()})
                 }
             }
@@ -284,12 +292,12 @@ fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openSettings:()-
                         Column(Modifier.weight(1f)){
                             Text(track.title,maxLines=2)
                             if(track.artist.isNotBlank()||track.album!=null) Text(listOfNotNull(track.artist.ifBlank{null},track.album).joinToString(" · "),color=Muted,maxLines=1,style=MaterialTheme.typography.bodySmall)
-                            Text("Internet Archive · "+(track.license?:"开放许可")+" · MP3",color=Accent,style=MaterialTheme.typography.bodySmall)
+                            Text("Internet Archive · "+(track.license?.let{label(it)}?:tr("开放许可", "Open licence"))+" · MP3",color=Accent,style=MaterialTheme.typography.bodySmall)
                         }
                         TextButton(enabled=existing?.finished!=false,onClick={
-                            if(existing?.uri!=null) main.playDownloaded(android.net.Uri.parse(existing.uri)){Toast.makeText(ctx,"请在曲库刷新",Toast.LENGTH_SHORT).show()}
+                            if(existing?.uri!=null) main.playDownloaded(android.net.Uri.parse(existing.uri)){Toast.makeText(ctx,tr("请在曲库刷新", "Please refresh the library"),Toast.LENGTH_SHORT).show()}
                             else pendingPlay=DownloadQueue.enqueue(ctx,listOf(track),"","Open")
-                        }){Text(when{existing?.uri!=null->"播放";existing?.finished==false->if(existing.progress>=0)"${existing.progress.toInt()}%" else "下载中";else->"下载并播放"})}
+                        }){Text(when{existing?.uri!=null->tr("播放", "Play");existing?.finished==false->if(existing.progress>=0)"${existing.progress.toInt()}%" else tr("下载中", "Downloading");else->tr("下载并播放", "Download & play")})}
                     }
                 }
             }
@@ -298,7 +306,7 @@ fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openSettings:()-
             val ordered=groups.sortedByDescending{it.first() in matched}
             val fold=matched.isNotEmpty() && groups.size>matched.size
             if(fold) item{
-                TextButton(onClick={expanded=!expanded}){Text(if(expanded)"收起相关" else "标题匹配 ${matched.size} · 展开其余 ${groups.size-matched.size} 条")}
+                TextButton(onClick={expanded=!expanded}){Text(if(expanded)tr("收起相关", "Hide related") else tr("标题匹配 ${matched.size} · 展开其余 ${groups.size-matched.size} 条", "${matched.size} title match${if(matched.size==1)"" else "es"} · show ${groups.size-matched.size} more"))}
             }
             items(if(fold && !expanded) ordered.take(matched.size) else ordered,key={it.first().identity}){group->
                 val row=group.first()
@@ -308,29 +316,30 @@ fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openSettings:()-
                         Text(row.song?.title?:row.title,maxLines=3,style=MaterialTheme.typography.titleMedium)
                         row.song?.let{Text(it.artist+" · "+row.album,color=Muted,maxLines=2,style=MaterialTheme.typography.bodySmall)}
                         if(group.size>1) TextButton(onClick={show=!show}){
-                            Text(if(show)"收起来源" else "同名相关 · ${group.size} 个入口")
+                            Text(if(show)tr("收起来源", "Hide sources") else tr("同名相关 · ${group.size} 个入口", "Same title · ${group.size} links"))
                         }
                         for(page in if(show)group else group.take(1)) key(page.link){
                             val scope=rememberCoroutineScope()
-                            var status by remember{mutableStateOf("核验页面")}
+                            var checking by remember{mutableStateOf(false)}
+                            var status by remember{mutableStateOf<String?>(null)}
                             Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                                Text(page.source+(if(page.song==null && group.size>1)" · "+page.title else "")+" ↗",color=Accent,modifier=Modifier.weight(1f).clickable{visit(ctx,page.link)})
+                                Text(sourceName(page.source)+(if(page.song==null && group.size>1)" · "+page.title else "")+" ↗",color=Accent,modifier=Modifier.weight(1f).clickable{visit(ctx,page.link)})
                                 val job=if(page.media) jobs.firstOrNull{it.track.url==page.link} else null
                                 // Listen straight from the page; the button after it keeps a copy.
                                 if(page.media && job?.uri==null) TextButton(onClick={
                                     com.wshuai.liyue.player.PlayerConnection.playStreams(ctx.applicationContext,
                                         listOf(com.wshuai.liyue.player.StreamItem(page.title.take(120),"",page.link)))
-                                }){Text("直接播放")}
+                                }){Text(tr("直接播放", "Stream"))}
                                 if(page.media) TextButton(enabled=job?.finished!=false,onClick={
-                                    if(job?.uri!=null) main.playDownloaded(Uri.parse(job.uri)){Toast.makeText(ctx,"请在曲库刷新",Toast.LENGTH_SHORT).show()}
+                                    if(job?.uri!=null) main.playDownloaded(Uri.parse(job.uri)){Toast.makeText(ctx,tr("请在曲库刷新", "Please refresh the library"),Toast.LENGTH_SHORT).show()}
                                     else pendingPlay=DownloadQueue.enqueue(ctx,listOf(Track(page.title.take(120),url=page.link)),main.quality.value,null)
-                                }){Text(when{job?.uri!=null->"播放";job?.finished==false->if(job.progress>=0)"${job.progress.toInt()}%" else "下载中";job?.state==DlState.FAILED->"重试";else->"下载"})}
-                                else TextButton(enabled=status!="核验中",onClick={
-                                    status="核验中"
+                                }){Text(when{job?.uri!=null->tr("播放", "Play");job?.finished==false->if(job.progress>=0)"${job.progress.toInt()}%" else tr("下载中", "Downloading");job?.state==DlState.FAILED->tr("重试", "Retry");else->tr("下载", "Download")})}
+                                else TextButton(enabled=!checking,onClick={
+                                    checking=true
                                     scope.launch{status=withContext(Dispatchers.IO){
-                                        runCatching{DiscoveryLinks.checkPage(page.link)}.getOrDefault("暂无法核验")
-                                    }}
-                                }){Text(status)}
+                                        runCatching{DiscoveryLinks.checkPage(page.link)}.getOrDefault(tr("暂无法核验", "Can't check now"))
+                                    };checking=false}
+                                }){Text(if(checking)tr("核验中", "Checking") else status?:tr("核验页面", "Check page"))}
                             }
                         }
                     }

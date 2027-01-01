@@ -118,26 +118,29 @@ import coil.compose.AsyncImage
 import com.wshuai.liyue.DlState
 import com.wshuai.liyue.DownloadItem
 import com.wshuai.liyue.DownloadQueue
+import com.wshuai.liyue.I18n
 import com.wshuai.liyue.MainViewModel
 import com.wshuai.liyue.Source
 import com.wshuai.liyue.Storage
 import com.wshuai.liyue.Suggestion
 import com.wshuai.liyue.Track
 import com.wshuai.liyue.formatDuration
+import com.wshuai.liyue.label
 import com.wshuai.liyue.suggest
 import com.wshuai.liyue.suggestNames
+import com.wshuai.liyue.tr
 import com.wshuai.liyue.player.PlayerConnection
 import com.wshuai.liyue.player.formatBytes
 import com.wshuai.liyue.player.libraryKey
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.ui.platform.LocalContext
 
-private val QUALITIES = listOf(
-    "320" to "320 kbps · 音质最好，每首约 10 MB",
+private val QUALITIES get() = listOf(
+    "320" to tr("320 kbps · 音质最好，每首约 10 MB", "320 kbps · best quality, about 10 MB per song"),
     "256" to "256 kbps",
-    "192" to "192 kbps · 默认，每首约 6 MB",
-    "128" to "128 kbps · 每首约 4 MB",
-    "96" to "96 kbps · 文件最小",
+    "192" to tr("192 kbps · 默认，每首约 6 MB", "192 kbps · default, about 6 MB per song"),
+    "128" to tr("128 kbps · 每首约 4 MB", "128 kbps · about 4 MB per song"),
+    "96" to tr("96 kbps · 文件最小", "96 kbps · smallest files"),
 )
 
 /** Headset, Bluetooth and TV-remote media keys work anywhere in the app. */
@@ -160,26 +163,30 @@ private fun handleMediaKey(e: KeyEvent): Boolean {
 fun MainScreen(vm: MainViewModel, onOpen: (String) -> Unit, openPlayer: MutableStateFlow<Boolean>) {
     val discovery: com.wshuai.liyue.DiscoveryVM = androidx.lifecycle.viewmodel.compose.viewModel()
     var keyDialog by remember { mutableStateOf(false) }
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    // Pages in the order of the tab bar; swiping sideways moves between them.
+    val pager = androidx.compose.foundation.pager.rememberPagerState { TAB_ORDER.size }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val tab = TAB_ORDER[pager.currentPage]
+    val go: (Int) -> Unit = { id -> scope.launch { pager.animateScrollToPage(TAB_ORDER.indexOf(id)) } }
     var showSettings by remember { mutableStateOf(false) }
     val player by PlayerConnection.state.collectAsStateWithLifecycle()
     val showPlayer by openPlayer.collectAsStateWithLifecycle()
     val downloads by DownloadQueue.items.collectAsStateWithLifecycle()
     val active = downloads.count { !it.finished }
     val shared by vm.shared.collectAsStateWithLifecycle()
-    LaunchedEffect(shared) { if (shared > 0) tab = 0 }
+    LaunchedEffect(shared) { if (shared > 0) pager.scrollToPage(TAB_ORDER.indexOf(0)) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
-                    Text(when (tab) { 0 -> "搜索"; 3 -> "发现"; 1 -> "任务"; else -> "曲库" },
+                    Text(when (tab) { 0 -> tr("搜索", "Search"); 3 -> tr("发现", "Discover"); 1 -> tr("任务", "Tasks"); else -> tr("曲库", "Library") },
                         style = MaterialTheme.typography.headlineMedium)
                 },
                 actions = {
                     IconButton(onClick = { showSettings = true }) {
-                        Icon(Icons.Outlined.Settings, contentDescription = "设置")
+                        Icon(Icons.Outlined.Settings, contentDescription = tr("设置", "Settings"))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
@@ -188,16 +195,20 @@ fun MainScreen(vm: MainViewModel, onOpen: (String) -> Unit, openPlayer: MutableS
         bottomBar = {
           Column {
             MiniPlayer(player, onExpand = { openPlayer.value = true })
-            FloatingTabBar(tab, active) { tab = it }
+            FloatingTabBar(tab, active, go)
           }
         },
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize().onPreviewKeyEvent(::handleMediaKey)) {
-            when (tab) {
-                0 -> SearchTab(vm, onShowDownloads = { tab = 1 })
-                1 -> DownloadsTab(vm, downloads, onOpen)
-                3 -> Discover(discovery,vm) { keyDialog=true }
-                else -> LibraryTab(vm)
+            androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxSize(), key = { TAB_ORDER[it] }) { page ->
+                Box(Modifier.fillMaxSize()) {
+                    when (TAB_ORDER[page]) {
+                        0 -> SearchTab(vm, onShowDownloads = { go(1) })
+                        1 -> DownloadsTab(vm, downloads, onOpen)
+                        3 -> Discover(discovery,vm) { keyDialog=true }
+                        else -> LibraryTab(vm)
+                    }
+                }
             }
         }
     }
@@ -207,6 +218,9 @@ fun MainScreen(vm: MainViewModel, onOpen: (String) -> Unit, openPlayer: MutableS
     if (showSettings) SettingsSheet(vm, { showSettings=false;keyDialog=true }) { showSettings = false }
     if (keyDialog) KeyDialog(discovery) { keyDialog=false }
 }
+
+/** Tab ids from left to right, as the tab bar shows them: search, discover, tasks, library. */
+private val TAB_ORDER = listOf(0, 3, 1, 2)
 
 /** Floating pill navigation: one rounded bar with the selected tab highlighted inside it. */
 @Composable
@@ -231,13 +245,14 @@ private fun FloatingTabBar(tab: Int, active: Int, onSelect: (Int) -> Unit) {
                 BadgedBox(badge = { if (badge > 0) Badge { Text("$badge") } }) {
                     Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp))
                 }
-                Text(label, color = tint, fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium)
+                Text(label, color = tint, fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        item(0, "搜索", Icons.Filled.Search)
-        item(3, "发现", Icons.Filled.Explore)
-        item(1, "任务", Icons.Filled.Download, active)
-        item(2, "曲库", Icons.Filled.LibraryMusic)
+        item(0, tr("搜索", "Search"), Icons.Filled.Search)
+        item(3, tr("发现", "Discover"), Icons.Filled.Explore)
+        item(1, tr("任务", "Tasks"), Icons.Filled.Download, active)
+        item(2, tr("曲库", "Library"), Icons.Filled.LibraryMusic)
     }
 }
 
@@ -274,22 +289,22 @@ private fun SearchTab(vm: MainViewModel, onShowDownloads: () -> Unit) {
                 value = query,
                 onValueChange = { vm.editQuery(it) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                placeholder = { Text("歌名、歌手或链接", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                placeholder = { Text(tr("歌名、歌手或链接", "Song, artist or link"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = {
                     IconButton(enabled = query.isNotBlank() && !s.loading,
                         onClick = { focus.clearFocus(); vm.runSearch() }) {
-                        Icon(Icons.Filled.Search, "搜索", tint = Accent)
+                        Icon(Icons.Filled.Search, tr("搜索", "Search"), tint = Accent)
                     }
                 },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
-                        IconButton(onClick = { vm.editQuery("") }) { Icon(Icons.Filled.Close, "清空") }
+                        IconButton(onClick = { vm.editQuery("") }) { Icon(Icons.Filled.Close, tr("清空", "Clear")) }
                     } else {
                         IconButton(onClick = {
                             clipboard.getText()?.text?.takeIf { it.isNotBlank() }?.let {
                                 vm.editQuery(it.take(2048))
                             }
-                        }) { Icon(Icons.Filled.ContentPaste, "粘贴") }
+                        }) { Icon(Icons.Filled.ContentPaste, tr("粘贴", "Paste")) }
                     }
                 },
                 singleLine = true,
@@ -306,7 +321,7 @@ private fun SearchTab(vm: MainViewModel, onShowDownloads: () -> Unit) {
             )
 
             local.take(if (s.result == null) 3 else 1).forEachIndexed { i, track ->
-                Text("▶  本地 · " + track.title + "  " + track.artist,
+                Text(tr("▶  本地 · ", "▶  On device · ") + track.title + "  " + track.artist,
                     modifier = Modifier.fillMaxWidth().clickable {
                         focus.clearFocus()
                         vm.play(local, i)
@@ -320,7 +335,7 @@ private fun SearchTab(vm: MainViewModel, onShowDownloads: () -> Unit) {
                 )
                 prep?.let {
                     Text(
-                        "$it（首次启动可能需要一分钟）",
+                        tr("$it（首次启动可能需要一分钟）", "$it (the first launch can take a minute)"),
                         style = MaterialTheme.typography.bodySmall, color = Muted,
                         modifier = Modifier.padding(horizontal = 24.dp),
                     )
@@ -338,7 +353,7 @@ private fun SearchTab(vm: MainViewModel, onShowDownloads: () -> Unit) {
                 )
                 else if (query.isBlank()) EmptySearch()
                 else if (s.error == null) Text(
-                    if (s.loading) "正在查找相关歌曲…" else "点放大镜或键盘搜索，查找在线结果",
+                    if (s.loading) tr("正在查找相关歌曲…", "Searching for songs…") else tr("点放大镜或键盘搜索，查找在线结果", "Tap the magnifier or the keyboard's search key to look online"),
                     color = Muted, modifier = Modifier.padding(20.dp))
                 return@Column
             }
@@ -352,17 +367,17 @@ private fun SearchTab(vm: MainViewModel, onShowDownloads: () -> Unit) {
                         result.title, style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
-                    Text("${result.tracks.size} 条结果", style = MaterialTheme.typography.bodySmall, color = Muted)
+                    Text(tr("${result.tracks.size} 条结果", "${result.tracks.size} result${if (result.tracks.size == 1) "" else "s"}"), style = MaterialTheme.typography.bodySmall, color = Muted)
                 }
                 if (result.tracks.size > 1) {
                     val all = result.tracks.isNotEmpty() && selected.size == result.tracks.size
-                    TextButton(onClick = vm::toggleAll) { Text(if (all) "取消全选" else "全选", color = Accent) }
+                    TextButton(onClick = vm::toggleAll) { Text(if (all) tr("取消全选", "Deselect all") else tr("全选", "Select all"), color = Accent) }
                 }
             }
 
             if (result.tracks.isEmpty()) {
                 Text(
-                    "没找到，试试歌手名加歌名，或去掉版本关键词。",
+                    tr("没找到，试试歌手名加歌名，或去掉版本关键词。", "Nothing found. Try artist plus title, or leave out version words."),
                     color = Muted, modifier = Modifier.padding(24.dp),
                 )
             }
@@ -402,7 +417,7 @@ private fun SearchTab(vm: MainViewModel, onShowDownloads: () -> Unit) {
                 containerColor = Accent,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 icon = { Icon(Icons.Filled.Download, null) },
-                text = { Text("下载选中的 ${selected.size} 首", fontWeight = FontWeight.SemiBold) },
+                text = { Text(tr("下载选中的 ${selected.size} 首", "Download ${selected.size} song${if (selected.size == 1) "" else "s"}"), fontWeight = FontWeight.SemiBold) },
             )
         }
     }
@@ -422,8 +437,8 @@ private fun SearchSuggestions(
                 Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("最近搜索", Modifier.weight(1f), color = Muted, style = MaterialTheme.typography.titleSmall)
-                TextButton(onClick = onClear) { Text("清空历史", color = Muted) }
+                Text(tr("最近搜索", "Recent searches"), Modifier.weight(1f), color = Muted, style = MaterialTheme.typography.titleSmall)
+                TextButton(onClick = onClear) { Text(tr("清空历史", "Clear history"), color = Muted) }
             }
         }
         items(rows) { s ->
@@ -438,7 +453,7 @@ private fun SearchSuggestions(
                 Text(s.text, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (s.fromHistory) IconButton(onClick = { onForget(s.text) }) {
-                    Icon(Icons.Filled.Close, "删除 ${s.text}", tint = Muted, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Filled.Close, tr("删除 ${s.text}", "Remove ${s.text}"), tint = Muted, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -460,22 +475,22 @@ private fun EmptySearch() {
             Icon(Icons.Filled.LibraryMusic, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(44.dp))
         }
         Spacer(Modifier.height(20.dp))
-        Text("发现音乐", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(tr("发现音乐", "Find music"), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Text(
-            "输入歌名、歌手或粘贴链接",
+            tr("输入歌名、歌手或粘贴链接", "Type a song or artist, or paste a link"),
             color = Muted, textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(14.dp))
         listOf(
-            "▶  YouTube 视频或播放列表",
-            "●  Spotify 单曲、专辑或歌单",
-            "↗  也可在 YouTube / Spotify 中点「分享」，再选择里乐",
+            tr("▶  YouTube 视频或播放列表", "▶  YouTube videos or playlists"),
+            tr("●  Spotify 单曲、专辑或歌单", "●  Spotify songs, albums or playlists"),
+            tr("↗  也可在 YouTube / Spotify 中点「分享」，再选择里乐", "↗  Or tap Share in YouTube / Spotify and choose Liyue"),
         ).forEach {
             Text(it, color = Muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 3.dp))
         }
         Spacer(Modifier.height(14.dp))
-        Text("全部保存为 MP3，并附带封面。", color = Accent, style = MaterialTheme.typography.bodyMedium)
+        Text(tr("全部保存为 MP3，并附带封面。", "Everything is saved as MP3 with cover art."), color = Accent, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -571,7 +586,7 @@ private fun ResultRow(
                 SourceBadge(track.source)
                 val hint = remember(track.title) { versionHint(track.title) }
                 if (hint != null && track.source == Source.YOUTUBE)
-                    Text(" · $hint", color = Accent, maxLines = 1, style = MaterialTheme.typography.bodySmall)
+                    Text(" · ${label(hint)}", color = Accent, maxLines = 1, style = MaterialTheme.typography.bodySmall)
                 val meta = listOf(track.artist, formatDuration(track.durationSec)).filter { it.isNotBlank() }
                 if (meta.isNotEmpty()) {
                     Text(
@@ -584,7 +599,7 @@ private fun ResultRow(
         Spacer(Modifier.width(4.dp))
         // Listen now, straight from the page; the download button next to it keeps a copy.
         if (onStream != null && !onDevice) IconButton(onClick = onStream) {
-            Icon(Icons.Filled.PlayArrow, "直接播放", tint = Accent)
+            Icon(Icons.Filled.PlayArrow, tr("直接播放", "Play now"), tint = Accent)
         }
         RowAction(dl, onDevice, onDownload, onPlayDevice)
     }
@@ -602,7 +617,7 @@ private fun RowAction(dl: DownloadItem?, onDevice: Boolean, onDownload: () -> Un
                 )
                 else CircularProgressIndicator(Modifier.size(24.dp), color = Accent, strokeWidth = 2.5.dp)
             DlState.DONE, DlState.EXISTED ->
-                Icon(Icons.Filled.CheckCircle, "已保存", tint = Accent, modifier = Modifier.size(24.dp))
+                Icon(Icons.Filled.CheckCircle, tr("已保存", "Saved"), tint = Accent, modifier = Modifier.size(24.dp))
             else -> {
                 val failed = dl?.state == DlState.FAILED
                 IconButton(onClick = if (onDevice) onPlayDevice else onDownload) {
@@ -613,9 +628,9 @@ private fun RowAction(dl: DownloadItem?, onDevice: Boolean, onDownload: () -> Un
                             else -> Icons.Filled.Download
                         },
                         when {
-                            onDevice -> "播放已下载的歌曲"
-                            failed -> "重试下载"
-                            else -> "下载"
+                            onDevice -> tr("播放已下载的歌曲", "Play downloaded song")
+                            failed -> tr("重试下载", "Retry download")
+                            else -> tr("下载", "Download")
                         },
                         tint = when {
                             onDevice -> Accent
@@ -638,7 +653,7 @@ private fun DownloadedChip() {
     ) {
         Icon(Icons.Outlined.DownloadDone, null, tint = Accent, modifier = Modifier.size(10.dp))
         Spacer(Modifier.width(3.dp))
-        Text("已保存", color = Accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        Text(tr("已保存", "Saved"), color = Accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -653,25 +668,25 @@ private fun DownloadsTab(vm: MainViewModel, downloads: List<DownloadItem>, onOpe
             Column(Modifier.weight(1f)) {
                 val active = downloads.count { !it.finished }
                 val done = downloads.count { it.succeeded }
-                Text("任务", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(tr("任务", "Tasks"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
                     listOfNotNull(
-                        if (active > 0) "$active 个进行中" else null,
-                        if (done > 0) "$done 个已完成" else null,
-                        "保存到 ${Storage.displayPath}",
+                        if (active > 0) tr("$active 个进行中", "$active in progress") else null,
+                        if (done > 0) tr("$done 个已完成", "$done finished") else null,
+                        tr("保存到 ${Storage.displayPath}", "Saving to ${Storage.displayPath}"),
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = Muted,
                 )
             }
             if (downloads.any { it.interrupted }) {
                 val ctx = androidx.compose.ui.platform.LocalContext.current
-                TextButton(onClick = { DownloadQueue.resumeInterrupted(ctx) }) { Text("继续未完成", color = Accent) }
+                TextButton(onClick = { DownloadQueue.resumeInterrupted(ctx) }) { Text(tr("继续未完成", "Resume"), color = Accent, maxLines = 1) }
             }
             if (downloads.any { !it.finished }) {
-                TextButton(onClick = vm::cancelAll) { Text("全部取消", color = Danger) }
+                TextButton(onClick = vm::cancelAll) { Text(tr("全部取消", "Cancel all"), color = Danger, maxLines = 1) }
             }
             if (downloads.any { it.finished }) {
-                TextButton(onClick = vm::clearFinished) { Text("清除已完成", color = Muted) }
+                TextButton(onClick = vm::clearFinished) { Text(tr("清除已完成", "Clear done"), color = Muted, maxLines = 1) }
             }
         }
 
@@ -683,7 +698,7 @@ private fun DownloadsTab(vm: MainViewModel, downloads: List<DownloadItem>, onOpe
             ) {
                 Icon(Icons.Outlined.DownloadDone, null, tint = Muted, modifier = Modifier.size(56.dp))
                 Spacer(Modifier.height(12.dp))
-                Text("还没有任务", color = Muted)
+                Text(tr("还没有任务", "No tasks yet"), color = Muted)
             }
             return@Column
         }
@@ -734,10 +749,10 @@ private fun DownloadRow(d: DownloadItem, onCancel: () -> Unit, onRetry: () -> Un
         }
         Spacer(Modifier.width(4.dp))
         when {
-            !d.finished -> IconButton(onClick = onCancel) { Icon(Icons.Filled.Close, "取消", tint = Muted) }
-            d.succeeded -> IconButton(onClick = onOpen) { Icon(Icons.Filled.PlayArrow, "播放", tint = Accent) }
+            !d.finished -> IconButton(onClick = onCancel) { Icon(Icons.Filled.Close, tr("取消", "Cancel"), tint = Muted) }
+            d.succeeded -> IconButton(onClick = onOpen) { Icon(Icons.Filled.PlayArrow, tr("播放", "Play"), tint = Accent) }
             else -> IconButton(onClick = onRetry) {
-                Icon(Icons.Filled.Refresh, "重试",
+                Icon(Icons.Filled.Refresh, tr("重试", "Retry"),
                     tint = if (d.state == DlState.FAILED) MaterialTheme.colorScheme.error else Muted)
             }
         }
@@ -760,11 +775,36 @@ private fun SettingsSheet(vm: MainViewModel, keys:()->Unit, onDismiss: () -> Uni
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
         ) {
-            Text("设置", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp))
+            Text(tr("设置", "Settings"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp))
 
-            SettingsSection("下载") {
+            SettingsSection("语言 / Language") {
+                val ctx = LocalContext.current
+                val current = remember { I18n.mode(ctx) }
+                // The two languages are always named in their own language.
+                val languages = listOf(I18n.SYSTEM to tr("跟随系统", "System"), I18n.CHINESE to "中文", I18n.ENGLISH to "English")
+                languages.forEachIndexed { i, (mode, name) ->
+                    if (i > 0) SettingsDivider()
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .selectable(selected = current == mode, role = Role.RadioButton) {
+                                if (current != mode) {
+                                    I18n.setMode(ctx, mode)
+                                    activityOf(ctx)?.recreate()
+                                }
+                            }
+                            .heightIn(min = 56.dp).padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = current == mode, onClick = null)
+                        Spacer(Modifier.width(12.dp))
+                        Text(name)
+                    }
+                }
+            }
+
+            SettingsSection(tr("下载", "Downloads")) {
                 Text(
-                    "MP3 音质", style = MaterialTheme.typography.bodySmall, color = Muted,
+                    tr("MP3 音质", "MP3 quality"), style = MaterialTheme.typography.bodySmall, color = Muted,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
                 )
                 QUALITIES.forEach { (value, label) ->
@@ -785,9 +825,9 @@ private fun SettingsSheet(vm: MainViewModel, keys:()->Unit, onDismiss: () -> Uni
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text("歌单文件夹")
+                        Text(tr("歌单文件夹", "Playlist folders"))
                         Text(
-                            "按歌单和专辑分别存放",
+                            tr("按歌单和专辑分别存放", "Keep each playlist and album in its own folder"),
                             style = MaterialTheme.typography.bodySmall, color = Muted,
                         )
                     }
@@ -795,15 +835,15 @@ private fun SettingsSheet(vm: MainViewModel, keys:()->Unit, onDismiss: () -> Uni
                 }
             }
 
-            SettingsSection("播放") {
+            SettingsSection(tr("播放", "Playback")) {
                 val ctx = androidx.compose.ui.platform.LocalContext.current
                 val prefs = remember { ctx.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE) }
                 var skip by remember { mutableStateOf(prefs.getBoolean("skip_silence", false)) }
                 var level by remember { mutableStateOf(prefs.getBoolean("normalize", false)) }
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("下载时统一音量")
-                        Text("新下载的歌响度拉到同一水平，不同来源不再忽大忽小", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Text(tr("下载时统一音量", "Even out volume when downloading"))
+                        Text(tr("新下载的歌响度拉到同一水平，不同来源不再忽大忽小", "Brings new downloads to the same loudness, whatever their source"), color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                     androidx.compose.material3.Switch(checked = level, onCheckedChange = {
                         level = it; prefs.edit().putBoolean("normalize", it).apply()
@@ -822,10 +862,10 @@ private fun SettingsSheet(vm: MainViewModel, keys:()->Unit, onDismiss: () -> Uni
                 val cacheScope = androidx.compose.runtime.rememberCoroutineScope()
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("播放缓存")
+                        Text(tr("播放缓存", "Streaming cache"))
                         Text(
-                            (if (cacheBytes < 0) "正在计算…" else "已用 ${com.wshuai.liyue.player.formatBytes(cacheBytes)}") +
-                                " · 上限 512 MB。直接播放过的歌再听不用重新加载，满了自动清最久没听的",
+                            (if (cacheBytes < 0) tr("正在计算…", "Calculating…") else tr("已用 ${com.wshuai.liyue.player.formatBytes(cacheBytes)}", "${com.wshuai.liyue.player.formatBytes(cacheBytes)} used")) +
+                                tr(" · 上限 512 MB。直接播放过的歌再听不用重新加载，满了自动清最久没听的", " · 512 MB limit. Streamed songs replay without loading again; the least recently played are removed when it is full"),
                             color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                     TextButton(enabled = cacheBytes > 0, onClick = {
@@ -834,13 +874,13 @@ private fun SettingsSheet(vm: MainViewModel, keys:()->Unit, onDismiss: () -> Uni
                                 com.wshuai.liyue.player.StreamCache.clear(ctx) }
                             cacheBytes = 0
                         }
-                    }) { Text("清空") }
+                    }) { Text(tr("清空", "Clear")) }
                 }
                 SettingsDivider()
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("跳过静音")
-                        Text("跳过歌曲里长时间的无声段落", color = Muted, style = MaterialTheme.typography.bodySmall)
+                        Text(tr("跳过静音", "Skip silence"))
+                        Text(tr("跳过歌曲里长时间的无声段落", "Skips long silent parts within songs"), color = Muted, style = MaterialTheme.typography.bodySmall)
                     }
                     androidx.compose.material3.Switch(checked = skip, onCheckedChange = {
                         skip = it; prefs.edit().putBoolean("skip_silence", it).apply()
@@ -849,17 +889,17 @@ private fun SettingsSheet(vm: MainViewModel, keys:()->Unit, onDismiss: () -> Uni
                 }
             }
 
-            SettingsSection("存储") {
-                SettingsInfo("存储位置", Storage.displayPath)
+            SettingsSection(tr("存储", "Storage")) {
+                SettingsInfo(tr("存储位置", "Location"), Storage.displayPath)
                 SettingsDivider()
                 val lib = library
                 SettingsInfo(
-                    "本机歌曲",
-                    if (lib == null) "正在扫描…" else "${lib.size} 首 · ${formatBytes(lib.sumOf { it.sizeBytes })}",
+                    tr("本机歌曲", "Songs on this phone"),
+                    if (lib == null) tr("正在扫描…", "Scanning…") else tr("${lib.size} 首 · ${formatBytes(lib.sumOf { it.sizeBytes })}", "${lib.size} song${if (lib.size == 1) "" else "s"} · ${formatBytes(lib.sumOf { it.sizeBytes })}"),
                 )
                 SettingsDivider()
                 Text(
-                    "这些歌曲会出现在任何音乐播放器中，无需联网即可播放。",
+                    tr("这些歌曲会出现在任何音乐播放器中，无需联网即可播放。", "These songs show up in any music player and play offline."),
                     style = MaterialTheme.typography.bodySmall, color = Muted,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
@@ -871,7 +911,7 @@ private fun SettingsSheet(vm: MainViewModel, keys:()->Unit, onDismiss: () -> Uni
                         .heightIn(min = 56.dp).padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Keenable 账号与用量", Modifier.weight(1f))
+                    Text(tr("Keenable 账号与用量", "Keenable account and usage"), Modifier.weight(1f))
                     Text("›", color = Muted, style = MaterialTheme.typography.titleLarge)
                 }
             }
@@ -881,11 +921,18 @@ private fun SettingsSheet(vm: MainViewModel, keys:()->Unit, onDismiss: () -> Uni
             Box(Modifier.padding(top = 20.dp)) { BackupSection(onRestored = vm::reloadAfterRestore) }
 
             Text(
-                "个人版 · 不自动更新", color = Muted, style = MaterialTheme.typography.bodySmall,
+                tr("个人版 · 不自动更新", "Personal build · no automatic updates"), color = Muted, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(start = 16.dp, top = 16.dp),
             )
         }
     }
+}
+
+/** The activity behind [ctx], which may be wrapped by a theme or a dialog. */
+private tailrec fun activityOf(ctx: android.content.Context): android.app.Activity? = when (ctx) {
+    is android.app.Activity -> ctx
+    is android.content.ContextWrapper -> activityOf(ctx.baseContext)
+    else -> null
 }
 
 /** A titled, rounded group of settings rows. */

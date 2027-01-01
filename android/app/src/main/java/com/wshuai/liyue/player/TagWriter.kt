@@ -12,6 +12,7 @@ import android.provider.MediaStore
 import com.mpatric.mp3agic.ID3v2
 import com.mpatric.mp3agic.ID3v24Tag
 import com.mpatric.mp3agic.Mp3File
+import com.wshuai.liyue.tr
 import java.io.File
 import java.text.Normalizer
 import java.util.Locale
@@ -34,9 +35,13 @@ sealed interface TagWriteResult {
 }
 
 internal const val MAX_TAG_LENGTH = 200
-internal const val ONLY_MP3 = "仅支持 MP3"
+internal val ONLY_MP3: String get() = tr("仅支持 MP3", "Only MP3 files are supported")
 
-internal enum class TagField(val label: String) { TITLE("歌名"), ARTIST("歌手"), ALBUM("专辑") }
+internal enum class TagField(private val zh: String, private val en: String) {
+    TITLE("歌名", "Title"), ARTIST("歌手", "Artist"), ALBUM("专辑", "Album");
+
+    val label: String get() = tr(zh, en)
+}
 
 internal data class TagSuggestion(val field: TagField, val value: String)
 
@@ -50,10 +55,10 @@ internal fun cleanTags(tags: SongTags) =
 /** What is wrong with [tags], or null when they can be saved. */
 internal fun tagProblem(tags: SongTags): String? {
     val t = cleanTags(tags)
-    if (t.title.isEmpty()) return "歌名不能为空"
+    if (t.title.isEmpty()) return tr("歌名不能为空", "The title can't be empty")
     val long = listOf(TagField.TITLE to t.title, TagField.ARTIST to t.artist, TagField.ALBUM to t.album)
         .firstOrNull { it.second.length > MAX_TAG_LENGTH } ?: return null
-    return "${long.first.label}最多 $MAX_TAG_LENGTH 个字"
+    return tr("${long.first.label}最多 $MAX_TAG_LENGTH 个字", "${long.first.label} can have at most $MAX_TAG_LENGTH characters")
 }
 
 internal fun isMp3(mime: String?, name: String?): Boolean =
@@ -116,11 +121,11 @@ object TagWriter {
             if (!isMp3(ctx.contentResolver.getType(uri), column(ctx, uri, MediaStore.MediaColumns.DISPLAY_NAME)))
                 return@withContext TagWriteResult.Failed(ONLY_MP3)
             val work = File(ctx.cacheDir, "tags/${System.nanoTime()}").also { dir = it }
-            check(work.mkdirs()) { "无法创建临时文件" }
+            check(work.mkdirs()) { tr("无法创建临时文件", "couldn't create a temporary file") }
             val original = File(work, "original.mp3")
             ctx.contentResolver.openInputStream(uri)?.use { input ->
                 original.outputStream().use { input.copyTo(it) }
-            } ?: error("无法读取文件")
+            } ?: error(tr("无法读取文件", "couldn't read the file"))
             val tagged = retag(original, File(work, "tagged.mp3"), wanted)
             // Closing the editor must not stop a write half way.
             withContext(NonCancellable) {
@@ -132,9 +137,9 @@ object TagWriter {
             throw e
         } catch (e: SecurityException) {
             permissionFor(ctx, uri, e)?.let { TagWriteResult.NeedsPermission(it) }
-                ?: TagWriteResult.Failed("没有修改这个文件的权限")
+                ?: TagWriteResult.Failed(tr("没有修改这个文件的权限", "No permission to change this file"))
         } catch (e: Exception) {
-            TagWriteResult.Failed("保存失败：${e.message ?: e.javaClass.simpleName}")
+            TagWriteResult.Failed(tr("保存失败：${e.message ?: e.javaClass.simpleName}", "Couldn't save: ${e.message ?: e.javaClass.simpleName}"))
         } finally {
             dir?.deleteRecursively()
         }
@@ -164,10 +169,10 @@ object TagWriter {
 
         val rewritten = Mp3File(target.path)
         val saved = rewritten.id3v2Tag
-        check(rewritten.frameCount > 0 && rewritten.frameCount == mp3.frameCount) { "新文件校验未通过" }
+        check(rewritten.frameCount > 0 && rewritten.frameCount == mp3.frameCount) { tr("新文件校验未通过", "the new file failed its check") }
         check(saved != null && same(saved.title, tags.title) && same(saved.artist, tags.artist) &&
-            same(saved.album, tags.album)) { "标签校验未通过" }
-        check(cover == null || cover.contentEquals(saved.albumImage)) { "封面校验未通过" }
+            same(saved.album, tags.album)) { tr("标签校验未通过", "the new tags failed their check") }
+        check(cover == null || cover.contentEquals(saved.albumImage)) { tr("封面校验未通过", "the cover failed its check") }
         return target
     }
 
@@ -199,7 +204,7 @@ object TagWriter {
 
     private fun writeBack(ctx: Context, uri: Uri, tagged: File, original: File) {
         fun put(file: File) {
-            val out = ctx.contentResolver.openOutputStream(uri, "wt") ?: error("无法写入文件")
+            val out = ctx.contentResolver.openOutputStream(uri, "wt") ?: error(tr("无法写入文件", "couldn't write the file"))
             out.use { file.inputStream().use { input -> input.copyTo(it) } }
         }
         try {
@@ -208,11 +213,11 @@ object TagWriter {
             throw e // refused before the file was opened, nothing changed
         } catch (e: Exception) {
             val restored = runCatching { put(original) }.isSuccess
-            if (restored) throw IllegalStateException("写入失败，已恢复原文件", e)
+            if (restored) throw IllegalStateException(tr("写入失败，已恢复原文件", "writing failed, and the original file was put back"), e)
             // The file on the phone may be damaged and this copy is the only good one: keep it.
             val rescue = java.io.File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "rescued-" + System.currentTimeMillis() + ".mp3")
             val kept = runCatching { original.copyTo(rescue, overwrite = true) }.isSuccess
-            throw IllegalStateException("写入失败，原文件可能已损坏" + if (kept) "。完好的副本已保存到 ${rescue.path}" else "", e)
+            throw IllegalStateException(tr("写入失败，原文件可能已损坏", "writing failed, and the original file may be damaged") + if (kept) tr("。完好的副本已保存到 ${rescue.path}", ". An intact copy was saved to ${rescue.path}") else "", e)
         }
     }
 

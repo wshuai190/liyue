@@ -1,18 +1,21 @@
 package com.wshuai.liyue.player
 
+import com.wshuai.liyue.tr
 import java.text.Normalizer
 
 // The library arranged by show, for the works page. Pure, so it can be unit-tested.
 
 /** What a song is in its show, in the order the works page lists them. */
-internal enum class SongRole(val label: String, val pattern: Regex?) {
-    THEME("主题曲", Regex("主题曲|主题歌|theme song")),
-    OPENING("片头曲", Regex("片头|opening|(?<![a-z])op\\d*(?![a-z])")),
-    ENDING("片尾曲", Regex("片尾|ending|(?<![a-z])ed\\d*(?![a-z])")),
-    INSERT("插曲", Regex("插曲|insert song")),
-    CHARACTER("角色曲", Regex("角色曲|人物曲|印象曲|character song")),
-    SCORE("原声/纯音乐", Regex("原声|(?<![a-z])ost(?![a-z])|纯音乐|配乐|伴奏|(?<![a-z])bgm(?![a-z])|instrumental|soundtrack")),
-    OTHER("其他", null),
+internal enum class SongRole(private val zh: String, private val en: String, val pattern: Regex?) {
+    THEME("主题曲", "Theme songs", Regex("主题曲|主题歌|theme song")),
+    OPENING("片头曲", "Openings", Regex("片头|opening|(?<![a-z])op\\d*(?![a-z])")),
+    ENDING("片尾曲", "Endings", Regex("片尾|ending|(?<![a-z])ed\\d*(?![a-z])")),
+    INSERT("插曲", "Insert songs", Regex("插曲|insert song")),
+    CHARACTER("角色曲", "Character songs", Regex("角色曲|人物曲|印象曲|character song")),
+    SCORE("原声/纯音乐", "Score", Regex("原声|(?<![a-z])ost(?![a-z])|纯音乐|配乐|伴奏|(?<![a-z])bgm(?![a-z])|instrumental|soundtrack")),
+    OTHER("其他", "Other", null);
+
+    val label get() = tr(zh, en)
 }
 
 // "片尾主题曲" is an ending song and "OST 插曲" an insert song, so the vaguer words come last.
@@ -62,7 +65,8 @@ internal fun groupWorks(tracks: List<WorkTrack>): List<WorkGroup> {
 internal fun workLength(ms: Long): String {
     if (ms <= 0) return ""
     val minutes = ((ms + 30_000) / 60_000).coerceAtLeast(1)
-    return if (minutes < 60) "$minutes 分钟" else "${minutes / 60} 小时 ${minutes % 60} 分"
+    return if (minutes < 60) tr("$minutes 分钟", "$minutes min")
+        else tr("${minutes / 60} 小时 ${minutes % 60} 分", "${minutes / 60} h ${minutes % 60} min")
 }
 
 // ---- What is missing ----

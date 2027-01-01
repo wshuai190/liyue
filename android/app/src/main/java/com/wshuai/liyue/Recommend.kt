@@ -261,11 +261,11 @@ object ListenRadio {
      */
     fun open(ctx: Context, library: List<LocalTrack>, search: (seed: String, ticket: Long) -> Unit) {
         val app = ctx.applicationContext
-        prepare("正在为你找歌")
+        prepare(tr("正在为你找歌", "Finding songs for you"))
         val mineNow = ticket
         job = scope.launch {
             val seed = chooseSeed(app, library)
-            status.value = "正在为你找歌 · $seed"
+            status.value = tr("正在为你找歌 · $seed", "Finding songs for you · $seed")
             search(seed, mineNow)
             giveUpLater()
         }
@@ -273,7 +273,7 @@ object ListenRadio {
 
     /** Announces a search made elsewhere. Returns the ticket for [offer]. */
     fun searching(seed: String): Long {
-        prepare("正在为你找歌 · $seed")
+        prepare(tr("正在为你找歌 · $seed", "Finding songs for you · $seed"))
         job = scope.launch { giveUpLater() }
         return ticket
     }
@@ -291,7 +291,7 @@ object ListenRadio {
     private suspend fun giveUpLater() {
         delay(45_000)
         stop()
-        say("这次没连上，再点一次试试")
+        say(tr("这次没连上，再点一次试试", "Couldn't connect this time. Tap again to retry"))
     }
 
     /**
@@ -332,14 +332,14 @@ object ListenRadio {
                 return@launch
             }
             Log.i(TAG, "radio starts with ${picks.size} picks: ${picks.first().link}")
-            status.value = "正在连接 · " + picks.first().title.take(28)
+            status.value = tr("正在连接 · ", "Connecting · ") + picks.first().title.take(28)
             mine.clear()
             play(s, picks, first = true)
             launch { saveAll(s) }
             val slow = launch {
                 delay(60_000)
                 if (!s.heard) {
-                    status.value = "这次没连上，再点一次试试"
+                    status.value = tr("这次没连上，再点一次试试", "Couldn't connect this time. Tap again to retry")
                     _working.value = false
                 }
             }
@@ -409,10 +409,10 @@ object ListenRadio {
         while (true) {
             val before = PlayerConnection.state.value
             if (radioLeft(before.queue.map { it.mediaId }, before.index, mine.keys) >= 2) break
-            if (s.silent >= SILENT_LIMIT) return finish(s, "连续几首都放不出来，先停在这里")
+            if (s.silent >= SILENT_LIMIT) return finish(s, tr("连续几首都放不出来，先停在这里", "Several songs in a row wouldn't play, so Radio has stopped"))
             val picks = nextBatch(s.app).filterNot { disliked(it.title, it.identity, newDislikes) }
             if (picks.isEmpty()) {
-                if (++empty >= EMPTY_LIMIT) return finish(s, if (s.heard) "暂时没有更多新歌了" else "这次没连上，再点一次试试")
+                if (++empty >= EMPTY_LIMIT) return finish(s, if (s.heard) tr("暂时没有更多新歌了", "No more new songs for now") else tr("这次没连上，再点一次试试", "Couldn't connect this time. Tap again to retry"))
                 continue
             }
             empty = 0
@@ -464,7 +464,7 @@ object ListenRadio {
         PlayerConnection.pause()
         if (s == null || !s.extending.value) return
         s.skipFrom = PlayerConnection.state.value.current?.mediaId
-        status.value = "正在找下一首…"
+        status.value = tr("正在找下一首…", "Finding the next song…")
         _working.value = true
     }
 

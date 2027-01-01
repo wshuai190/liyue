@@ -1,5 +1,6 @@
 package com.wshuai.liyue.player
 
+import com.wshuai.liyue.tr
 import android.net.Uri
 import com.wshuai.liyue.App
 import com.yausername.youtubedl_android.YoutubeDL
@@ -98,8 +99,8 @@ internal object StreamResolver {
             } catch (e: InterruptedException) {
                 throw e
             } catch (e: Exception) {
-                throw IOException(e.message ?: "无法取得音频地址", e)
-            } ?: throw IOException("这个页面没有可播放的音频")
+                throw IOException(e.message ?: tr("无法取得音频地址", "Could not get the audio address"), e)
+            } ?: throw IOException(tr("这个页面没有可播放的音频", "This page has no playable audio"))
             android.util.Log.i("LiyueStream", "resolved in ${System.currentTimeMillis() - began} ms: ${Uri.parse(found.url).host} headers=${found.headers.keys}")
             cache[pageUrl] = found
             if (cache.size > 64) cache.entries.removeIf { it.value.expiresAt < System.currentTimeMillis() }

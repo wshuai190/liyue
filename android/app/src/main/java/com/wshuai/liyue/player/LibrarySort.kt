@@ -1,8 +1,13 @@
 package com.wshuai.liyue.player
 
+import com.wshuai.liyue.tr
+
 /** How the library list is ordered. The names are stored in the preferences, so keep them. */
-internal enum class LibrarySort(val label: String) {
-    ADDED("最近添加"), TITLE("歌名"), ARTIST("歌手"), DURATION("时长"), SIZE("文件大小"), PLAYS("最常听");
+internal enum class LibrarySort(private val zh: String, private val en: String) {
+    ADDED("最近添加", "Recently added"), TITLE("歌名", "Title"), ARTIST("歌手", "Artist"),
+    DURATION("时长", "Length"), SIZE("文件大小", "File size"), PLAYS("最常听", "Most played");
+
+    val label get() = tr(zh, en)
 
     companion object {
         fun of(name: String?): LibrarySort = entries.firstOrNull { it.name == name } ?: ADDED

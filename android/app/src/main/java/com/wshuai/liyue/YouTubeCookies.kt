@@ -10,7 +10,7 @@ object YouTubeCookies {
     fun friendlyError(e: Throwable): String {
         val raw = e.message ?: e.javaClass.simpleName
         mediaError(raw)?.let { return it }
-        if (isBotCheck(raw)) return "服务要求登录，个人版不保存账号凭据。"
+        if (isBotCheck(raw)) return tr("服务要求登录，个人版不保存账号凭据。", "The service asks for sign-in, which this app does not support.")
         return raw.lineSequence().firstOrNull { it.contains("ERROR") }?.removePrefix("ERROR: ")
             ?: raw
     }

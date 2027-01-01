@@ -135,24 +135,24 @@ object Downloader {
                 .addOption("-o", "${tmp.absolutePath}/audio.%(ext)s")
 
             if (cancelled()) throw CancellationException()
-            onProgress(-1f, if (track.url == null) "正在找音源…" else "开始…")
+            onProgress(-1f, if (track.url == null) tr("正在找音源…", "Finding a source…") else tr("开始…", "Starting…"))
             YoutubeDL.getInstance().execute(req, processId(jobId)) { progress, _, line ->
                 when {
                     // Cancelled just before the process existed.
                     cancelled() -> kill(jobId)
-                    line.contains("[ExtractAudio]") -> onProgress(-1f, "转成 MP3…")
-                    line.contains("[EmbedThumbnail]") -> onProgress(-1f, "写入封面…")
-                    line.contains("[Metadata]") -> onProgress(-1f, "写入标签…")
+                    line.contains("[ExtractAudio]") -> onProgress(-1f, tr("转成 MP3…", "Converting to MP3…"))
+                    line.contains("[EmbedThumbnail]") -> onProgress(-1f, tr("写入封面…", "Adding cover…"))
+                    line.contains("[Metadata]") -> onProgress(-1f, tr("写入标签…", "Writing tags…"))
                     line.startsWith("[download]") && progress > 0f ->
-                        onProgress(progress.coerceAtMost(99f), "下载中 ${progress.toInt()}%")
+                        onProgress(progress.coerceAtMost(99f), tr("下载中 ${progress.toInt()}%", "Downloading ${progress.toInt()}%"))
                 }
             }
 
             var mp3 = tmp.listFiles()?.firstOrNull { it.extension.equals("mp3", true) }
-                ?: error("没有生成 MP3 文件")
+                ?: error(tr("没有生成 MP3 文件", "No MP3 file was produced"))
             tagsFor(track)?.let { mp3 = tag(mp3, it) }
 
-            onProgress(-1f, "保存中…")
+            onProgress(-1f, tr("保存中…", "Saving…"))
             if (cancelled()) throw CancellationException()
             return SaveResult(Storage.save(ctx, mp3, displayName, subfolder), false)
         } finally {
@@ -214,7 +214,7 @@ object Downloader {
                     copyOpenAudio(input, out, track.expectedBytes, r.header("Content-Length")?.toLong(), cancelled, progress)
                 }
             }
-            check(Mp3File(tmp.path).frameCount > 0) { "音频格式无效" }
+            check(Mp3File(tmp.path).frameCount > 0) { tr("音频格式无效", "Invalid audio format") }
             if (cancelled()) throw CancellationException()
             return SaveResult(Storage.save(ctx, tmp, display, "Open"), false)
         } finally {

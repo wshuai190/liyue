@@ -1,5 +1,6 @@
 package com.wshuai.liyue.player
 
+import com.wshuai.liyue.tr
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -7,8 +8,10 @@ import java.time.ZoneId
 // Listening statistics worked out of the play history. Pure, so it can be unit-tested.
 
 /** Whole calendar days: "7 days" is today and the six days before it. */
-internal enum class StatsPeriod(val label: String) {
-    WEEK("最近 7 天"), MONTH("最近 30 天"), YEAR("今年"), ALL("全部");
+internal enum class StatsPeriod(private val zh: String, private val en: String) {
+    WEEK("最近 7 天", "7 days"), MONTH("最近 30 天", "30 days"), YEAR("今年", "This year"), ALL("全部", "All");
+
+    val label get() = tr(zh, en)
 
     /** Null when the period has no beginning. */
     fun firstDay(today: LocalDate): LocalDate? = when (this) {

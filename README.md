@@ -108,6 +108,7 @@ apksigner sign --ks my-release.jks --out liyue.apk \
 
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
+| 语言 | 跟随系统 | 支持中文与英文；系统语言为中文时显示中文，否则显示英文，也可手动指定。 |
 | 下载音质 | 192 kbps | MP3 码率。 |
 | Keenable Key | 未设置 | 网页搜索默认使用 [Keenable](https://keenable.ai) 的免 Key 公开接口；填入个人 Key 可启用更多搜索模式。Key 通过 Android Keystore 加密后保存在本机。 |
 | AI 功能 | 关闭 | 填入任一 OpenAI 兼容接口的地址、模型与 Key 后启用：自然语言找歌、标题整理、搜索词改写、歌词翻译。 |

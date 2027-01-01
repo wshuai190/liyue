@@ -1,5 +1,6 @@
 package com.wshuai.liyue.player
 
+import com.wshuai.liyue.tr
 import android.content.Context
 import android.util.AtomicFile
 import java.io.File
@@ -58,7 +59,7 @@ private const val MAX_NAME = 60
 
 /** Trimmed, never blank, and with a number added when another playlist already has the name. */
 internal fun freeName(lists: List<Playlist>, wanted: String, exceptId: String? = null): String {
-    val base = wanted.trim().replace(Regex("\\s+"), " ").take(MAX_NAME).ifEmpty { "新歌单" }
+    val base = wanted.trim().replace(Regex("\\s+"), " ").take(MAX_NAME).ifEmpty { tr("新歌单", "New playlist") }
     val taken = lists.filter { it.id != exceptId }.map { it.name }.toSet()
     if (base !in taken) return base
     return generateSequence(2) { it + 1 }.map { "$base $it" }.first { it !in taken }
@@ -121,7 +122,7 @@ internal fun playlistsFromJson(json: JSONArray?): List<Playlist> {
         val o = json.optJSONObject(i) ?: return@mapNotNull null
         val id = o.optString("id").ifBlank { return@mapNotNull null }
         val tracks = o.optJSONArray("tracks") ?: JSONArray()
-        Playlist(id, o.optString("name").ifBlank { "新歌单" },
+        Playlist(id, o.optString("name").ifBlank { tr("新歌单", "New playlist") },
             (0 until tracks.length()).mapNotNull { refFromJson(tracks.optJSONArray(it)) })
     }.distinctBy { it.id }
 }

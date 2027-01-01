@@ -46,6 +46,7 @@ import com.wshuai.liyue.player.TagWriteResult
 import com.wshuai.liyue.player.TagWriter
 import com.wshuai.liyue.player.tagProblem
 import com.wshuai.liyue.player.tagSuggestions
+import com.wshuai.liyue.tr
 import kotlinx.coroutines.launch
 
 /** Edits the title, artist and album stored in an MP3. [onDone] runs after a successful save. */
@@ -69,7 +70,7 @@ fun TagEditorDialog(track: LocalTrack, onDone: () -> Unit, onDismiss: () -> Unit
             attempt++
         } else {
             saving = false
-            error = "没有获得修改权限，文件未改动"
+            error = tr("没有获得修改权限，文件未改动", "Permission was not given. The file is unchanged")
         }
     }
 
@@ -91,7 +92,7 @@ fun TagEditorDialog(track: LocalTrack, onDone: () -> Unit, onDismiss: () -> Unit
             }
             is TagWriteResult.NeedsPermission -> if (granted) {
                 saving = false
-                error = "系统仍不允许修改这个文件"
+                error = tr("系统仍不允许修改这个文件", "Android still doesn't allow changes to this file")
             } else {
                 permission.launch(IntentSenderRequest.Builder(result.sender).build())
             }
@@ -133,7 +134,7 @@ fun TagEditorDialog(track: LocalTrack, onDone: () -> Unit, onDismiss: () -> Unit
                     names?.singer?.let { TagSuggestion(TagField.ARTIST, it) },
                     names?.work?.let { TagSuggestion(TagField.ALBUM, it) },
                 )
-                if (aiFound.none { changes(it) }) aiNote = "AI 没有新的建议"
+                if (aiFound.none { changes(it) }) aiNote = tr("AI 没有新的建议", "The AI has no new suggestions")
             } catch (e: AiException) {
                 aiNote = e.message.orEmpty()
             }
@@ -152,7 +153,7 @@ fun TagEditorDialog(track: LocalTrack, onDone: () -> Unit, onDismiss: () -> Unit
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         shape = RoundedCornerShape(30.dp),
-        title = { Text("编辑标签") },
+        title = { Text(tr("编辑标签", "Edit tags")) },
         text = {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
@@ -162,9 +163,9 @@ fun TagEditorDialog(track: LocalTrack, onDone: () -> Unit, onDismiss: () -> Unit
                 TagInput(TagField.ARTIST, tags.artist, !busy) { edit(TagField.ARTIST, it) }
                 TagInput(TagField.ALBUM, tags.album, !busy) { edit(TagField.ALBUM, it) }
                 if (suggestions.isNotEmpty() || aiReady) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("建议", style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.weight(1f))
+                    Text(tr("建议", "Suggestions"), style = MaterialTheme.typography.labelMedium, color = Muted, modifier = Modifier.weight(1f))
                     if (asking) CircularProgressIndicator(Modifier.size(18.dp), color = Accent, strokeWidth = 2.dp)
-                    if (aiReady) TextButton(enabled = !busy && !asking, onClick = { askAi() }) { Text("AI 建议") }
+                    if (aiReady) TextButton(enabled = !busy && !asking, onClick = { askAi() }) { Text(tr("AI 建议", "Ask AI")) }
                 }
                 if (suggestions.isNotEmpty()) SuggestionRow(suggestions, !busy) { edit(it.field, it.value) }
                 val fromAi = aiFound.filter { changes(it) && it !in suggestions }
@@ -183,9 +184,9 @@ fun TagEditorDialog(track: LocalTrack, onDone: () -> Unit, onDismiss: () -> Unit
                     saving = true
                     attempt++
                 }
-            }) { Text(if (saving) "保存中…" else "保存") }
+            }) { Text(if (saving) tr("保存中…", "Saving…") else tr("保存", "Save")) }
         },
-        dismissButton = { TextButton(enabled = !saving, onClick = onDismiss) { Text("取消") } },
+        dismissButton = { TextButton(enabled = !saving, onClick = onDismiss) { Text(tr("取消", "Cancel")) } },
     )
 }
 
@@ -199,7 +200,7 @@ private fun SuggestionRow(suggestions: List<TagSuggestion>, enabled: Boolean, on
             SuggestionChip(
                 onClick = { onPick(s) },
                 enabled = enabled,
-                label = { Text("${s.field.label}：${s.value}", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                label = { Text(tr("${s.field.label}：${s.value}", "${s.field.label}: ${s.value}"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             )
         }
     }

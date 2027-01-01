@@ -1,5 +1,6 @@
 package com.wshuai.liyue.player
 
+import com.wshuai.liyue.tr
 import android.content.ComponentName
 import android.content.ContentUris
 import android.content.Context
@@ -406,11 +407,11 @@ object PlayerConnection {
         val seq = extras.getLong(PlayerExtras.ERROR_SEQ)
         if (seq <= lastErrorSeq) return
         lastErrorSeq = seq
-        val title = extras.getString(PlayerExtras.ERROR_TITLE)?.ifBlank { null } ?: "这个文件"
+        val title = extras.getString(PlayerExtras.ERROR_TITLE)?.ifBlank { null } ?: tr("这个文件", "This file")
         notice = if (extras.getBoolean(PlayerExtras.ERROR_SKIPPED)) {
-            "已跳过「$title」：文件缺失或无法读取"
+            tr("已跳过「$title」：文件缺失或无法读取", "Skipped “$title”: missing or unreadable")
         } else {
-            "无法播放「$title」：文件缺失或无法读取"
+            tr("无法播放「$title」：文件缺失或无法读取", "Cannot play “$title”: missing or unreadable")
         }
         _state.value = _state.value.copy(message = notice)
     }

@@ -26,10 +26,10 @@ internal fun parseHits(text:String):List<MusicPage>{
 internal fun selectResult(raw:String):DiscoveryResult{
     val data=raw.lineSequence().filter{it.startsWith("data:")}.map{it.drop(5).trim()}.lastOrNull{it.startsWith("{")} ?: raw
     val res=JSONObject(data).optJSONObject("result")
-    if(res==null||res.optBoolean("isError"))return DiscoveryResult(emptyList(),"SELECT 查询失败，请检查权限或稍后再试")
+    if(res==null||res.optBoolean("isError"))return DiscoveryResult(emptyList(),tr("SELECT 查询失败，请检查权限或稍后再试", "SELECT query failed, check your access or try again later"))
     val text=res.getJSONArray("content").getJSONObject(0).getString("text")
     val hits=parseHits(text)
-    return DiscoveryResult(hits,"SELECT · ${hits.size} 条目录结果 · 费用以控制台为准")
+    return DiscoveryResult(hits,tr("SELECT · ${hits.size} 条目录结果 · 费用以控制台为准", "SELECT · ${hits.size} catalogue results · see the console for cost"))
 }
 
 internal const val MAX_AUDIO_REDIRECTS=4
@@ -56,11 +56,11 @@ internal fun audioStep(head:Boolean,code:Int,contentType:String?,contentLength:S
     if(code==200){
         val sizeOk=contentLength==null||(contentLength.trim().toLongOrNull() ?: 0L) in 1..MAX_OPEN_BYTES
         val type=contentType?.substringBefore(';')?.trim()?.lowercase()
-        check(sizeOk){"来源文件类型或大小不符合要求"}
+        check(sizeOk){tr("来源文件类型或大小不符合要求", "The source file has the wrong type or size")}
         return when{
             type in mp3Types->AudioStep.ACCEPT
             type.isNullOrEmpty()||type in genericTypes->if(head) AudioStep.USE_GET else AudioStep.SNIFF
-            else->error("来源文件类型或大小不符合要求")
+            else->error(tr("来源文件类型或大小不符合要求", "The source file has the wrong type or size"))
         }
     }
     if(head&&(code==405||code==501))return AudioStep.USE_GET
@@ -70,8 +70,8 @@ internal fun audioStep(head:Boolean,code:Int,contentType:String?,contentLength:S
 
 /** Resolves a redirect and requires the target to still be an https archive.org MP3 path. */
 internal fun nextAudioUrl(current:HttpUrl,location:String?):HttpUrl{
-    val next=checkNotNull(location?.let{current.resolve(it)}){"音频地址已失效"}
-    check(DiscoveryLinks.archiveUrl(next)){"音频地址已失效"}
+    val next=checkNotNull(location?.let{current.resolve(it)}){tr("音频地址已失效", "The audio address has expired")}
+    check(DiscoveryLinks.archiveUrl(next)){tr("音频地址已失效", "The audio address has expired")}
     return next
 }
 
@@ -108,7 +108,7 @@ internal object DiscoveryLinks {
         val u=link.toHttpUrl()
         require(musicPage("test",link)!=null)
         return http.newCall(Request.Builder().url(u).head().build()).execute().use {
-            when(it.code){in 200..299->"页面可达";404,410->"页面已失效";else->"暂无法核验"}
+            when(it.code){in 200..299->tr("页面可达", "Page reachable");404,410->tr("页面已失效", "Page is gone");else->tr("暂无法核验", "Could not check")}
         }
     }
     /**
@@ -133,12 +133,12 @@ internal object DiscoveryLinks {
                     AudioStep.SNIFF->{
                         val source=requireNotNull(response.body).source()
                         // peek() leaves the body untouched for the caller.
-                        check(source.request(3)&&looksLikeMp3(source.peek().readByteArray(3))){"来源文件类型或大小不符合要求"}
+                        check(source.request(3)&&looksLikeMp3(source.peek().readByteArray(3))){tr("来源文件类型或大小不符合要求", "The source file has the wrong type or size")}
                         keep=true; return response
                     }
                     AudioStep.USE_GET->probe=false
                     AudioStep.REDIRECT->{
-                        check(++redirects<=MAX_AUDIO_REDIRECTS){"音频地址已失效"}
+                        check(++redirects<=MAX_AUDIO_REDIRECTS){tr("音频地址已失效", "The audio address has expired")}
                         url=nextAudioUrl(url,response.header("Location"))
                     }
                 }

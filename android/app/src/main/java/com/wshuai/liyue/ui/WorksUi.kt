@@ -63,6 +63,7 @@ import com.wshuai.liyue.player.missingSongs
 import com.wshuai.liyue.player.songsOfWork
 import com.wshuai.liyue.player.workLength
 import com.wshuai.liyue.player.workSearch
+import com.wshuai.liyue.tr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -72,7 +73,7 @@ import kotlinx.coroutines.withContext
 private class WorkShelf(
     val name: String, val tracks: List<LocalTrack>, val roles: List<SongRole>, val durationMs: Long, val songs: List<String>,
 ) {
-    val detail: String get() = listOf("${tracks.size} 首", workLength(durationMs)).filter { it.isNotEmpty() }.joinToString(" · ")
+    val detail: String get() = listOf(songsText(tracks.size), workLength(durationMs)).filter { it.isNotEmpty() }.joinToString(" · ")
 }
 
 /** One page per show in the library. Fills the screen; back leaves an open show first. */
@@ -105,12 +106,12 @@ fun WorksScreen(library: List<LocalTrack>, onPlay: (List<LocalTrack>, Int) -> Un
 @Composable
 private fun WorksOverview(shelves: List<WorkShelf>?, onClose: () -> Unit, onOpen: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "关闭") }
-        Text("作品", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
+        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, tr("关闭", "Close")) }
+        Text(tr("作品", "Works"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
     }
     when {
         shelves == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
-        shelves.isEmpty() -> Text("曲库里还没有认得出作品的歌。标题、专辑或文件夹里有剧名的歌会自动归到这里。",
+        shelves.isEmpty() -> Text(tr("曲库里还没有认得出作品的歌。标题、专辑或文件夹里有剧名的歌会自动归到这里。", "No songs from a recognised show yet. Songs with a show's name in the title, album or folder are grouped here automatically."),
             color = Muted, modifier = Modifier.padding(vertical = 24.dp))
         else -> LazyVerticalGrid(
             GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
@@ -123,7 +124,7 @@ private fun WorksOverview(shelves: List<WorkShelf>?, onClose: () -> Unit, onOpen
                     }
                     Column(Modifier.padding(horizontal = 6.dp, vertical = 8.dp)) {
                         Text(shelf.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                        Text(shelf.detail, color = Muted, maxLines = 1, style = MaterialTheme.typography.bodySmall)
+                        Text(shelf.detail, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -158,7 +159,7 @@ private fun WorkDetail(shelf: WorkShelf, onBack: () -> Unit, onPlay: (List<Local
     }
 
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("返回", "Back")) }
         Column(Modifier.weight(1f).padding(start = 4.dp)) {
             Text(shelf.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(shelf.detail, color = Muted, style = MaterialTheme.typography.bodySmall)
@@ -168,12 +169,12 @@ private fun WorkDetail(shelf: WorkShelf, onBack: () -> Unit, onPlay: (List<Local
         Button(onClick = { onPlay(shelf.tracks, 0) }) {
             Icon(Icons.Filled.PlayArrow, null)
             Spacer(Modifier.width(6.dp))
-            Text("全部播放")
+            Text(tr("全部播放", "Play all"))
         }
         FilledTonalButton(onClick = { onPlay(shelf.tracks.shuffled(), 0) }) {
             Icon(Icons.Filled.Shuffle, null)
             Spacer(Modifier.width(6.dp))
-            Text("随机播放")
+            Text(tr("随机播放", "Shuffle"))
         }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -186,18 +187,18 @@ private fun WorkDetail(shelf: WorkShelf, onBack: () -> Unit, onPlay: (List<Local
             }
         }
         item(key = "missing") {
-            WorkHeading("还缺哪些")
+            WorkHeading(tr("还缺哪些", "What's missing"))
             Text(when {
-                missing == null -> "在 Apple Music 的公开目录里查这部作品的歌，只发送作品名。"
-                listed.isNullOrEmpty() -> "目录里没有找到这部作品的歌。"
-                missing.isEmpty() -> "目录里查到的歌，曲库里都有了。"
-                else -> "目录里有、曲库里没有的 ${missing.size} 首。目录每次只返回一部分，不一定完整。"
+                missing == null -> tr("在 Apple Music 的公开目录里查这部作品的歌，只发送作品名。", "Looks up this work's songs in Apple Music's public catalogue. Only the work's name is sent.")
+                listed.isNullOrEmpty() -> tr("目录里没有找到这部作品的歌。", "The catalogue has no songs for this work.")
+                missing.isEmpty() -> tr("目录里查到的歌，曲库里都有了。", "You already have every song found in the catalogue.")
+                else -> tr("目录里有、曲库里没有的 ${missing.size} 首。目录每次只返回一部分，不一定完整。", "${songsText(missing.size)} in the catalogue but not in your library. The catalogue returns only part of its list, so this may be incomplete.")
             }, color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(enabled = !loading, onClick = { look() }) { Text(if (missing == null) "查一查" else "重新查") }
+                TextButton(enabled = !loading, onClick = { look() }) { Text(if (missing == null) tr("查一查", "Check") else tr("重新查", "Check again")) }
                 if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Accent, strokeWidth = 2.dp)
             }
-            if (failed) Text("没有查到，请检查网络后重试", color = Danger, style = MaterialTheme.typography.bodySmall,
+            if (failed) Text(tr("没有查到，请检查网络后重试", "Lookup failed. Check your connection and try again"), color = Danger, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(start = 4.dp))
         }
         items(missing.orEmpty(), key = { "missing:${it.title}" }) { song ->
@@ -207,7 +208,7 @@ private fun WorkDetail(shelf: WorkShelf, onBack: () -> Unit, onPlay: (List<Local
                     Text(listOf(song.artist, song.album).filter { it.isNotBlank() }.joinToString(" · "), color = Muted,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
                 }
-                TextButton(onClick = { onSearch(workSearch(shelf.name, song.title)) }) { Text("去搜") }
+                TextButton(onClick = { onSearch(workSearch(shelf.name, song.title)) }) { Text(tr("去搜", "Search")) }
             }
         }
     }

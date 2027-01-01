@@ -107,7 +107,15 @@ internal fun musicPage(title:String, link:String): MusicPage? {
 
 private class KeyUnreadable:Exception()
 
-enum class DiscoveryMode(val label:String) { PRO("Pro"), LIVE("实时"), PAST("时光机"), SELECT("SELECT") }
+enum class DiscoveryMode {
+    PRO, LIVE, PAST, SELECT;
+    val label:String get()=when(this){
+        PRO->"Pro"
+        LIVE->tr("实时", "Live")
+        PAST->tr("时光机", "Time machine")
+        SELECT->"SELECT"
+    }
+}
 data class DiscoveryResult(val rows:List<MusicPage>,val info:String)
 class DiscoveryVM(app:Application): AndroidViewModel(app) {
     private val vault=MusicVault(app)
@@ -136,7 +144,7 @@ class DiscoveryVM(app:Application): AndroidViewModel(app) {
     /** Searches for something to play; the result is handed to [onResult] and never listed. */
     fun searchRadio(seed:String,mode:DiscoveryMode,objective:String,onResult:(DiscoveryResult)->Unit){
         clear()
-        if(saving.value){ onResult(DiscoveryResult(emptyList(),"正在保存 Key，请稍后再试")); return }
+        if(saving.value){ onResult(DiscoveryResult(emptyList(),tr("正在保存 Key，请稍后再试", "Saving the key, please try again shortly"))); return }
         radio=onResult
         radioSearching.value=true
         search(seed,if(mode==DiscoveryMode.PAST) DiscoveryMode.PRO else mode,"",true,objective,keepRadio=true)
@@ -166,7 +174,7 @@ class DiscoveryVM(app:Application): AndroidViewModel(app) {
         if(saving.value) return
         val key=raw.trim()
         if(raw.isNotEmpty() && (key.length !in 12..512 || key.any { it.code !in 33..126 } || key.contains("://"))){
-            notice.value="请粘贴完整 Key，不含引号或网址"; return
+            notice.value=tr("请粘贴完整 Key，不含引号或网址", "Paste the whole key, without quotes or a web address"); return
         }
         clear()
         saving.value=true
@@ -175,8 +183,8 @@ class DiscoveryVM(app:Application): AndroidViewModel(app) {
                 withContext(Dispatchers.IO){vault.save(key)}
                 cache.evictAll()
                 configured.value=vault.configured()
-                notice.value=if(key.isEmpty()) "已删除，恢复公开搜索" else "已加密保存，首次搜索时验证"
-            } catch(e:Exception){notice.value="无法访问设备密钥库，请解锁重试"}
+                notice.value=if(key.isEmpty()) tr("已删除，恢复公开搜索", "Deleted, back to public search") else tr("已加密保存，首次搜索时验证", "Saved encrypted; it is checked on your first search")
+            } catch(e:Exception){notice.value=tr("无法访问设备密钥库，请解锁重试", "Can't open the device keystore. Unlock the phone and try again")}
             finally {saving.value=false}
         }
     }
@@ -186,11 +194,11 @@ class DiscoveryVM(app:Application): AndroidViewModel(app) {
         val auth=configured.value
         fun message(s:String){result.value=DiscoveryResult(emptyList(),s)}
         if(query.isEmpty() || query.length>200 || query.contains("://") || query.startsWith("www.")){
-            message("请输入 1–200 字的音乐描述或歌名，不要粘贴网址");return
+            message(tr("请输入 1–200 字的音乐描述或歌名，不要粘贴网址", "Enter a song or description of 1–200 characters, not a web address"));return
         }
         val past=!openOnly && auth && mode==DiscoveryMode.PAST
         if(past && runCatching{ LocalDate.parse(date).isBefore(LocalDate.now()) }.getOrDefault(false).not()){
-            message("请填写过去的日期，例如 2024-12-31");return
+            message(tr("请填写过去的日期，例如 2024-12-31", "Enter a past date, such as 2024-12-31"));return
         }
         val keep=if(keepRadio) radio else null
         clear()
@@ -198,31 +206,31 @@ class DiscoveryVM(app:Application): AndroidViewModel(app) {
         val select=auth && mode==DiscoveryMode.SELECT
         if(!past && !openOnly) catalogJob=viewModelScope.launch {
             val now=android.os.SystemClock.elapsedRealtime()
-            catalogNote.value="正在查 Apple Music…"
+            catalogNote.value=tr("正在查 Apple Music…", "Checking Apple Music…")
             try {
                 val data=catalogCache.get(query)?.takeIf{now-it.first<300000}?.second
                     ?: withContext(Dispatchers.IO){DiscoveryLinks.catalog(query)}.also{
                         catalogCache.put(query,now to it)
                     }
                 catalog.value=data
-                catalogNote.value=if(data.isEmpty()) "Apple Music 暂无匹配" else ""
+                catalogNote.value=if(data.isEmpty()) tr("Apple Music 暂无匹配", "No matches on Apple Music") else ""
             } catch(e:CancellationException){throw e}
-            catch(e:Exception){catalogNote.value="Apple Music 暂不可用"}
+            catch(e:Exception){catalogNote.value=tr("Apple Music 暂不可用", "Apple Music is unavailable right now")}
         }
         if(!past && keep==null) fileJob=viewModelScope.launch {
-            fileInfo.value="正在核验开放音频…"
+            fileInfo.value=tr("正在核验开放音频…", "Checking open audio…")
             try {
                 val found=DiscoveryLinks.lookup(query)
                 files.value=found.tracks
                 fileInfo.value=found.info
             } catch(e: CancellationException){throw e}
-            catch(e:Exception){ fileInfo.value=mediaError(e.toString())?:"部分文件核验失败，请稍后重试" }
+            catch(e:Exception){ fileInfo.value=mediaError(e.toString())?:tr("部分文件核验失败，请稍后重试", "Some files could not be checked, please try again later") }
         }
         val sites=if(openOnly) MEDIA_SITES else "$CATALOG_SITES OR $MEDIA_SITES"
         val id=listOf(auth,mode,if(past) date else "",openOnly,query).joinToString("|")
         val now=android.os.SystemClock.elapsedRealtime()
         cache.get(id)?.let { if(now-it.first<300000){
-            result.value=it.second.copy(info="目录缓存 · Keenable 0 次请求");return
+            result.value=it.second.copy(info=tr("目录缓存 · Keenable 0 次请求", "Cached · 0 Keenable requests"));return
         }}
         busy.value=true
         result.value=null
@@ -254,15 +262,15 @@ class DiscoveryVM(app:Application): AndroidViewModel(app) {
                 val output=withContext(Dispatchers.IO) {
                     call.execute().use { r ->
                         if(!r.isSuccessful) return@use DiscoveryResult(emptyList(),when(r.code){
-                            401->"Key 未通过验证，请在设置里更换"
-                            403->"当前账号没有该功能权限"
-                            429->"请求频率受限，请稍后重试"
-                            else->"搜索未成功 · HTTP "+r.code
+                            401->tr("Key 未通过验证，请在设置里更换", "The key was not accepted. Replace it in Settings")
+                            403->tr("当前账号没有该功能权限", "This account does not have access to this feature")
+                            429->tr("请求频率受限，请稍后重试", "Too many requests, please try again later")
+                            else->tr("搜索未成功 · HTTP ", "Search failed · HTTP ")+r.code
                         })
                         val src=requireNotNull(r.body).source()
                         check(!src.request(2000001L))
                         if(select) return@use selectResult(src.readUtf8()).let{ r->
-                            if(openOnly) downloadable(r.rows,"SELECT · 费用以控制台为准") else r
+                            if(openOnly) downloadable(r.rows,tr("SELECT · 费用以控制台为准", "SELECT · see console for cost")) else r
                         }
                         val json=JSONObject(src.readUtf8())
                         val rows=json.getJSONArray("results")
@@ -271,10 +279,10 @@ class DiscoveryVM(app:Application): AndroidViewModel(app) {
                             musicPage(item.optString("title"),item.optString("url"))
                         }.distinctBy{it.identity}.sortedBy{looksEpisode(it.title)}
                         val total=json.optJSONObject("usage")?.optJSONObject("total")
-                        val cost=if(!auth)"免费" else if(total?.has("amount")==true)
-                            total.optString("amount")+" "+total.optString("currency") else "费用未提供"
+                        val cost=if(!auth)tr("免费", "Free") else if(total?.has("amount")==true)
+                            total.optString("amount")+" "+total.optString("currency") else tr("费用未提供", "cost not given")
                         if(openOnly) downloadable(pages,cost)
-                        else DiscoveryResult(pages, (if(pages.isEmpty()) "未找到匹配的发行页" else "${pages.size} 条结果 · ${pages.count{it.media}} 条可下载")+" · "+cost)
+                        else DiscoveryResult(pages, (if(pages.isEmpty()) tr("未找到匹配的发行页", "No matching release pages") else tr("${pages.size} 条结果 · ${pages.count{it.media}} 条可下载", "${pages.size} result${if(pages.size==1)"" else "s"} · ${pages.count{it.media}} downloadable"))+" · "+cost)
                     }
                 }
                 if(output.rows.isNotEmpty()) cache.put(id,now to output)
@@ -282,9 +290,9 @@ class DiscoveryVM(app:Application): AndroidViewModel(app) {
             } catch(e:CancellationException){throw e}
             catch(e:Exception){if(isActive){
                 val text=when(e){
-                    is java.io.IOException->"连接失败，请重试"
-                    is KeyUnreadable->"已保存的 Key 读取失败，请在 Keenable 账号里重新粘贴一次"
-                    else->"搜索结果格式异常，请稍后重试"   // not a key problem: the saved key is untouched
+                    is java.io.IOException->tr("连接失败，请重试", "Connection failed, please try again")
+                    is KeyUnreadable->tr("已保存的 Key 读取失败，请在 Keenable 账号里重新粘贴一次", "The saved key could not be read. Paste it again under Keenable account")
+                    else->tr("搜索结果格式异常，请稍后重试", "The search results could not be read, please try again later")   // not a key problem: the saved key is untouched
                 }
                 if(radio!=null) deliver(DiscoveryResult(emptyList(),text)) else message(text)
             }}
@@ -297,7 +305,7 @@ class DiscoveryVM(app:Application): AndroidViewModel(app) {
 /** Keeps only pages that can be saved, for the "downloadable only" filter. */
 internal fun downloadable(rows:List<MusicPage>,cost:String):DiscoveryResult {
     val pages=rows.filter{it.media}.sortedBy{looksEpisode(it.title)}
-    return DiscoveryResult(pages,(if(pages.isEmpty()) "未找到可下载的视频音源" else "${pages.size} 条可下载")+" · "+cost)
+    return DiscoveryResult(pages,(if(pages.isEmpty()) tr("未找到可下载的视频音源", "No downloadable audio found") else tr("${pages.size} 条可下载", "${pages.size} downloadable"))+" · "+cost)
 }
 
 internal fun cleanTitle(raw:String):String = raw.substringBefore("-千万正版音乐")

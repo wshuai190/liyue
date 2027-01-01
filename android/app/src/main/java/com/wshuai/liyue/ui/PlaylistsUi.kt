@@ -95,6 +95,7 @@ import com.wshuai.liyue.player.sameSong
 import com.wshuai.liyue.player.smartLists
 import com.wshuai.liyue.player.toRef
 import com.wshuai.liyue.restoreBackup
+import com.wshuai.liyue.tr
 import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -139,7 +140,7 @@ fun PlaylistsScreen(library: List<LocalTrack>, onPlay: (List<LocalTrack>, Int) -
                 }
             }
         }
-        if (naming) NameDialog("新建歌单", "", "创建", { naming = false }) { name ->
+        if (naming) NameDialog(tr("新建歌单", "New playlist"), "", tr("创建", "Create"), { naming = false }) { name ->
             naming = false
             val id = UUID.randomUUID().toString()
             PlaylistStore.update(ctx) { createPlaylist(it, id, name) }
@@ -154,19 +155,19 @@ private fun Overview(
     onClose: () -> Unit, onNew: () -> Unit, onOpen: (String) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "关闭") }
-        Text("歌单", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
-        IconButton(onClick = onNew) { Icon(Icons.Filled.Add, "新建歌单", tint = Accent) }
+        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, tr("关闭", "Close")) }
+        Text(tr("歌单", "Playlists"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
+        IconButton(onClick = onNew) { Icon(Icons.Filled.Add, tr("新建歌单", "New playlist"), tint = Accent) }
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         items(SmartKind.entries, key = { "smart:${it.name}" }) { kind ->
-            ListRow(smartIcon(kind), kind.label, smart?.get(kind)?.let { "${it.size} 首" } ?: "…") { onOpen("smart:${kind.name}") }
+            ListRow(smartIcon(kind), kind.label, smart?.get(kind)?.let { songsText(it.size) } ?: "…") { onOpen("smart:${kind.name}") }
         }
         item(key = "mine") {
-            Text("我的歌单", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 6.dp))
+            Text(tr("我的歌单", "My playlists"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 6.dp))
         }
         if (lists.isEmpty()) item(key = "none") {
-            Text("还没有歌单，点右上角的加号新建", color = Muted, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
+            Text(tr("还没有歌单，点右上角的加号新建", "No playlists yet. Tap the plus at the top right to create one"), color = Muted, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
         }
         items(lists, key = { it.id }) { p -> PlaylistRow(p) { onOpen(p.id) } }
     }
@@ -201,7 +202,7 @@ private fun ListRow(icon: ImageVector, name: String, detail: String, trailing: @
 /** A user playlist with its rename / delete menu. */
 @Composable
 private fun PlaylistRow(p: Playlist, onOpen: () -> Unit) =
-    ListRow(Icons.Filled.LibraryMusic, p.name, "${p.entries.size} 首", trailing = { PlaylistMenu(p) }, onClick = onOpen)
+    ListRow(Icons.Filled.LibraryMusic, p.name, songsText(p.entries.size), trailing = { PlaylistMenu(p) }, onClick = onOpen)
 
 @Composable
 private fun PlaylistMenu(p: Playlist) {
@@ -210,25 +211,25 @@ private fun PlaylistMenu(p: Playlist) {
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "歌单操作", tint = Muted) }
+        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, tr("歌单操作", "Playlist options"), tint = Muted) }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text("重命名") }, onClick = { menu = false; renaming = true })
-            DropdownMenuItem(text = { Text("删除歌单", color = Danger) }, onClick = { menu = false; deleting = true })
+            DropdownMenuItem(text = { Text(tr("重命名", "Rename")) }, onClick = { menu = false; renaming = true })
+            DropdownMenuItem(text = { Text(tr("删除歌单", "Delete playlist"), color = Danger) }, onClick = { menu = false; deleting = true })
         }
     }
-    if (renaming) NameDialog("重命名歌单", p.name, "保存", { renaming = false }) { name ->
+    if (renaming) NameDialog(tr("重命名歌单", "Rename playlist"), p.name, tr("保存", "Save"), { renaming = false }) { name ->
         renaming = false
         PlaylistStore.update(ctx) { renamePlaylist(it, p.id, name) }
     }
     if (deleting) AlertDialog(
         onDismissRequest = { deleting = false }, shape = DialogShape,
-        title = { Text("删除歌单「${p.name}」？") },
-        text = { Text("只删除歌单，手机上的歌曲文件会保留。") },
+        title = { Text(tr("删除歌单「${p.name}」？", "Delete playlist “${p.name}”?")) },
+        text = { Text(tr("只删除歌单，手机上的歌曲文件会保留。", "Only the playlist is deleted. The song files stay on the phone.")) },
         confirmButton = { TextButton(onClick = {
             deleting = false
             PlaylistStore.update(ctx) { deletePlaylist(it, p.id) }
-        }) { Text("删除", color = Danger) } },
-        dismissButton = { TextButton(onClick = { deleting = false }) { Text("取消") } },
+        }) { Text(tr("删除", "Delete"), color = Danger) } },
+        dismissButton = { TextButton(onClick = { deleting = false }) { Text(tr("取消", "Cancel")) } },
     )
 }
 
@@ -238,18 +239,18 @@ private fun NameDialog(title: String, initial: String, action: String, onDismiss
     AlertDialog(
         onDismissRequest = onDismiss, shape = DialogShape, title = { Text(title) },
         text = {
-            OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text("歌单名称") },
+            OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text(tr("歌单名称", "Playlist name")) },
                 shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
         },
         confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onDone(name) }) { Text(action) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("取消", "Cancel")) } },
     )
 }
 
 @Composable
 private fun DetailHead(name: String, detail: String, onBack: () -> Unit, onPlayAll: (() -> Unit)?, menu: @Composable () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("返回", "Back")) }
         Column(Modifier.weight(1f).padding(start = 4.dp)) {
             Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(detail, color = Muted, style = MaterialTheme.typography.bodySmall)
@@ -259,7 +260,7 @@ private fun DetailHead(name: String, detail: String, onBack: () -> Unit, onPlayA
     if (onPlayAll != null) Button(onClick = onPlayAll, modifier = Modifier.padding(vertical = 8.dp)) {
         Icon(Icons.Filled.PlayArrow, null)
         Spacer(Modifier.width(6.dp))
-        Text("全部播放")
+        Text(tr("全部播放", "Play all"))
     }
 }
 
@@ -269,11 +270,11 @@ private fun Loading() =
 
 @Composable
 private fun SmartDetail(kind: SmartKind, tracks: List<LocalTrack>?, onBack: () -> Unit, onPlay: (List<LocalTrack>, Int) -> Unit) {
-    DetailHead(kind.label, if (tracks == null) "" else "${tracks.size} 首", onBack,
+    DetailHead(kind.label, if (tracks == null) "" else songsText(tracks.size), onBack,
         if (tracks.isNullOrEmpty()) null else ({ onPlay(tracks, 0) }))
     if (tracks == null) Loading()
     else if (tracks.isEmpty()) Text(
-        if (kind == SmartKind.FORGOTTEN) "听过但超过 30 天没再听的歌会出现在这里" else "这里还没有歌曲",
+        if (kind == SmartKind.FORGOTTEN) tr("听过但超过 30 天没再听的歌会出现在这里", "Songs you haven't played for over 30 days appear here") else tr("这里还没有歌曲", "No songs here yet"),
         color = Muted, modifier = Modifier.padding(vertical = 24.dp),
     )
     else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -295,24 +296,24 @@ private fun PlaylistDetail(p: Playlist, library: List<LocalTrack>, onBack: () ->
     }
     val playable = rows.orEmpty().mapNotNull { it.track }
     DetailHead(p.name,
-        if (rows == null || playable.size == rows.size) "${p.entries.size} 首"
-        else "${p.entries.size} 首 · ${p.entries.size - playable.size} 首不在手机上",
+        if (rows == null || playable.size == rows.size) songsText(p.entries.size)
+        else songsText(p.entries.size) + (p.entries.size - playable.size).let { tr(" · $it 首不在手机上", " · $it not on this phone") },
         onBack, if (playable.isEmpty()) null else ({ onPlay(playable, 0) }),
     ) { PlaylistMenu(p) }
     if (rows == null) Loading()
-    else if (rows.isEmpty()) Text("歌单还是空的，在歌曲的菜单里选「加入歌单」", color = Muted, modifier = Modifier.padding(vertical = 24.dp))
+    else if (rows.isEmpty()) Text(tr("歌单还是空的，在歌曲的菜单里选「加入歌单」", "This playlist is empty. Choose “Add to playlist” in a song's menu"), color = Muted, modifier = Modifier.padding(vertical = 24.dp))
     else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         itemsIndexed(rows) { i, row ->
             SongRow(row.ref, row.track, trailing = {
                 IconButton(enabled = i > 0, onClick = {
                     PlaylistStore.update(ctx) { moveInPlaylist(it, p.id, i, -1, row.ref) }
-                }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.KeyboardArrowUp, "上移") }
+                }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.KeyboardArrowUp, tr("上移", "Move up")) }
                 IconButton(enabled = i < rows.lastIndex, onClick = {
                     PlaylistStore.update(ctx) { moveInPlaylist(it, p.id, i, 1, row.ref) }
-                }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.KeyboardArrowDown, "下移") }
+                }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.KeyboardArrowDown, tr("下移", "Move down")) }
                 IconButton(onClick = {
                     PlaylistStore.update(ctx) { removeFromPlaylist(it, p.id, i, row.ref) }
-                }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Close, "移出歌单", tint = Muted) }
+                }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Close, tr("移出歌单", "Remove from playlist"), tint = Muted) }
             }) { onPlay(playable, rows.take(i).count { it.track != null }) }
         }
     }
@@ -330,7 +331,7 @@ private fun SongRow(ref: TrackRef, track: LocalTrack?, trailing: @Composable () 
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(track?.title ?: ref.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                val meta = if (track == null) listOf("文件不在手机上", ref.artist)
+                val meta = if (track == null) listOf(tr("文件不在手机上", "File not on this phone"), ref.artist)
                     else listOf(track.artist, LakeTime.formatTime(track.durationMs))
                 Text(meta.filter { it.isNotBlank() }.joinToString(" · "), color = Muted, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
@@ -349,30 +350,30 @@ fun AddToPlaylistDialog(track: LocalTrack, onDismiss: () -> Unit) {
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { PlaylistStore.load(ctx) } }
     val ref = remember(track) { track.toRef() }
     if (naming) {
-        NameDialog("新建歌单", "", "创建并加入", { naming = false }) { name ->
+        NameDialog(tr("新建歌单", "New playlist"), "", tr("创建并加入", "Create and add"), { naming = false }) { name ->
             val id = UUID.randomUUID().toString()
             PlaylistStore.update(ctx) { addToPlaylist(createPlaylist(it, id, name), id, ref) }
-            toast(ctx, "已加入新歌单")
+            toast(ctx, tr("已加入新歌单", "Added to the new playlist"))
             onDismiss()
         }
         return
     }
     AlertDialog(
-        onDismissRequest = onDismiss, shape = DialogShape, title = { Text("加入歌单") },
+        onDismissRequest = onDismiss, shape = DialogShape, title = { Text(tr("加入歌单", "Add to playlist")) },
         text = {
             LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                item(key = "new") { ListRow(Icons.Filled.Add, "新建歌单", track.title) { naming = true } }
+                item(key = "new") { ListRow(Icons.Filled.Add, tr("新建歌单", "New playlist"), track.title) { naming = true } }
                 items(lists, key = { it.id }) { p ->
-                    ListRow(Icons.Filled.LibraryMusic, p.name, "${p.entries.size} 首") {
+                    ListRow(Icons.Filled.LibraryMusic, p.name, songsText(p.entries.size)) {
                         val already = p.entries.any { sameSong(it, ref) }
                         if (!already) PlaylistStore.update(ctx) { addToPlaylist(it, p.id, ref) }
-                        toast(ctx, if (already) "「${p.name}」里已经有这首歌" else "已加入「${p.name}」")
+                        toast(ctx, if (already) tr("「${p.name}」里已经有这首歌", "Already in “${p.name}”") else tr("已加入「${p.name}」", "Added to “${p.name}”"))
                         onDismiss()
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(tr("取消", "Cancel")) } },
     )
 }
 
@@ -409,15 +410,15 @@ fun BackupSection(onRestored: () -> Unit = {}) {
         }
     }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) work("导出失败，请换个位置再试") {
+        if (uri != null) work(tr("导出失败，请换个位置再试", "Export failed. Try another location")) {
             val data = withContext(Dispatchers.IO) {
                 collectBackup(ctx, LocalLibrary.load(ctx)).also { write(ctx, uri, encodeBackup(it, System.currentTimeMillis())) }
             }
-            note = "已导出：" + summary(data)
+            note = tr("已导出：", "Exported: ") + summary(data)
         }
     }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) work("无法读取。请选择由本应用导出的备份文件") {
+        if (uri != null) work(tr("无法读取。请选择由本应用导出的备份文件", "Couldn't read the file. Choose a backup exported by this app")) {
             pending = withContext(Dispatchers.IO) {
                 val data = decodeBackup(read(ctx, uri))
                 val library = LocalLibrary.load(ctx)
@@ -426,49 +427,53 @@ fun BackupSection(onRestored: () -> Unit = {}) {
         }
     }
     Column(Modifier.fillMaxWidth()) {
-        Text("备份", style = MaterialTheme.typography.titleMedium)
-        Text("保存收藏、歌单、播放记录和搜索记录，不含歌曲文件和密钥。", color = Muted, style = MaterialTheme.typography.bodySmall)
+        Text(tr("备份", "Backup"), style = MaterialTheme.typography.titleMedium)
+        Text(tr("保存收藏、歌单、播放记录和搜索记录，不含歌曲文件和密钥。", "Saves favourites, playlists, play history and search history. Song files and keys are not included."), color = Muted, style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FilledTonalButton(enabled = !busy, onClick = { save.launch("里乐备份-${LocalDate.now()}.json") }) { Text("导出备份") }
+            FilledTonalButton(enabled = !busy, onClick = { save.launch(tr("里乐备份-${LocalDate.now()}.json", "Liyue-backup-${LocalDate.now()}.json")) }) { Text(tr("导出备份", "Export")) }
             FilledTonalButton(enabled = !busy, onClick = {
                 pick.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
-            }) { Text("从备份恢复") }
+            }) { Text(tr("从备份恢复", "Restore")) }
         }
         if (note.isNotEmpty()) Text(note, color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
     }
     pending?.let { p ->
         fun restore(replace: Boolean) {
             pending = null
-            work("恢复没有完成，请再试一次") {
+            work(tr("恢复没有完成，请再试一次", "The restore didn't finish. Please try again")) {
                 // Leaving the screen must not stop a restore half way.
                 withContext(NonCancellable + Dispatchers.IO) { restoreBackup(ctx, p.data, p.library, replace) }
-                note = "已恢复"
+                note = tr("已恢复", "Restored")
                 onRestored()
             }
         }
         AlertDialog(
-            onDismissRequest = { pending = null }, shape = DialogShape, title = { Text("从备份恢复") },
+            onDismissRequest = { pending = null }, shape = DialogShape, title = { Text(tr("从备份恢复", "Restore from backup")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(summary(p.data))
                     if (p.found < p.data.favourites.size) Text(
-                        "手机上只找到 ${p.found} 首收藏的歌，其余不会恢复收藏。", color = Danger)
-                    Text("追加：保留手机上现有的内容，再加上备份里的。\n替换：先清空现有的收藏、歌单和记录，无法撤销。",
+                        tr("手机上只找到 ${p.found} 首收藏的歌，其余不会恢复收藏。", "Only ${p.found} of the favourite songs ${if (p.found == 1) "is" else "are"} on this phone. The rest won't be restored as favourites."), color = Danger)
+                    Text(tr("追加：保留手机上现有的内容，再加上备份里的。\n替换：先清空现有的收藏、歌单和记录，无法撤销。", "Add: keeps what is on this phone and adds the backup to it.\nReplace: first clears your favourites, playlists and history. This can't be undone."),
                         color = Muted, style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {
-                TextButton(onClick = { restore(replace = true) }) { Text("替换", color = Danger) }
-                TextButton(onClick = { restore(replace = false) }) { Text("追加") }
+                TextButton(onClick = { restore(replace = true) }) { Text(tr("替换", "Replace"), color = Danger) }
+                TextButton(onClick = { restore(replace = false) }) { Text(tr("追加", "Add")) }
             },
-            dismissButton = { TextButton(onClick = { pending = null }) { Text("取消") } },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text(tr("取消", "Cancel")) } },
         )
     }
 }
 
-private fun summary(d: BackupData) = "收藏 ${d.favourites.size} 首，歌单 ${d.playlists.size} 个（共 ${d.playlists.sumOf { it.entries.size }} 首），" +
-    "播放记录 ${d.events.size} 条，搜索记录 ${d.history.size} 条"
+private fun summary(d: BackupData) = d.playlists.sumOf { it.entries.size }.let { inLists ->
+    tr("收藏 ${d.favourites.size} 首，歌单 ${d.playlists.size} 个（共 $inLists 首），" +
+        "播放记录 ${d.events.size} 条，搜索记录 ${d.history.size} 条",
+        "${pluralText(d.favourites.size, "favourite")}, ${pluralText(d.playlists.size, "playlist")} (${songsText(inLists)}), " +
+            "${pluralText(d.events.size, "play")}, ${d.history.size} recent ${if (d.history.size == 1) "search" else "searches"}")
+}
 
 private fun write(ctx: Context, uri: Uri, text: String) =
     requireNotNull(ctx.contentResolver.openOutputStream(uri, "wt")).use { it.write(text.toByteArray()) }

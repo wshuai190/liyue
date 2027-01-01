@@ -43,7 +43,7 @@ internal fun nextToStart(waiting: List<Waiting>, running: Collection<Boolean>, m
  */
 object DownloadQueue {
     private const val MAX_PARALLEL = 3
-    private const val WAITING = "排队中…"
+    private val WAITING get() = tr("排队中…", "Waiting…")
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val ids = AtomicLong(1)
@@ -142,7 +142,7 @@ object DownloadQueue {
     private fun pauseFor(ms: Long) {
         val until = LocalTime.now().plusNanos(ms * 1_000_000).format(DateTimeFormatter.ofPattern("HH:mm"))
         synchronized(lock) {
-            pausedText = "来源限制请求频率（HTTP 429），约 $until 自动继续"
+            pausedText = tr("来源限制请求频率（HTTP 429），约 $until 自动继续", "Too many requests (HTTP 429), continues around $until")
             pause?.cancel()
             pause = scope.launch {
                 delay(ms)
@@ -212,22 +212,22 @@ object DownloadQueue {
                 slot.granted.await()
                 if (isOver(id)) return
                 if (slot.needsEngine) App.instance.ready.await()
-                change(id) { it.copy(state = DlState.RUNNING, progress = -1f, status = "开始…", attempts = failures.size + 1) }
+                change(id) { it.copy(state = DlState.RUNNING, progress = -1f, status = tr("开始…", "Starting…"), attempts = failures.size + 1) }
                 val r = Downloader.download(app, item.track, item.quality, item.subfolder, id, { isOver(id) }) { p, s ->
                     change(id) { it.copy(progress = p, status = s) }
                 }
                 val kept = settle(
                     id, if (r.existed) DlState.EXISTED else DlState.DONE,
-                    if (r.existed) "手机上已有 ✓" else "已保存为 MP3 ✓", r.uri.toString(),
+                    if (r.existed) tr("手机上已有 ✓", "Already on this phone ✓") else tr("已保存为 MP3 ✓", "Saved as MP3 ✓"), r.uri.toString(),
                 )
                 // Cancelled while the file was being saved: cancelling wins.
                 if (!kept && !r.existed) Downloader.discard(app, r.uri)
                 return
             } catch (e: YoutubeDL.CanceledException) {
-                settle(id, DlState.CANCELLED, "已取消")
+                settle(id, DlState.CANCELLED, tr("已取消", "Cancelled"))
                 return
             } catch (e: CancellationException) {
-                settle(id, DlState.CANCELLED, "已取消")
+                settle(id, DlState.CANCELLED, tr("已取消", "Cancelled"))
                 throw e
             } catch (e: Exception) {
                 e
@@ -240,12 +240,12 @@ object DownloadQueue {
             val kind = failureKind(generateSequence<Throwable>(error) { it.cause }.take(4).joinToString(" ") { it.toString() })
             val step = retryStep(kind, failures)
             if (step == null) {
-                settle(id, DlState.FAILED, "失败 · " + reason.take(160))
+                settle(id, DlState.FAILED, tr("失败 · ", "Failed · ") + reason.take(160))
                 return
             }
             failures += kind
             change(id) {
-                it.copy(state = DlState.QUEUED, progress = -1f, status = "${reason.take(60)} · ${step.waitMs / 1000} 秒后自动重试")
+                it.copy(state = DlState.QUEUED, progress = -1f, status = tr("${reason.take(60)} · ${step.waitMs / 1000} 秒后自动重试", "${reason.take(60)} · retrying in ${step.waitMs / 1000} s"))
             }
             if (step.pauseQueue) pauseFor(step.waitMs) else delay(step.waitMs)
             change(id) { it.copy(status = pausedText ?: WAITING) }
@@ -254,7 +254,7 @@ object DownloadQueue {
         }
     }
 
-    fun cancel(id: Long) = end(id, DlState.CANCELLED, "已取消")
+    fun cancel(id: Long) = end(id, DlState.CANCELLED, tr("已取消", "Cancelled"))
 
     private fun end(id: Long, state: DlState, status: String) {
         // The state goes first: the running download looks at it before saving.

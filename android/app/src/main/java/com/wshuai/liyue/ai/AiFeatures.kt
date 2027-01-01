@@ -1,5 +1,6 @@
 package com.wshuai.liyue.ai
 
+import com.wshuai.liyue.I18n
 import com.wshuai.liyue.player.categoriesOf
 import com.wshuai.liyue.player.localSearchKey
 import org.json.JSONArray
@@ -219,14 +220,19 @@ internal fun validateQueries(queries: List<String>, original: String): List<Stri
 
 private const val LYRIC_CHUNK = 40
 
-/** Translated lines matching [lines] one to one, or null when not needed or not available. */
-suspend fun translateLyrics(lines: List<String>): List<String>? {
-    if (mostlyChinese(lines)) return null
+/**
+ * Translated lines matching [lines] one to one, or null when not needed or not available.
+ * The target is English when [english], else simplified Chinese.
+ */
+suspend fun translateLyrics(lines: List<String>, english: Boolean = I18n.english): List<String>? {
+    if (inInterfaceLanguage(lines, english)) return null
+    val target = if (english) "英文" else "简体中文"
+    val already = if (english) "英文" else "中文"
     val filled = lines.indices.filter { lines[it].isNotBlank() }
     val translated = mutableListOf<String>()
     for (chunk in filled.map { lines[it].trim().take(300) }.chunked(LYRIC_CHUNK)) {
-        val instructions = "把下面 JSON 数组里的歌词逐行译成简体中文。必须正好输出 ${chunk.size} 行，顺序不变，" +
-            "不合并、不拆分、不留空；已经是中文的行照抄。输出 {\"lines\":[\"…\"]}。" + JSON_ONLY
+        val instructions = "把下面 JSON 数组里的歌词逐行译成$target。必须正好输出 ${chunk.size} 行，顺序不变，" +
+            "不合并、不拆分、不留空；已经是${already}的行照抄。输出 {\"lines\":[\"…\"]}。" + JSON_ONLY
         val data = JSONArray(chunk).toString()
         // Free models sometimes miscount lines, so a wrong count gets one more try.
         var part: List<String>? = null
@@ -252,6 +258,27 @@ internal fun validateTranslation(source: List<String>, translated: List<String>)
     if (source.size != translated.size) return null
     val clean = translated.map { it.replace(Regex("\\s+"), " ").trim() }
     return clean.takeIf { source.indices.none { i -> source[i].isNotBlank() && clean[i].isEmpty() } }
+}
+
+/** True when there is nothing worth translating for the reader of a Chinese or [english] interface. */
+internal fun inInterfaceLanguage(lines: List<String>, english: Boolean = I18n.english): Boolean =
+    if (english) mostlyEnglish(lines) else mostlyChinese(lines)
+
+private val latinWord = Regex("[a-z]+(?:['’][a-z]+)?")
+
+/** Words that fill English lyrics but are rare in other languages written in Latin letters. */
+private val englishWords = setOf("the", "and", "you", "your", "my", "i'm", "i'll", "it's", "is", "are", "was", "to", "of", "for",
+    "with", "that", "this", "what", "when", "we", "be", "don't", "can't", "know", "love", "all", "just", "it", "oh", "yeah")
+
+/** True for English text or no words at all. Other languages in Latin letters are told apart by common words. */
+internal fun mostlyEnglish(lines: List<String>): Boolean {
+    val text = lines.joinToString("\n").lowercase()
+    val letters = text.count { it.isLetter() }
+    val latin = text.count { it.isLetter() && Character.UnicodeScript.of(it.code) == Character.UnicodeScript.LATIN }
+    if (letters == 0) return true
+    if (latin * 10 < letters * 9) return false
+    val words = latinWord.findAll(text).map { it.value.replace('’', '\'') }.toList()
+    return words.count { it in englishWords } * 10 >= words.size
 }
 
 /** True when there is nothing worth translating: Chinese text, or no words at all. */

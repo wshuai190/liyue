@@ -88,9 +88,9 @@ class DownloadService : Service() {
         watcher?.cancel()
         BulkDownload.interrupt()
         val left = DownloadQueue.items.value.count { !it.finished }
-        DownloadQueue.interruptAll("后台时长已达系统上限，未完成")
+        DownloadQueue.interruptAll(tr("后台时长已达系统上限，未完成", "Background time limit reached, not finished"))
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        if (left > 0) notifyDone("下载已暂停", "还有 $left 首未完成，打开应用后可以继续")
+        if (left > 0) notifyDone(tr("下载已暂停", "Downloads paused"), tr("还有 $left 首未完成，打开应用后可以继续", "$left left, open the app to continue"))
         stopSelf()
     }
 
@@ -117,14 +117,14 @@ class DownloadService : Service() {
         val running = active.firstOrNull { it.state == DlState.RUNNING }
         val searching = BulkDownload.searching.value
         val title = when {
-            active.isNotEmpty() -> "正在下载 ${active.size} 首"
-            searching -> "批量下载 · 正在找歌"
-            else -> "下载即将完成"
+            active.isNotEmpty() -> tr("正在下载 ${active.size} 首", "Downloading ${active.size}")
+            searching -> tr("批量下载 · 正在找歌", "Bulk download · finding songs")
+            else -> tr("下载即将完成", "Finishing downloads")
         }
         val text = when {
             running != null -> "${running.track.fileName} · ${running.status}"
             active.isNotEmpty() -> active.first().status   // waiting, or why the queue is paused
-            searching -> BulkDownload.status.value ?: "正在准备…"
+            searching -> BulkDownload.status.value ?: tr("正在准备…", "Getting ready…")
             else -> ""
         }
         val b = NotificationCompat.Builder(this, App.CHANNEL_ID)
@@ -136,7 +136,7 @@ class DownloadService : Service() {
             .setSilent(true)
             .setContentIntent(openAppIntent())
         if (active.isNotEmpty() || searching)
-            b.addAction(android.R.drawable.ic_menu_close_clear_cancel, "全部取消", cancelAllIntent())
+            b.addAction(android.R.drawable.ic_menu_close_clear_cancel, tr("全部取消", "Cancel all"), cancelAllIntent())
         if (running != null && running.progress >= 0) b.setProgress(100, running.progress.toInt(), false)
         else b.setProgress(0, 0, true)
         return b.build()
@@ -147,9 +147,9 @@ class DownloadService : Service() {
         val (ok, failed) = finishedSince(list, summarizedUntil)
         summarizedUntil = maxOf(summarizedUntil, list.maxOfOrNull { it.finishedAt } ?: 0L)
         if (ok == 0 && failed == 0) return
-        notifyDone("下载完成", buildString {
-            append("已保存 $ok 首到 ${Storage.displayPath}")
-            if (failed > 0) append(" · $failed 首失败")
+        notifyDone(tr("下载完成", "Downloads finished"), buildString {
+            append(tr("已保存 $ok 首到 ${Storage.displayPath}", "Saved $ok to ${Storage.displayPath}"))
+            if (failed > 0) append(tr(" · $failed 首失败", " · $failed failed"))
         })
     }
 

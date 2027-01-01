@@ -22,7 +22,7 @@
 
 ## Overview
 
-Liyue is an Android music app written in Kotlin with Jetpack Compose. It combines online search, streaming, offline downloads and local library management in one app. It needs no account, has no ads or data collection, and keeps all personal data on the device. The interface is in Chinese.
+Liyue is an Android music app written in Kotlin with Jetpack Compose. It combines online search, streaming, offline downloads and local library management in one app. It needs no account, has no ads or data collection, and keeps all personal data on the device. The interface is available in Chinese and English.
 
 ## Features
 
@@ -93,6 +93,7 @@ The app works without any configuration. Everything below is optional and lives 
 
 | Setting | Default | Notes |
 |---|---|---|
+| Language | system | Chinese on Chinese systems, English otherwise; can be fixed to either. |
 | Download quality | 192 kbps | MP3 bitrate. |
 | Keenable key | none | Web search uses the keyless public endpoint of [Keenable](https://keenable.ai) by default; a personal key enables more search modes. The key is encrypted with the Android Keystore and stays on the device. |
 | AI features | off | Enabled by entering the base URL, model and key of any OpenAI-compatible API: natural-language song lookup, title clean-up, query rewriting, lyric translation. |

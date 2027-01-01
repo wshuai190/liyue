@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.wshuai.liyue.ChartSong
 import com.wshuai.liyue.Charts
+import com.wshuai.liyue.I18n
 import com.wshuai.liyue.player.LocalTrack
 import com.wshuai.liyue.player.PlayStats
 import com.wshuai.liyue.player.PlayerConnection
@@ -58,6 +59,7 @@ import com.wshuai.liyue.player.rankMix
 import com.wshuai.liyue.player.singerOf
 import com.wshuai.liyue.player.smartLists
 import com.wshuai.liyue.player.toRef
+import com.wshuai.liyue.tr
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -127,9 +129,12 @@ internal fun DiscoverHome(
 @Composable
 private fun Greeting() {
     val hour = LocalTime.now().hour
-    val date = remember { DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA) }.format(LocalDate.now())
+    val date = remember(I18n.english) {
+        if (I18n.english) DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.ENGLISH)
+        else DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA)
+    }.format(LocalDate.now())
     Column {
-        Text(when (hour) { in 5..11 -> "早上好"; in 12..17 -> "下午好"; else -> "晚上好" },
+        Text(when (hour) { in 5..11 -> tr("早上好", "Good morning"); in 12..17 -> tr("下午好", "Good afternoon"); else -> tr("晚上好", "Good evening") },
             style = MaterialTheme.typography.headlineMedium)
         Text(date, color = Muted, style = MaterialTheme.typography.bodyMedium)
     }
@@ -157,7 +162,7 @@ private fun SongText(track: LocalTrack, modifier: Modifier = Modifier) {
 @Composable
 private fun ContinueSection(recent: List<LocalTrack>, onPlay: (List<LocalTrack>) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionTitle("继续播放")
+        SectionTitle(tr("继续播放", "Continue listening"))
         recent.take(4).chunked(2).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pair.forEach { track ->
@@ -186,8 +191,8 @@ private fun MixCard(mix: List<LocalTrack>, onPlay: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text("为你播放", style = MaterialTheme.typography.titleLarge)
-            Text("按收藏和最近听的歌手排的 ${mix.size} 首", color = Muted, style = MaterialTheme.typography.bodySmall,
+            Text(tr("为你播放", "For you"), style = MaterialTheme.typography.titleLarge)
+            Text(tr("按收藏和最近听的歌手排的 ${mix.size} 首", "${mix.size} songs from your favourites and recent artists"), color = Muted, style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 4.dp))
             Spacer(Modifier.height(18.dp))
             // Part of the card, which is the button.
@@ -195,7 +200,7 @@ private fun MixCard(mix: List<LocalTrack>, onPlay: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.PlayArrow, null, tint = Color.Black, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("播放", color = Color.Black, style = MaterialTheme.typography.labelLarge)
+                Text(tr("播放", "Play"), color = Color.Black, style = MaterialTheme.typography.labelLarge)
             }
         }
         val covers = mix.take(3)
@@ -212,7 +217,7 @@ private fun MixCard(mix: List<LocalTrack>, onPlay: () -> Unit) {
 @Composable
 private fun MostPlayedSection(most: List<LocalTrack>, onPlay: (List<LocalTrack>) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionTitle("最常听")
+        SectionTitle(tr("最常听", "Most played"))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(most, key = { "home-most-${it.id}" }) { track ->
                 Column(Modifier.width(116.dp).clip(RoundedCornerShape(16.dp))
@@ -231,8 +236,8 @@ private fun ChartSection(chart: List<ChartSong>, onSearch: (String) -> Unit) {
     val shown = if (open) chart else chart.take(CHART_TOP)
     val today = LocalDate.now()
     Column {
-        SectionTitle("榜单 · 热门歌曲")
-        Text("Apple Music 台湾热门歌曲，点一首就去搜索", color = Muted, style = MaterialTheme.typography.bodySmall,
+        SectionTitle(tr("榜单 · 热门歌曲", "Charts · Top songs"))
+        Text(tr("Apple Music 台湾热门歌曲，点一首就去搜索", "Top songs on Apple Music Taiwan. Tap one to search for it"), color = Muted, style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
         shown.forEach { song ->
             Row(
@@ -249,12 +254,12 @@ private fun ChartSection(chart: List<ChartSong>, onSearch: (String) -> Unit) {
                     OneLine(song.name)
                     OneLine(song.artist, muted = true)
                 }
-                if (song.isNew(today)) Text("新歌", color = Accent, style = MaterialTheme.typography.labelSmall,
+                if (song.isNew(today)) Text(tr("新歌", "New"), color = Accent, style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.padding(end = 8.dp))
             }
         }
         if (chart.size > CHART_TOP) TextButton(onClick = { open = !open }) {
-            Text(if (open) "收起" else "展开其余 ${chart.size - CHART_TOP} 首")
+            Text(if (open) tr("收起", "Show less") else tr("展开其余 ${chart.size - CHART_TOP} 首", "Show ${chart.size - CHART_TOP} more"))
         }
     }
 }
@@ -262,7 +267,7 @@ private fun ChartSection(chart: List<ChartSong>, onSearch: (String) -> Unit) {
 @Composable
 private fun SuggestionSection(suggestions: List<String>, note: String, onFill: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionTitle("试试这些")
+        SectionTitle(tr("试试这些", "Try these"))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             suggestions.forEach { word ->
                 Box(Modifier.height(36.dp).clip(CircleShape).background(Surface2).clickable { onFill(word) }

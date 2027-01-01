@@ -1,8 +1,10 @@
 package com.wshuai.liyue.player
 
 import android.content.Context
-import com.wshuai.liyue.ai.mostlyChinese
+import com.wshuai.liyue.I18n
+import com.wshuai.liyue.ai.inInterfaceLanguage
 import com.wshuai.liyue.ai.translateLyrics
+import com.wshuai.liyue.tr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -140,7 +142,7 @@ internal fun offsetLabel(offsetMs: Long): String {
     if (offsetMs == 0L) return ""
     val tenths = abs(offsetMs) / 100
     val seconds = if (tenths % 10 == 0L) "${tenths / 10}" else "${tenths / 10}.${tenths % 10}"
-    return (if (offsetMs > 0) "提前 " else "延后 ") + seconds + " 秒"
+    return if (offsetMs > 0) tr("提前 $seconds 秒", "$seconds s early") else tr("延后 $seconds 秒", "$seconds s late")
 }
 
 /** Index of the line being sung at [positionMs], or -1 before the first line or for plain lyrics. */
@@ -284,36 +286,44 @@ internal data class LyricEntry(
     val source: String,
     val text: String,
     val translated: String? = null,
+    /** AI translation into Chinese, one per line. */
     val ai: List<String> = emptyList(),
     /** Chosen or pasted by the listener; automatic matching never replaces it. */
     val manual: Boolean = false,
     /** The listener wants no lyrics for this song. */
     val hidden: Boolean = false,
+    /** AI translation into English. Kept apart from [ai], so each interface language has its own. */
+    val aiEnglish: List<String> = emptyList(),
 )
 
 internal fun encodeEntry(e: LyricEntry): String = JSONObject()
     .put("source", e.source).put("text", e.text).put("translated", e.translated ?: "")
-    .put("ai", JSONArray(e.ai)).put("manual", e.manual).put("hidden", e.hidden).toString()
+    .put("ai", JSONArray(e.ai)).put("aiEnglish", JSONArray(e.aiEnglish)).put("manual", e.manual).put("hidden", e.hidden).toString()
 
 /** Null when [raw] is damaged. */
 internal fun decodeEntry(raw: String): LyricEntry? = try {
     val o = JSONObject(raw)
-    val ai = o.optJSONArray("ai")
+    fun lines(name: String) = o.optJSONArray(name)?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
     LyricEntry(o.getString("source"), o.getString("text"), o.optString("translated").ifBlank { null },
-        (0 until (ai?.length() ?: 0)).map { ai!!.optString(it) }, o.optBoolean("manual"), o.optBoolean("hidden"))
+        lines("ai"), o.optBoolean("manual"), o.optBoolean("hidden"), lines("aiEnglish"))
 } catch (e: Exception) { null }
 
-/** The lines to show, with the source's translation, else the AI one when it still fits the text. */
-internal fun entryLines(e: LyricEntry): List<LyricLine> {
+/**
+ * The lines to show, with the source's translation, else the AI one when it still fits the text.
+ * The source only translates into Chinese, so with an [english] interface only the AI one counts.
+ */
+internal fun entryLines(e: LyricEntry, english: Boolean = I18n.english): List<LyricLine> {
     val lines = parseLrc(e.text)
+    if (english) return if (e.aiEnglish.size != lines.size) lines
+        else lines.mapIndexed { i, line -> line.withTranslation(e.aiEnglish[i]) }
     val merged = e.translated?.let { mergeTranslation(lines, parseLrc(it)) } ?: lines
     if (merged.any { it.translation != null } || e.ai.size != lines.size) return merged
     return lines.mapIndexed { i, line -> line.withTranslation(e.ai[i]) }
 }
 
-/** True when a translation would help: foreign lyrics without one. */
+/** True when a translation would help: lyrics in another language than the interface, without one. */
 internal fun needsTranslation(lines: List<LyricLine>): Boolean =
-    lines.isNotEmpty() && lines.none { it.translation != null } && !mostlyChinese(lines.map { it.text })
+    lines.isNotEmpty() && lines.none { it.translation != null } && !inInterfaceLanguage(lines.map { it.text })
 
 /** Song, singer and a 10-second length bucket, so that a live cut does not share the studio cut's lyrics. */
 internal fun lyricKey(song: String, singer: String, durationMs: Long): String =
@@ -378,6 +388,13 @@ object Lyrics {
     const val LRCLIB = "LRCLIB"
     const val PASTED = "粘贴"
     private const val MAX_TEXT = 200_000
+
+    /** How a saved source is shown; the saved names never change with the interface language. */
+    fun sourceName(source: String): String = when (source) {
+        NETEASE -> tr("网易云", "NetEase")
+        PASTED -> tr("粘贴", "Pasted")
+        else -> source
+    }
 
     private val http = OkHttpClient.Builder().followSslRedirects(false).callTimeout(12, TimeUnit.SECONDS).build()
     /** For a lookup that only improves lyrics already found. */
@@ -489,7 +506,8 @@ object Lyrics {
         if (song.any { it.code > 0x2E80 }) return firstFound(listOf(fromNetease, fromLrclib))
         val found = firstFound(listOf(fromLrclib, fromNetease))
         val entry = found.value ?: return found
-        if (entry.source != LRCLIB || singer.isEmpty() || !needsTranslation(entryLines(entry))) return found
+        // The other side only has Chinese translations, which the English interface does not show.
+        if (I18n.english || entry.source != LRCLIB || singer.isEmpty() || !needsTranslation(entryLines(entry))) return found
         // Same recording with a translation on the other side: use that text, as its time stamps match the translation.
         val better = runCatching { netease(quick, song, singer, singer, durationMs) }.getOrNull()
             ?.takeIf { sameRecording(it, singer, durationMs) }?.entry()
@@ -579,24 +597,28 @@ object Lyrics {
     /** Translates the stored lyrics once and keeps the result; null when that failed. */
     suspend fun translate(ctx: Context, key: String): LyricsResult.Found? {
         val app = ctx.applicationContext
+        val english = I18n.english
+        val id = "$key|$english"
         val job = synchronized(running) {
-            running.getOrPut(key) {
+            running.getOrPut(id) {
                 scope.async {
-                    try { translateNow(app, key) } catch (e: Exception) { null }
-                    finally { synchronized(running) { running.remove(key) } }
+                    try { translateNow(app, key, english) } catch (e: Exception) { null }
+                    finally { synchronized(running) { running.remove(id) } }
                 }
             }
         }
         return job.await()
     }
 
-    private suspend fun translateNow(ctx: Context, key: String): LyricsResult.Found? {
+    private suspend fun translateNow(ctx: Context, key: String, english: Boolean): LyricsResult.Found? {
         val entry = read(ctx, key) ?: return null
-        val lines = entryLines(entry)
+        val lines = entryLines(entry, english)
         if (!needsTranslation(lines)) return result(entry) as? LyricsResult.Found
-        val ai = translateLyrics(lines.map { it.text }) ?: return null
+        val ai = translateLyrics(lines.map { it.text }, english) ?: return null
         // Other lyrics may have been chosen while the model was working.
-        val saved = edit(ctx, key) { old -> if (old != null && old.text == entry.text) old.copy(ai = ai) else old }
+        val saved = edit(ctx, key) { old ->
+            if (old == null || old.text != entry.text) old else if (english) old.copy(aiEnglish = ai) else old.copy(ai = ai)
+        }
         return saved?.takeIf { it.text == entry.text }?.let { result(it) as? LyricsResult.Found }
     }
 }
