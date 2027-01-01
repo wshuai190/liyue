@@ -161,6 +161,23 @@ class DesktopTest {
         assertFalse(SecondSource.refused(java.io.IOException("HTTP Error 403: Forbidden")))
     }
 
+    @Test fun aSongThatIsNotThereIsLookedUpOnce() {
+        val before = SecondSource.searcher
+        var asked = 0
+        try {
+            SecondSource.searcher = { asked++; emptyList() }
+            assertNull(SecondSource.find("https://www.youtube.com/watch?v=notthere001", "Singer - Song", "", 200))
+            val first = asked
+            assertTrue(first > 0)
+            assertNull(SecondSource.find("https://www.youtube.com/watch?v=notthere001", "Singer - Song", "", 200))
+            assertEquals(first, asked)
+            SecondSource.searcher = { listOf(SecondSource.Candidate("Singer - Song", "", 200, "https://www.bilibili.com/video/BV1")) }
+            assertEquals("another song is", "https://www.bilibili.com/video/BV1", SecondSource.find("https://www.youtube.com/watch?v=isthere0001", "Singer - Song", "", 200))
+        } finally {
+            SecondSource.searcher = before
+        }
+    }
+
     @Test fun readsTheOtherSitesSearch() {
         val json = """{"code":0,"data":{"result":[{"type":"video","bvid":"BV1imnd6gEHz","author":"ILLIT","duration":"3:10","title":"<em class=\"keyword\">ILLIT</em> &#x27;You&#39;re&#x27; &amp; co"},{"type":"ketang","duration":"1:00","title":"a course"}]}}"""
         val row = SecondSource.parseSearch(json).single()

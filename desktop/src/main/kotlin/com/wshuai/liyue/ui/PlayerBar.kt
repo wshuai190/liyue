@@ -165,14 +165,17 @@ private fun QueuePanel() {
         TextButton({ ListenRadio.dislikeCurrent(DislikeScope.SONG) }) { Text(tr("不喜欢这首", "Dislike song")) }
         if (radio?.singer != null) TextButton({ ListenRadio.dislikeCurrent(DislikeScope.SINGER) }) { Text(tr("不喜欢这位歌手", "Dislike artist")) }
     }
-    if (s.queue.isEmpty()) return Hint(tr("队列是空的", "The queue is empty"))
+    // Not the whole state, which changes four times a second.
+    val queue = s.queue
+    val at = s.index
+    if (queue.isEmpty()) return Hint(tr("队列是空的", "The queue is empty"))
     ScrollList(Modifier.fillMaxSize().padding(top = 8.dp), list) {
-        itemsIndexed(s.queue, key = { _, e -> e.index }) { i, e ->
-            SongRow(e.title, e.artist, coverKey(e.mediaId), "", i == s.index, { PlayerConnection.skipTo(i) }) { hovered ->
+        itemsIndexed(queue, key = { _, e -> e.index }) { i, e ->
+            SongRow(e.title, e.artist, coverKey(e.mediaId), "", i == at, { PlayerConnection.skipTo(i) }) { hovered ->
                 if (hovered) {
                     Act(Icons.Filled.KeyboardArrowUp, tr("上移", "Move up"), i > 0) { PlayerConnection.move(e.index, -1) }
-                    Act(Icons.Filled.KeyboardArrowDown, tr("下移", "Move down"), i < s.queue.lastIndex) { PlayerConnection.move(e.index, 1) }
-                    if (i != s.index) Act(Icons.Filled.Close, tr("移出队列", "Remove from queue")) { PlayerConnection.removeAt(e.index) }
+                    Act(Icons.Filled.KeyboardArrowDown, tr("下移", "Move down"), i < queue.lastIndex) { PlayerConnection.move(e.index, 1) }
+                    if (i != at) Act(Icons.Filled.Close, tr("移出队列", "Remove from queue")) { PlayerConnection.removeAt(e.index) }
                 }
             }
         }

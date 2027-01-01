@@ -66,6 +66,8 @@ internal object SecondSource {
     private class Song(val title: String, val artist: String, val seconds: Int?)
     private val songs = ConcurrentHashMap<String, Song>()
     private val found = ConcurrentHashMap<String, String>()
+    /** When a song was not there; the same question is not asked twice while one attempt to play it goes through its steps. */
+    private val missed = ConcurrentHashMap<String, Long>()
     private const val SAME_LENGTH_SEC = 25
 
     /**
@@ -119,9 +121,10 @@ internal object SecondSource {
     /** Blocking. Null when nothing there is clearly the same song. */
     fun find(page: String, title: String, artist: String, seconds: Int?): String? {
         found[page]?.let { return it }
+        if (System.currentTimeMillis() - (missed[page] ?: 0) < 5 * 60_000L) return null
         for (words in searches(songNames(title, artist), title)) {
             val rows = try {
-                search(words)
+                searcher(words)
             } catch (e: IOException) {
                 Log.w("SecondSource", "Search failed, asking yt-dlp", e)
                 searchSlowly(words)
@@ -130,6 +133,8 @@ internal object SecondSource {
             Log.i("SecondSource", "$words: ${rows.size} results, chose $chosen")
             if (chosen != null) return chosen.also { found[page] = it }
         }
+        if (missed.size > 2_000) missed.clear()
+        missed[page] = System.currentTimeMillis()
         return null
     }
 
@@ -156,6 +161,9 @@ internal object SecondSource {
             r.body!!.string()
         }
     }
+
+    /** Replaced by tests. */
+    @Volatile internal var searcher: (String) -> List<Candidate> = ::search
 
     private fun search(words: String): List<Candidate> =
         parseSearch(ask("web-interface/search/type", "search_type" to "video", "keyword" to words, "page" to "1"))

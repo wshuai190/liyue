@@ -140,19 +140,20 @@ private fun Start(main: MainViewModel, web: DiscoveryVM, history: List<String>, 
     val radio by ListenRadio.status.collectAsState()
     val radioOn by ListenRadio.active.collectAsState()
     val working by ListenRadio.working.collectAsState()
-    val bulkStatus by BulkDownload.status.collectAsState()
+    val bulkStatus = BulkDownload.status.collectAsState().value
     val finished by DownloadQueue.items.collectAsState()
-    val chart by produceState(Charts.latest) {
+    // Plain values, see ScrollList.
+    val chart = produceState(Charts.latest) {
         withContext(Dispatchers.Default) { while (true) { Charts.load(app) { value = it }; delay(30 * 60_000L) } }
-    }
-    val shelf by produceState(emptyList<LocalTrack>(), library, finished.size) {
+    }.value
+    val shelf = produceState(emptyList<LocalTrack>(), library, finished.size) {
         val songs = library.orEmpty()
         value = withContext(Dispatchers.Default) {
             val refs = songs.map { it.toRef() }
             val lists = smartLists(refs, songs.map { it.dateAdded }, runCatching { PlayStats.load(app) }.getOrDefault(emptyList()), System.currentTimeMillis())
             (lists[SmartKind.RECENT].orEmpty().take(6) + lists[SmartKind.MOST].orEmpty().take(6) + lists[SmartKind.ADDED].orEmpty()).distinct().take(14).map { songs[it] }
         }
-    }
+    }.value
     val today = remember { LocalDate.now() }
     ScrollList(Modifier.fillMaxSize().padding(top = 12.dp)) {
         if (history.isNotEmpty()) item {

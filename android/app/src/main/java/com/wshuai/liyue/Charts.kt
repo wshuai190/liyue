@@ -111,8 +111,9 @@ internal object Charts {
         show(cached(ctx))
         var pause = firstPause
         while (true) {
-            refresh(ctx)?.let(show)
-            if (latest.isNotEmpty()) return
+            refresh(ctx)
+            // Also when another page has loaded it meanwhile, which [refresh] does not report.
+            if (latest.isNotEmpty()) return show(latest)
             delay(pause)
             pause = minOf(pause * 2, RETRY_MS)
         }

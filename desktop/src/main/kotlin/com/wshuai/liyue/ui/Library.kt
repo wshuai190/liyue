@@ -66,7 +66,7 @@ internal fun LibraryScreen(main: MainViewModel) {
     var selected by remember { mutableStateOf(emptySet<Long>()) }
     val all = library ?: return Hint(tr("正在读取曲库…", "Reading your library…"))
     val groups = remember(all, I18n.english) { libraryGroups(all) }
-    val shown by produceState(emptyList<LocalTrack>(), all, filter, group, spec, sort, stars) {
+    val shown = produceState(emptyList<LocalTrack>(), all, filter, group, spec, sort, stars) {
         value = withContext(Dispatchers.Default) {
             val terms = libraryTerms(filter)
             val base = spec?.let { s -> applyFilter(s, all.map { TrackInfo(it.title, it.artist, it.album, it.folder, it.durationMs) }).map(all::get) } ?: all
@@ -77,7 +77,7 @@ internal fun LibraryScreen(main: MainViewModel) {
             val plays = if (sort == LibrarySort.PLAYS) playCounts(rows.map { it.toRef() }, PlayStats.load(app)) else emptyList()
             sortedPositions(rows.map { it.toSortRow() }, sort, Collator.getInstance(Locale.CHINA)::compare, plays).map(rows::get)
         }
-    }
+    }.value
     Column(Modifier.fillMaxSize().padding(start = 20.dp, end = 8.dp)) {
         Heading(tr("曲库", "Library")) {
             Text(tr("${all.size} 首 · ", "${all.size} songs · ") + formatBytes(all.sumOf { it.sizeBytes }), color = Muted, style = MaterialTheme.typography.bodySmall)
@@ -152,7 +152,7 @@ private fun Set<Long>.flip(id: Long) = if (id in this) this - id else this + id
 @Composable
 internal fun PlaylistsScreen(main: MainViewModel) {
     val app = App.instance
-    val lists by PlaylistStore.state.collectAsState()
+    val lists = PlaylistStore.state.collectAsState().value
     val library = main.library.collectAsState().value.orEmpty()
     val currentId by PlayerConnection.currentId.collectAsState()
     var open by remember { mutableStateOf<String?>(null) }

@@ -32,7 +32,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun TasksScreen(main: MainViewModel) {
-    val items by DownloadQueue.items.collectAsState()
+    val items = DownloadQueue.items.collectAsState().value
     val open = items.count { !it.finished }
     val left = items.count { it.interrupted }
     Column(Modifier.fillMaxSize().padding(start = 20.dp, end = 8.dp)) {

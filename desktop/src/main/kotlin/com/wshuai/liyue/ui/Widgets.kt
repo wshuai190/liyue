@@ -175,6 +175,10 @@ internal fun SongRow(
 }
 
 /** A list with the scrollbar a mouse user expects. */
+/**
+ * A list with a scroll bar. What decides its rows has to be read before, not in [content]: a list that reads a state by
+ * itself can miss a change that comes right after it has appeared, and then leaves rows out.
+ */
 @Composable
 internal fun ScrollList(modifier: Modifier = Modifier, state: LazyListState = rememberLazyListState(), content: LazyListScope.() -> Unit) {
     Box(modifier) {

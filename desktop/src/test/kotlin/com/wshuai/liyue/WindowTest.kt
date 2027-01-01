@@ -12,6 +12,7 @@ import com.wshuai.liyue.ui.Notices
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.EncodedImageFormat
@@ -214,6 +215,44 @@ class WindowTest {
             assertTrue(clip.isVideo && clip.durationMs > 60_000)
             ui { PlayerConnection.pause() }
         }
+    }
+
+    /** The chart and the library's songs arrive in any order, also right after a search was closed; no row may be missing. */
+    @Test fun e2_homeIsCompleteHoweverItsPartsArrive() {
+        val before = Charts.source
+        val file = File(App.instance.cacheDir, "chart_tw.json")
+        val chart = """{"feed":{"results":[${(1..25).joinToString(",") { """{"name":"Chart song $it","artistName":"Singer $it"}""" }}]}}"""
+        val found = SearchUi(result = SearchResult("x", (11..30).map { Track("Found $it", "by", 200, "https://www.youtube.com/watch?v=abcdefghi$it") }))
+        fun field(name: String) = MainViewModel::class.java.getDeclaredField(name).apply { isAccessible = true }
+        val rounds = 40
+        val wrong = mutableListOf<Int>()
+        try {
+            repeat(rounds) { round ->
+                val searched = round % 2 == 1
+                Thread.sleep(80)   // what the window before was still loading
+                file.delete()
+                Charts.latest = if (searched) parseChart(chart) else emptyList()
+                Charts.source = { Thread.sleep(round % 12 * 3L); chart }
+                if (searched) {
+                    models.main.query.value = "x"
+                    field("activeQuery").set(models.main, "x")
+                    @Suppress("UNCHECKED_CAST") (field("_search").get(models.main) as MutableStateFlow<SearchUi>).value = found
+                }
+                window {
+                    if (searched) { until("the results are listed") { shows("Found 11") }; onNodeWithContentDescription("Clear").performClick() }
+                    val end = System.currentTimeMillis() + 2_000
+                    fun complete() = runOnUiThread { listOf("Keep listening", "Paper Lanterns", "Top songs", "Chart song 1").all { shows(it) } }
+                    while (!complete() && System.currentTimeMillis() < end) { delay(10); mainClock.advanceTimeByFrame() }
+                    if (!complete()) { wrong += round; shot("failed") }
+                }
+            }
+        } finally {
+            Charts.source = before
+            Charts.latest = emptyList()
+            file.delete()
+            models.main.editQuery("")
+        }
+        assertEquals("rounds of $rounds with rows missing", emptyList<Int>(), wrong)
     }
 
     @Test fun h_onlineRadio() {
