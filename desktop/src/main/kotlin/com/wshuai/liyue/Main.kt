@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.res.painterResource
@@ -29,6 +30,8 @@ import com.wshuai.liyue.ui.*
 import java.awt.Dimension
 import java.io.RandomAccessFile
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 internal enum class Page(private val zh: String, private val en: String, val icon: ImageVector) {
     HOME("发现", "Discover", Icons.Filled.Explore), LIBRARY("曲库", "Library", Icons.Filled.LibraryMusic),
@@ -50,6 +53,8 @@ internal fun LiyueWindow(models: Models, start: Page = Page.HOME) {
     var language by remember { mutableStateOf(0) }
     val notice by Notices.current.collectAsState()
     val tasks by DownloadQueue.items.collectAsState()
+    val focused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(focused, side) { PlayerConnection.calm = !focused && side != Side.LYRICS && side != Side.VIDEO }
     AppTheme {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             key(language) {
@@ -141,7 +146,8 @@ fun main() {
     application {
         val models = remember { Models().also { PlaylistStore.load(app); PlayerConnection.restore(app) } }
         val state = rememberWindowState(width = 1180.dp, height = 780.dp, position = WindowPosition(Alignment.Center))
-        val playing by PlayerConnection.state.collectAsState()
+        // Only the title: the state itself changes four times a second while music plays.
+        val playing by remember { PlayerConnection.state.map { s -> s.current?.title?.takeIf { s.isPlaying } }.distinctUntilChanged() }.collectAsState(null)
         Window(
             onCloseRequest = {
                 SystemControls.close()
@@ -151,7 +157,7 @@ fun main() {
                 exitApplication()
             },
             state = state, icon = painterResource("icon.png"), onKeyEvent = ::shortcut,
-            title = playing.current?.takeIf { playing.isPlaying }?.title ?: tr("里乐", "Liyue"),
+            title = playing ?: tr("里乐", "Liyue"),
         ) {
             LaunchedEffect(Unit) { window.minimumSize = Dimension(960, 600); SystemControls.start(window) }
             LiyueWindow(models)

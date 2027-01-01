@@ -13,7 +13,7 @@ class FormatTest {
         assertEquals(said, 0, p.waitFor())
     }
     private fun ask(file: File, what: String): String =
-        Engine.ffprobe(listOf("-v", "error", "-show_entries", what, "-of", "default=nw=1:nk=1", file.path)).start().inputStream.bufferedReader().readText().trim()
+        Engine.ffprobe(listOf("-v", "error", "-show_entries", what, "-of", "default=nw=1:nk=1", file.path)).start().inputStream.bufferedReader().readText().replace("\r", "").trim()
 
     /** The sound of the test clip with a cover, as yt-dlp leaves a song behind. */
     private fun song(): File {

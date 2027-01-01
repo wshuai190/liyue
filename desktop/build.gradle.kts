@@ -67,9 +67,39 @@ val slimIcons by tasks.registering(Jar::class) {
     includeEmptyDirs = false
 }
 
+// The graphics library for Macs comes for both kinds of processor, and JNA for some twenty systems.
+val system = System.getProperty("os.name").lowercase().let { if ("mac" in it) "darwin" else if ("win" in it) "win32" else "linux" }
+val arm = System.getProperty("os.arch") in setOf("aarch64", "arm64")
+val jna = "net.java.dev.jna:jna:5.19.1"
+val nativeCalls by configurations.creating { isTransitive = false }
+val graphics by configurations.creating
+fun isGraphics(f: File) = f.name.startsWith("skiko-awt-runtime-")
+val slimGraphics by tasks.registering(Zip::class) {
+    val library = provider { graphics.files.single(::isGraphics) }
+    from({ zipTree(library) }) { exclude(if (arm) "*-macos-x64.dylib*" else "*-macos-arm64.dylib*") }
+    // The packaging recognises the library by this name.
+    archiveFileName = provider { library.get().name.replace(".jar", "-slim.jar") }
+    destinationDirectory = layout.buildDirectory.dir("slim")
+}
+val slimNativeCalls by tasks.registering(Zip::class) {
+    from({ nativeCalls.map { zipTree(it) } }) {
+        val own = "com/sun/jna/$system-${if (arm) "aarch64" else "x86-64"}/"
+        exclude { f -> !f.isDirectory && Regex("com/sun/jna/[a-z0-9]+(-[a-z0-9_]+)+/.*").matches(f.path) && !f.path.startsWith(own) }
+    }
+    includeEmptyDirs = false
+    archiveFileName = "jna.jar"
+    destinationDirectory = layout.buildDirectory.dir("slim")
+}
+listOf(configurations.runtimeClasspath, configurations.testRuntimeClasspath).forEach {
+    val name = mapOf("darwin" to "macos", "win32" to "windows").getOrDefault(system, "linux")
+    it { exclude(group = "org.jetbrains.skiko", module = "skiko-awt-runtime-$name-${if (arm) "arm64" else "x64"}") }
+}
+
 dependencies {
     iconLibrary(allIcons)
     implementation(compose.desktop.currentOs)
+    graphics(compose.desktop.currentOs)
+    runtimeOnly(files(slimGraphics))
     implementation(compose.material3)
     // Thousands of icons, of which the app contains the few it uses, see slimIcons.
     implementation("org.jetbrains.compose.material:material-icons-core:1.7.3")
@@ -80,7 +110,10 @@ dependencies {
     implementation("com.mpatric:mp3agic:0.9.1")
     implementation("org.json:json:20240303")
     // Media keys and the system's player panel: native calls on macOS and Windows, D-Bus on Linux.
-    implementation("net.java.dev.jna:jna:5.19.1")
+    compileOnly(jna)
+    testCompileOnly(jna)
+    nativeCalls(jna)
+    runtimeOnly(files(slimNativeCalls))
     implementation("com.github.hypfvieh:dbus-java-core:5.2.2")
     implementation("com.github.hypfvieh:dbus-java-transport-native-unixsocket:5.2.2")
     testImplementation("junit:junit:4.13.2")
@@ -130,7 +163,8 @@ val platform = run {
 fun Task.slimPython(dir: File, arch: String) {
     val inner = File(dir, "_internal")
     if (File(inner, "Python").isFile) File(inner, "Python.framework").deleteRecursively()
-    dir.walk().filter { it.isFile }.toList().forEach { f ->
+    // Not the program itself: its Python code follows after both halves, where only one of them would keep it.
+    inner.walk().filter { it.isFile }.toList().forEach { f ->
         fun run(vararg command: String): Boolean = ProcessBuilder(*command).redirectErrorStream(true).start().let { it.inputStream.readBytes(); it.waitFor() == 0 }
         val thin = File(f.path + ".thin")
         // lipo fails for anything that is not such a double file, which then stays as it is.

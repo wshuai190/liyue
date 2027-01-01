@@ -144,12 +144,15 @@ object PlayerConnection {
 
     // ------------------------------------------------------------------ life
 
+    /** Set while nobody looks at the window: the position then moves once a second, which saves drawing. */
+    @Volatile var calm = false
+
     @Suppress("UNUSED_PARAMETER")
     fun connect(ctx: Context) {
         if (ticker != null) return
         ticker = scope.launch {
             while (true) {
-                delay(250)
+                delay(if (calm) 1_000 else 250)
                 if (sound != null) { publish(); prepareNext() }
                 if (_state.value.isPlaying && System.currentTimeMillis() - savedAt > 5_000) save()
             }
