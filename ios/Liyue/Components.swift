@@ -80,7 +80,7 @@ struct TrackRow: View {
                             if let v = versionOf(track.title), v != .mv {
                                 Text(v.label).font(.caption2).padding(.horizontal, 5).padding(.vertical, 1).background(.white.opacity(0.12), in: Capsule())
                             }
-                            Text(detail ?? [track.artist, clock(Double(track.seconds))].filter { !$0.isEmpty }.joined(separator: " · "))
+                            Text(detail ?? [track.site ?? "", track.artist, clock(Double(track.seconds))].filter { !$0.isEmpty }.joined(separator: " · "))
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }

@@ -133,7 +133,7 @@ enum SecondSource {
     static func spare(_ track: Track, search: (String) async throws -> [SoundCloud.Song] = { try await SoundCloud.search($0) }) async -> SoundCloud.Song? {
         for words in searches(songNames(track.title, track.artist), track.title) {
             guard let songs = try? await search(words) else { return nil }
-            let rows = songs.filter { $0.sounds.contains { !$0.mp3 } }.map { s in
+            let rows = songs.map { s in
                 Candidate(title: s.artist.isEmpty || s.title.contains(s.artist) ? s.title : s.title + " " + s.artist, uploader: s.uploader, seconds: s.seconds, id: s.page)
             }
             if let page = pick(rows, title: track.title, artist: track.artist, seconds: track.seconds > 0 ? track.seconds : nil, exact: true) { return songs.first { $0.page == page } }
@@ -145,7 +145,7 @@ enum SecondSource {
 
     /// Addresses of the song's best sound there, the most promising first; none when nothing there is clearly the same song.
     static func sounds(for track: Track) async -> [URL] {
-        guard let id = await find(track), let list = try? await ask("player/pagelist", ["bvid": id]),
+        guard let id = track.onBilibili ? track.id : await find(track), let list = try? await ask("player/pagelist", ["bvid": id]),
               let part = ((list["data"] as? [[String: Any]])?.first?["cid"] as? NSNumber)?.int64Value, part > 0,
               let answer = try? await ask("player/playurl", ["bvid": id, "cid": "\(part)", "fnval": "16"]) else { return [] }
         return parseSounds(answer, avoiding: await memory.avoided)
@@ -279,9 +279,25 @@ enum SecondSource {
         return o
     }
 
-    static func search(_ words: String) async throws -> [Candidate] {
-        try parseSearch(try await ask("web-interface/search/type", ["search_type": "video", "keyword": words, "page": "1"]))
+    static func search(_ words: String) async throws -> [Candidate] { try parseSearch(try await listing(words)) }
+    private static func listing(_ words: String) async throws -> [String: Any] {
+        try await ask("web-interface/search/type", ["search_type": "video", "keyword": words, "page": "1"])
     }
+
+    /// What the site's own search shows for some words, as songs.
+    static func tracks(_ words: String) async throws -> [Track] { try tracks(in: try await listing(words)) }
+    static func tracks(in answer: [String: Any]) throws -> [Track] {
+        var pictures: [String: URL] = [:]
+        for o in (answer["data"] as? [String: Any])?["result"] as? [[String: Any]] ?? [] {
+            guard let id = o["bvid"] as? String, let pic = o["pic"] as? String else { continue }
+            let secure = pic.hasPrefix("//") ? "https:" + pic : pic.replacingOccurrences(of: "http://", with: "https://")
+            // The picture as uploaded can be several megabytes large.
+            pictures[id] = URL(string: secure + "@480w_270h_1c.jpg").flatMap { $0.scheme == "https" ? $0 : nil }
+        }
+        return try parseSearch(answer).map { Track(id: $0.id, title: $0.title, artist: $0.uploader, seconds: $0.seconds, picture: pictures[$0.id]) }
+    }
+    /// Sheet music, lessons, reactions and the like, which only bear the name of a song.
+    static func isTalk(_ title: String) -> Bool { talk.found(in: title) }
 
     static func parseSearch(_ data: Data) throws -> [Candidate] { try parseSearch(try object(data)) }
 

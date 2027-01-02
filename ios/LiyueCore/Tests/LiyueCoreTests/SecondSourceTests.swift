@@ -107,13 +107,40 @@ final class SecondSourceTests: XCTestCase {
     func testOnlyWhatAVisitorHearsInFullIsUsed() throws {
         func sound(_ preset: String, _ kind: String = "hls") -> String { #"{"url":"https://api-v2.soundcloud.com/media/\#(preset)","preset":"\#(preset)","snipped":false,"format":{"protocol":"\#(kind)"}}"# }
         func song(_ name: String, _ policy: String, _ duration: Int, _ full: Int, _ sounds: String...) -> String {
-            #"{"title":"\#(name)","duration":\#(duration),"full_duration":\#(full),"policy":"\#(policy)","permalink_url":"https://soundcloud.com/someone/\#(name)?in=x","track_authorization":"pass","user":{"username":"Someone"},"media":{"transcodings":[\#(sounds.joined(separator: ","))]}}"#
+            #"{"id":7,"artwork_url":"https://i1.sndcdn.com/a-large.jpg","title":"\#(name)","duration":\#(duration),"full_duration":\#(full),"policy":"\#(policy)","permalink_url":"https://soundcloud.com/someone/\#(name)?in=x","track_authorization":"pass","user":{"username":"Someone"},"media":{"transcodings":[\#(sounds.joined(separator: ","))]}}"#
         }
         let rows = [song("good", "MONETIZE", 200_000, 200_000, sound("mp3_0_0"), sound("aac_96k"), sound("aac_160k"), sound("abr_sq")), song("preview", "SNIP", 30_000, 295_000, sound("aac_160k")),
                     song("short", "ALLOW", 30_000, 295_000, sound("aac_160k")), song("protected", "MONETIZE", 200_000, 200_000, sound("aac_160k", "cbc-encrypted-hls"))]
         let songs = try SoundCloud.read(Data(#"{"collection":[\#(rows.joined(separator: ","))]}"#.utf8))
         XCTAssertEqual(songs.map(\.title), ["good"]); XCTAssertEqual(songs[0].sounds.map(\.kbps), [160, 96, 128]); XCTAssertEqual(songs[0].page, "https://soundcloud.com/someone/good")
+        let track = songs[0].track
+        XCTAssertEqual(track.id, "sc~7"); XCTAssertEqual(track.site, "SoundCloud"); XCTAssertEqual(track.page.absoluteString, "https://soundcloud.com/someone/good")
+        XCTAssertEqual(track.artwork?.absoluteString, "https://i1.sndcdn.com/a-t500x500.jpg"); XCTAssertEqual(track.artist, "Someone")
         XCTAssertThrowsError(try SoundCloud.read(Data("<html>".utf8)))
+    }
+
+    func testSongsOfOtherSites() throws {
+        let old = try JSONDecoder().decode(Track.self, from: Data(#"{"id":"abcdefghijk","title":"t","artist":"a","seconds":5}"#.utf8))
+        XCTAssertNil(old.site, "saved by an earlier version"); XCTAssertEqual(old.page.absoluteString, "https://www.youtube.com/watch?v=abcdefghijk")
+        let answer: [String: Any] = ["code": 0, "data": ["result": [["bvid": "BV1imnd6gEHz", "author": "ILLIT", "duration": "3:10", "title": "x", "pic": "//i0.hdslb.com/a.jpg"]]]]
+        let found = try SecondSource.tracks(in: answer)
+        XCTAssertEqual(found.map(\.page.absoluteString), ["https://www.bilibili.com/video/BV1imnd6gEHz"])
+        XCTAssertEqual(found[0].artwork?.absoluteString, "https://i0.hdslb.com/a.jpg@480w_270h_1c.jpg"); XCTAssertEqual(found[0].seconds, 190)
+    }
+
+    func testAllSitesAreAskedAtOnce() async throws {
+        func t(_ id: String, _ n: Int) -> Track { Track(id: id == "s" ? "sc~\(n)" : id == "b" ? "BV" + String(format: "%010d", n) : "youtube" + String(format: "%04d", n), title: "Singer Song \(n)", artist: "", seconds: 200) }
+        typealias Site = @Sendable (String) async throws -> [Track]
+        let y: Site = { _ in (1...4).map { t("y", $0) } }, b: Site = { _ in (1...12).map { t("b", $0) } }, s: Site = { _ in [t("s", 1)] }
+        let slow: Site = { _ in try await Task.sleep(nanoseconds: 5_000_000_000); return [t("s", 1)] }, down: Site = { _ in throw LiyueError("down") }
+        let all = try await Search.everywhere("Singer Song", refusing: false, sites: [y, b, s])
+        XCTAssertEqual(all.prefix(4).map(\.onBilibili), [false, false, true, false]); XCTAssertEqual(all.filter(\.onBilibili).count, 8); XCTAssertEqual(all.last?.id, "sc~1", "of equals the last")
+        let first = try await Search.everywhere("Singer Song", refusing: true, sites: [y, b, s])
+        XCTAssertTrue(first.prefix(8).allSatisfy(\.onBilibili), "what can be heard now goes first")
+        let began = Date(), without = try await Search.everywhere("Singer Song", refusing: false, grace: 0.2, sites: [y, b, slow])
+        XCTAssertLessThan(-began.timeIntervalSinceNow, 3); XCTAssertEqual(without.count, 12)
+        let some = try await Search.everywhere("Singer Song", refusing: false, sites: [down, b, down]); XCTAssertEqual(some.count, 8)
+        do { _ = try await Search.everywhere("Singer Song", refusing: false, sites: [down, down, down]); XCTFail("nothing answered") } catch { XCTAssertEqual(error.localizedDescription, "down") }
     }
 
     func testReadsAListOfParts() throws {

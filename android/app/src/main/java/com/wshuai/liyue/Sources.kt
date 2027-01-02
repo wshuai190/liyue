@@ -59,8 +59,7 @@ object Sources {
      * Asks all sites at once. The first list has what came in time; what comes later is added below it, so that
      * nothing moves under a finger. Fails only when no site has anything to show.
      */
-    fun everywhere(words: String): Flow<SearchResult> = channelFlow {
-        val refused = SecondSource.refusing()
+    fun everywhere(words: String, refused: Boolean = SecondSource.refusing()): Flow<SearchResult> = channelFlow {
         val asked = sites.map { site -> async(Dispatchers.IO) { runCatching { runInterruptible { site(words) } } } }
         // While YouTube refuses, what can be heard at once matters more than its own list.
         asked[if (refused) 1 else 0].await()

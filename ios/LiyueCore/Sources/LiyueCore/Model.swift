@@ -12,19 +12,27 @@ public enum Language {
 /// `zh` or `en`, by the current interface language.
 public func tr(_ zh: String, _ en: String) -> String { Language.english ? en : zh }
 
-/// One song, online or saved. `id` is the YouTube video id.
+/// One song, online or saved. `id` is the YouTube video id, "BV…" for a Bilibili video, or "sc~" and a number for a song on SoundCloud.
 public struct Track: Identifiable, Hashable, Codable, Sendable {
     public let id: String
     public var title: String
     public var artist: String
     public var seconds: Int
+    /// Only for the sites where neither follows from the id.
+    public var picture: URL?
+    public var link: URL?
 
-    public init(id: String, title: String, artist: String, seconds: Int) {
-        self.id = id; self.title = title; self.artist = artist; self.seconds = seconds
+    public init(id: String, title: String, artist: String, seconds: Int, picture: URL? = nil, link: URL? = nil) {
+        self.id = id; self.title = title; self.artist = artist; self.seconds = seconds; self.picture = picture; self.link = link
     }
-    public var artwork: URL? { URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg") }
-    public var largeArtwork: URL? { URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg") }
-    public var page: URL { URL(string: "https://www.youtube.com/watch?v=\(id)")! }
+    public var onBilibili: Bool { id.count == 12 && id.hasPrefix("BV") }
+    public var onSoundCloud: Bool { id.hasPrefix("sc~") }
+    private var onYouTube: Bool { !onBilibili && !onSoundCloud }
+    public var artwork: URL? { onYouTube ? URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg") : picture }
+    public var largeArtwork: URL? { onYouTube ? URL(string: "https://i.ytimg.com/vi/\(id)/hqdefault.jpg") : picture }
+    public var page: URL { link ?? URL(string: onBilibili ? "https://www.bilibili.com/video/\(id)" : "https://www.youtube.com/watch?v=\(id)")! }
+    /// The site it comes from, where that is not YouTube.
+    public var site: String? { onBilibili ? tr("哔哩哔哩", "Bilibili") : onSoundCloud ? "SoundCloud" : nil }
 }
 
 public struct LiyueError: LocalizedError, Equatable, Sendable {

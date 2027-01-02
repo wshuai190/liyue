@@ -47,9 +47,38 @@ public enum Search {
             YouTubeSound.prepare(id)
             return [parse(try await ask(id)).first { $0.id == id } ?? Track(id: id, title: id, artist: "YouTube", seconds: 0)]
         }
-        let found = ranked(parse(try await ask(query)), for: query)
-        if let first = found.first { YouTubeSound.prepare(first.id) }
+        let refusing = await SecondSource.refusing
+        let found = try await everywhere(query, refusing: refusing)
+        if let first = found.first(where: { $0.site == nil }), !refusing { YouTubeSound.prepare(first.id) }
         return found
+    }
+
+    /// Asks all sites at once, and does not wait long for the two that matter less.
+    static func everywhere(_ query: String, refusing: Bool, grace: TimeInterval = 0.7,
+                           sites: [@Sendable (String) async throws -> [Track]] = [{ parse(try await ask($0)) }, { try await SecondSource.tracks($0) }, { try await SoundCloud.search($0).map(\.track) }]) async throws -> [Track] {
+        let asked = sites.map { site in Task { try await site(query) } }
+        return try await withTaskCancellationHandler {
+            // While YouTube refuses, what can be heard at once matters more than its own list.
+            _ = await asked[refusing ? 1 : 0].result
+            let late = Task { try await Task.sleep(nanoseconds: UInt64(grace * 1_000_000_000)); asked.forEach { $0.cancel() } }
+            var lists: [[Track]] = [], failure: Error?
+            for a in asked { do { lists.append(try await a.value) } catch { failure = failure ?? error; lists.append([]) } }
+            late.cancel()
+            try Task.checkCancellation()
+            let meant = SecondSource.isTalk(query)
+            for i in 1..<lists.count { lists[i] = Array(ranked(lists[i].filter { (45...1_800).contains($0.seconds) && (meant || !SecondSource.isTalk($0.title)) }, for: query).prefix(8)) }
+            let all = mixed(lists, refusing ? [1, 2, 1] : [2, 1, 1])
+            if all.isEmpty, let failure { throw failure }
+            // Anyone puts up anything on SoundCloud; and what YouTube does not play now is no use at the top.
+            return ranked(all, for: query) { $0.onSoundCloud || refusing && $0.site == nil }
+        } onCancel: { asked.forEach { $0.cancel() } }
+    }
+
+    /// Takes so many songs from each list in turn, so that every site shows up near the top.
+    static func mixed(_ lists: [[Track]], _ shares: [Int]) -> [Track] {
+        var rest = lists.map { $0[...] }, out: [Track] = []
+        while rest.contains(where: { !$0.isEmpty }) { for i in rest.indices { out += rest[i].prefix(shares[i]); rest[i] = rest[i].dropFirst(shares[i]) } }
+        return out
     }
 
     /// One page of about twenty results, unranked, and what asks for the page after it.

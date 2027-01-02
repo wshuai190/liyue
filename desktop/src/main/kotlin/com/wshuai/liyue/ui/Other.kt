@@ -110,7 +110,7 @@ internal fun StatsScreen(main: MainViewModel) {
                 SongRow(r.track.title, r.track.artist, t?.id?.toString(), playsText(r.plays), t != null && currentId == t.id.toString(),
                     { if (t != null) main.play(listOf(t)) else Notices.show(tr("这首歌已经不在曲库里", "This song is not in the library any more")) },
                     leading = { Text("${i + 1}", Modifier.width(30.dp), color = Muted, style = MaterialTheme.typography.titleSmall) },
-                    menu = t?.let { { songChoices(it) { doomed -> deleting = listOf(doomed) } } })
+                    menu = t?.let { { songChoices(it, main::lookFor) { doomed -> deleting = listOf(doomed) } } })
             }
             if (s.topSingers.isNotEmpty()) { item { Heading(tr("最常听的歌手", "Top artists")) }; items(s.topSingers) { r -> RankLine(r.name, r.plays) } }
             if (s.topWorks.isNotEmpty()) { item { Heading(tr("最常听的作品", "Top shows")) }; items(s.topWorks) { r -> RankLine(r.name, r.plays) } }

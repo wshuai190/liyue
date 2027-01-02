@@ -164,8 +164,9 @@ object PlayerConnection {
         connect(ctx)
         Equalizer.load(ctx)
         StreamCache.clearParts(ctx)
-        StreamResolver.onSecondSource = {
-            com.wshuai.liyue.ui.Notices.show(tr("YouTube 暂时不放行，已改放哔哩哔哩的同一首", "YouTube refused; playing the same song from Bilibili"))
+        StreamResolver.onSecondSource = { page ->
+            val site = com.wshuai.liyue.Track("", url = SecondSource.known(page)).site
+            com.wshuai.liyue.ui.Notices.show(tr("YouTube 暂时不放行，已改放${site}的同一首", "YouTube refused; playing the same song from $site"))
         }
         val saved = PlayerPrefs.load(ctx) ?: return
         queue.set(saved.queue.map { PlayQueue.Item(it.mediaId, it.title, it.artist) }, saved.index, saved.shuffle)
