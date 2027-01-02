@@ -63,8 +63,29 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: "ffmpeg-${{ matrix.target }}", path: "out/*.zip", if-no-files-found: error }
 
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        parts: [linux-x64, android-arm64]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq nasm pkg-config zlib1g-dev libssl-dev ffmpeg
+      - name: Build with what ${{ matrix.parts }} gets
+        run: PARTS=${{ matrix.parts }} engine/ffmpeg/build.sh linux-x64 out
+      - name: Every kind of download
+        run: |
+          curl -fsSL -o yt-dlp https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp
+          echo "64dc23fcd1838b1c085d20b4e60c63add7d8847f93348f58f28dc91ddf9a07cf  yt-dlp" | sha256sum -c -
+          python3 engine/ffmpeg/check.py yt-dlp out/linux-x64
+
   publish:
-    needs: build
+    needs: [build, check]
     if: inputs.tag != ''
     runs-on: ubuntu-latest
     permissions:

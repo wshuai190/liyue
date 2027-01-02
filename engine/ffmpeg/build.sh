@@ -50,11 +50,13 @@ if [ -n "${bin:-}" ]; then export AR=$bin/llvm-ar RANLIB=$bin/llvm-ranlib; fi
   make install >/dev/null 2>&1)
 
 protocols=file,pipe,data,crypto,http,tcp,hls,concat
-decoders=aac,aac_latm,mp3float,mp3,opus,vorbis,flac,alac,ac3,eac3,wmav2,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_f32le,pcm_u8,mjpeg,png,webp,vp8,bmp,gif
+decoders=aac,aac_latm,mp3float,mp3,opus,vorbis,flac,alac,ac3,eac3,wmav2,pcm_s16le,pcm_s16be,pcm_s24le,pcm_s24be,pcm_s32le,pcm_f32le,pcm_u8,mjpeg,png,webp,vp8,vp9,bmp,gif
 filters=aresample,aformat,anull,atempo,loudnorm,volume,atrim,asetpts,scale,format,null,fps,crop,copy,trim,setpts,transpose,hflip,vflip
-case $target in
-  android-*) ;;   # The app plays with Android's own decoders and yt-dlp does the downloading.
-  *) protocols=$protocols,https,tls,udp; decoders=$decoders,h264,hevc,vp9,mpeg4 ;;
+case ${PARTS:-$target} in   # PARTS: another system's selection, to try it out here
+  # The app plays with Android's own decoders and yt-dlp does the downloading. VP9 is there for all: without
+  # its decoder FFmpeg does not know what it puts into an MP4, and the file cannot be opened.
+  android-*) ;;
+  *) protocols=$protocols,https,tls,udp; decoders=$decoders,h264,hevc,mpeg4 ;;
 esac
 cd ffmpeg-$ffmpeg
 ./configure --prefix="$prefix" "${opts[@]}" \
@@ -63,10 +65,10 @@ cd ffmpeg-$ffmpeg
   --extra-cflags="$cflags -I$prefix/include" --extra-ldflags="$ldflags -L$prefix/lib" --pkg-config-flags=--static \
   --enable-protocol=$protocols --enable-decoder=$decoders --enable-filter=$filters \
   --enable-encoder=libmp3lame,aac,pcm_s16le,mjpeg,png,rawvideo \
-  --enable-demuxer=mov,matroska,mp3,aac,flac,ogg,wav,aiff,ac3,eac3,asf,flv,hls,mpegts,concat,ffmetadata,image2,image2pipe,image_jpeg_pipe,image_png_pipe,image_webp_pipe,pcm_s16le \
+  --enable-demuxer=gif,mov,matroska,mp3,aac,flac,ogg,wav,aiff,ac3,eac3,asf,flv,hls,mpegts,concat,ffmetadata,image2,image2pipe,image_jpeg_pipe,image_png_pipe,image_webp_pipe,pcm_s16le \
   --enable-muxer=mp3,mp4,mov,ipod,matroska,matroska_audio,webm,ogg,opus,adts,flac,wav,pcm_s16le,rawvideo,image2,image2pipe,mjpeg,ffmetadata,null,mpegts \
-  --enable-parser=aac,aac_latm,ac3,av1,flac,h264,hevc,mjpeg,mpeg4video,mpegaudio,opus,png,vorbis,vp8,vp9,webp \
-  --enable-bsf=aac_adtstoasc,av1_frame_merge,extract_extradata,h264_mp4toannexb,hevc_mp4toannexb,null,opus_metadata,setts,vp9_superframe,vp9_superframe_split \
+  --enable-parser=aac,aac_latm,ac3,av1,flac,gif,h264,hevc,mjpeg,mpeg4video,mpegaudio,opus,png,vorbis,vp8,vp9,webp \
+  --enable-bsf=aac_adtstoasc,av1_frame_merge,extract_extradata,h264_mp4toannexb,hevc_mp4toannexb,mjpeg2jpeg,null,opus_metadata,setts,vp9_superframe,vp9_superframe_split \
   >configure.log 2>&1 || { tail -40 configure.log; tail -40 ffbuild/config.log; exit 1; }
 # The programs look for their libraries next to themselves. Written here, because configure, make and
 # the shell would each replace the $ of $ORIGIN.
