@@ -47,7 +47,7 @@ The apps are not signed with a paid developer certificate, so each system asks f
 - **Instant playback.** Results play at once, without downloading first. What you have heard is kept in a cache and plays again offline.
 - **Radio.** An endless stream of new songs, chosen from the artists and shows you listen to, without repeats for 30 days.
 - **Several sources.** YouTube, Bilibili and SoundCloud are searched together. When YouTube refuses your network, Liyue uses the same recording from one of the others.
-- **Your playlists from other services.** Paste a link to a playlist, album or song of NetEase Cloud Music, QQ Music, Kugou, Kuwo, Migu, Qishui, Apple Music, Spotify or Deezer. Liyue reads the names and plays or saves each song from a site where it can be heard for free.
+- **Your playlists from other services.** Paste a link to a playlist, album or song of NetEase Cloud Music, QQ Music, Kugou, Kuwo, Migu, Qishui, Apple Music, Spotify, TIDAL or Deezer. Liyue reads the names and plays or saves each song from a site where it can be heard for free.
 - **A menu for every song.** Press and hold a song anywhere to play it next, queue it, save it, share it or find more by the same artist.
 
 ### Keep

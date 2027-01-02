@@ -94,4 +94,15 @@ final class CataloguesTests: XCTestCase {
         for _ in 0..<100 { now += await pace.turn(at: now) }
         XCTAssertGreaterThanOrEqual(now.timeIntervalSince(began) / 100, 12, "no more than some 300 an hour")
     }
+
+    func testTidalKKBOXAndMelon() {
+        let page = "<h1 class=\"media-album\" title=\"Album: Discovery\"><a href=\"https://tidal.com/artist/8847\" target=\"_blank\">Daft Punk</a></h1><img src=\"https://resources.tidal.com/images/7d3b9810/5634/80x80.jpg\"><list-item product-id=\"1550546\" product-type=\"track\" > <span slot=\"title\">One More Time</span> <span slot=\"artist\"></span> <time slot=\"duration\">5:20</time> </list-item>\n<list-item product-id=\"2\" product-type=\"track\" ><span slot=\"title\">Rock &amp; Roll</span> <span slot=\"artist\"><a href=\"https://tidal.com/artist/1\">KAROL G</a><a href=\"https://tidal.com/artist/2\">Judeline</a></span> <time slot=\"duration\">1:00</time> </list-item>"
+        let songs = Catalogues.tidal(page)
+        XCTAssertEqual(songs.map(\.title), ["One More Time", "Rock & Roll"]); XCTAssertEqual(songs.map(\.artist), ["Daft Punk", "KAROL G, Judeline"]); XCTAssertEqual(songs.map(\.seconds), [320, 60])
+        XCTAssertEqual(songs[0].id, "td~1550546"); XCTAssertEqual(songs[0].picture?.absoluteString, "https://resources.tidal.com/images/7d3b9810/5634/320x320.jpg")
+        let kk = Catalogues.kkbox(.init(["song_id": "GptIJ2y--IKc1ewMvC", "song_name": "甲乙丙丁Strangers", "artist_name": "李佳薇 (Jess Lee)", "song_url": "https://www.kkbox.com/tw/tc/song/GptIJ2y--IKc1ewMvC", "cover_image": ["normal": "https://i.kfs.io/a.jpg"]]))
+        XCTAssertEqual(kk?.id, "kk~GptIJ2y--IKc1ewMvC"); XCTAssertEqual(kk?.site, "KKBOX"); XCTAssertEqual(kk?.seconds, 0)
+        let melon = Catalogues.melon("<tr class=\"lst50\" data-song-no=\"602290711\"><img src=\"https://cdnimg.melon.co.kr/a_500.jpg?x\"/><div class=\"ellipsis rank01\"><span><a href=\"x\">Song</a></span></div><div class=\"ellipsis rank02\"><a href=\"y\">머무르</a></div></tr>")
+        XCTAssertEqual(melon.map(\.title), ["Song"]); XCTAssertEqual(melon.first?.artist, "머무르"); XCTAssertEqual(melon.first?.picture?.absoluteString, "https://cdnimg.melon.co.kr/a_500.jpg")
+    }
 }

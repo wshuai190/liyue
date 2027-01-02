@@ -22,6 +22,9 @@ public enum Catalogues {
          (tr("网易云飙升榜", "NetEase rising songs"), "https://music.163.com/playlist?id=19723756"),
          (tr("QQ 热歌榜", "QQ hot songs"), "https://y.qq.com/n/ryqq/toplist/26"),
          (tr("QQ 新歌榜", "QQ new songs"), "https://y.qq.com/n/ryqq/toplist/27"),
+         (tr("KKBOX 华语日榜", "KKBOX Mandarin"), "https://kma.kkbox.com/charts/daily/song?lang=tc&terr=tw&cate=297"),
+         (tr("Melon 韩国榜", "Melon top 100"), "https://www.melon.com/chart/index.htm"),
+         (tr("Spotify 全球榜", "Spotify global top 50"), "https://open.spotify.com/playlist/37i9dQZEVXbMDoHDwVN2tF"),
          (tr("酷狗 TOP500", "Kugou top 500"), "https://www.kugou.com/yy/rank/home/1-8888.html"),
          (tr("酷我热歌榜", "Kuwo hot songs"), "https://www.kuwo.cn/rankList/16")]
     }
@@ -30,6 +33,7 @@ public enum Catalogues {
     private static let services: [String: (zh: String, en: String)] = [
         "ne": ("网易云音乐", "NetEase"), "qq": ("QQ 音乐", "QQ Music"), "kg": ("酷狗音乐", "Kugou"), "kw": ("酷我音乐", "Kuwo"), "mg": ("咪咕音乐", "Migu"),
         "qs": ("汽水音乐", "Qishui"), "am": ("Apple Music", "Apple Music"), "dz": ("Deezer", "Deezer"), "sp": ("Spotify", "Spotify"),
+        "td": ("TIDAL", "TIDAL"), "kk": ("KKBOX", "KKBOX"), "ml": ("Melon", "Melon"),
     ]
     /// The service that an id belongs to, if its song is only named.
     static func service(_ id: String) -> String? {
@@ -92,7 +96,7 @@ public enum Catalogues {
         // ---- Kugou: a list shared from the app, a public list, a chart, a song. Its site shows a visitor only the first songs of a list.
         Loader(code: "kg", link: Rx("kugou\\.com/share/zlist\\.html\\?(\\S+)")) { m in
             let o = try await object("https://m3ws.kugou.com/zlist/list?\(m[1])&json=&pagesize=300&page=1&token=", kugouHome), about = o.list("info").first
-            return kugou(about?.str("name") ?? "", of: about?.int("count") ?? 0, o.obj("list").list("info"))
+            return kugou(about?.str("name") ?? "", of: 0, o.obj("list").list("info"))
         },
         Loader(code: "kg", link: Rx("kugou\\.com/songlist/(gcid_[A-Za-z0-9]+)")) { m in
             let page = try await text("https://m.kugou.com/songlist/\(m[1])/", kugouHome, phone)
@@ -149,6 +153,21 @@ public enum Catalogues {
         Loader(code: "am", link: Rx("music\\.apple\\.com/\\w\\w/(?:album|playlist)/[^\\s?#]+")) { m in
             apple(try await text("https://" + m[0], appleHome))
         },
+        // ---- TIDAL, from the player it offers for other people's pages
+        Loader(code: "td", link: Rx("tidal\\.com/(?:browse/)?(track|album|playlist)/([\\w-]+)")) { m in
+            let page = try await text("https://embed.tidal.com/\(m[1])s/\(m[2])", tidalHome)
+            let name = plain(Rx("<h1 class=\"media-\\w+\" title=\"\\w+: ([^\"]*)\"").first(in: page)?.groups[1] ?? "")
+            guard m[1] == "track" else { return list(name, tidal(page)) }
+            return one(named("td", m[2], name, tidalSingers(page), 0, tidalPicture(page), tidalHome + "track/" + m[2]))
+        },
+        // ---- Charts of KKBOX (Taiwan) and Melon (Korea). Neither says how long a song is.
+        Loader(code: "kk", link: Rx("kma\\.kkbox\\.com/charts/\\S*?cate(?:gory)?=(\\d+)")) { m in
+            let o = try await object("https://kma.kkbox.com/charts/api/v1/daily?lang=tc&limit=50&terr=tw&type=song&category=" + m[1], "https://kma.kkbox.com/")
+            return list(tr("KKBOX 日榜", "KKBOX daily chart"), o.obj("data").obj("charts").list("song").compactMap(kkbox))
+        },
+        Loader(code: "ml", link: Rx("www\\.melon\\.com/chart/\\S*")) { m in
+            list(tr("Melon 榜单", "Melon chart"), melon(try await text("https://" + m[0], "https://www.melon.com/")))
+        },
         // ---- Deezer
         Loader(code: "dz", link: Rx("deezer\\.com/(?:\\w\\w/)?(track|album|playlist)/(\\d+)")) { m in
             let o = try await object("https://api.deezer.com/\(m[1])/\(m[2])", deezerHome)
@@ -161,13 +180,13 @@ public enum Catalogues {
     ]
 
     private static let netEaseHome = "https://music.163.com/", qqHome = "https://y.qq.com/", kugouHome = "https://www.kugou.com/", kuwoHome = "https://www.kuwo.cn/", miguHome = "https://music.migu.cn/",
-                       qishuiHome = "https://music.douyin.com/qishui/", appleHome = "https://music.apple.com/", deezerHome = "https://www.deezer.com/"
+                       qishuiHome = "https://music.douyin.com/qishui/", appleHome = "https://music.apple.com/", deezerHome = "https://www.deezer.com/", tidalHome = "https://tidal.com/"
 
     // MARK: Songs
 
     /// One song of a service. Its names are right as they are, unlike those in video titles.
     private static func named(_ code: String, _ id: String, _ title: String, _ artists: [String], _ seconds: Int, _ picture: String, _ page: String) -> Track? {
-        guard !title.trimmed.isEmpty, Rx("[A-Za-z0-9]{1,64}").matchesAll(id), let link = URL(string: page), link.scheme == "https" else { return nil }
+        guard !title.trimmed.isEmpty, Rx("[A-Za-z0-9_-]{1,64}").matchesAll(id), let link = URL(string: page), link.scheme == "https" else { return nil }
         let art = URL(string: picture.replacingOccurrences(of: "http://", with: "https://"))
         return Track(id: code + "~" + id, title: title.trimmed, artist: artists.map(\.trimmed).filter { !$0.isEmpty }.joined(separator: ", "), seconds: max(0, seconds),
                      picture: art?.scheme == "https" ? art : nil, link: link)
@@ -209,6 +228,8 @@ public enum Catalogues {
     }
     static func kugou(_ name: String, of count: Int, _ rows: [Object]) -> Found? {
         let songs = rows.compactMap(kugou), title = name.trimmed.nonEmpty ?? tr("酷狗歌单", "Kugou playlist")
+        // A shared list does not even say how many songs there are; ten is all that is shown of it.
+        if count == 0, songs.count == 10 { return list(tr("\(title)（酷狗网页最多公开 10 首）", "\(title) (Kugou's site shows no more than 10 songs)"), songs) }
         return list(count > songs.count ? tr("\(title)（共 \(count) 首，酷狗网页只公开前 \(songs.count) 首）", "\(title) (Kugou's site shows only the first \(songs.count) of \(count))") : title, songs)
     }
     static func kuwo(_ o: Object) -> Track? {
@@ -249,9 +270,42 @@ public enum Catalogues {
         named("dz", o.str("id"), o.str("title"), [o.obj("artist").str("name")], o.int("duration"), album.str("cover_medium"), deezerHome + "track/" + o.str("id"))
     }
 
+    private static let mark = Rx("<[^>]*>")
+    private static func plain(_ html: String) -> String {
+        [("&#39;", "'"), ("&#x27;", "'"), ("&quot;", "\""), ("&lt;", "<"), ("&gt;", ">"), ("&nbsp;", " "), ("&amp;", "&")]
+            .reduce(mark.replacing(in: html, with: "")) { $0.replacingOccurrences(of: $1.0, with: $1.1) }.trimmed
+    }
+    private static let tidalRow = Rx("(?s)<list-item[^>]*product-id=\"(\\d+)\"[^>]*product-type=\"track\".*?</list-item>"), tidalLink = Rx("<a href=\"https://tidal\\.com/(?:browse/)?artist/\\d+\"[^>]*>(.*?)</a>")
+    private static func tidalSingers(_ page: String) -> [String] {
+        var seen = Set<String>()
+        return tidalLink.all(in: page.components(separatedBy: "<list-item")[0]).map { plain($0.groups[1]) }.filter { seen.insert($0).inserted }
+    }
+    private static func tidalPicture(_ page: String) -> String {
+        Rx("(https://resources\\.tidal\\.com/images/[\\w/-]+/)\\d+x\\d+\\.jpg").first(in: page).map { $0.groups[1] + "320x320.jpg" } ?? ""
+    }
+    static func tidal(_ page: String) -> [Track] {
+        // In an album only the album itself names its singer.
+        let singers = tidalSingers(page), picture = tidalPicture(page)
+        return tidalRow.all(in: page).compactMap { row in
+            func part(_ name: String) -> String { Rx("(?s)slot=\"\(name)\"[^>]*>(.*?)</(?:span|time)>").first(in: row.groups[0])?.groups[1] ?? "" }
+            let own = part("artist").components(separatedBy: "</a>").map(plain).filter { !$0.isEmpty }
+            return named("td", row.groups[1], plain(part("title")), own.isEmpty ? singers : own, plain(part("duration")).split(separator: ":").reduce(0) { $0 * 60 + (Int($1) ?? 0) }, picture, tidalHome + "track/" + row.groups[1])
+        }
+    }
+    static func kkbox(_ o: Object) -> Track? {
+        let page = o.str("song_url").components(separatedBy: "?")[0], art = o.obj("cover_image")
+        return named("kk", o.str("song_id"), o.str("song_name"), [o.str("artist_name")], 0, art.first("small", "normal"), page)
+    }
+    static func melon(_ page: String) -> [Track] {
+        Rx("(?s)<tr[^>]*data-song-no=\"(\\d+)\".*?</tr>").all(in: page).compactMap { row in
+            func part(_ rank: String) -> String { plain(Rx("(?s)class=\"ellipsis rank\(rank)\">.*?<a [^>]*>(.*?)</a>").first(in: row.groups[0])?.groups[1] ?? "") }
+            return named("ml", row.groups[1], part("01"), [part("02")], 0, Rx("https://cdnimg\\.melon\\.co\\.kr/[^\"?]+").first(in: row.groups[0])?.groups[0] ?? "", "https://www.melon.com/song/detail.htm?songId=" + row.groups[1])
+        }
+    }
+
     // MARK: Spotify
 
-    private static let spotify = Rx("(?:open\\.spotify\\.com/(?:intl-[\\w-]+/)?|spotify:)(track|album|playlist)[/:]([A-Za-z0-9]{10,})")
+    private static let spotify = Rx("(?:open\\.spotify\\.com/(?:intl-[\\w-]+/)?|spotify:)(track|album|playlist|artist)[/:]([A-Za-z0-9]{10,})")
     /// Reads the public page that is made for showing in other sites.
     private static func spotify(_ kind: String, _ id: String) async throws -> Found? {
         let page = try await text("https://open.spotify.com/embed/\(kind)/\(id)", "https://open.spotify.com/")
@@ -278,7 +332,10 @@ public enum Catalogues {
             return one(song(id, name, singers.nonEmpty ?? o.str("subtitle"), o.int("duration")))
         }
         let songs = o.list("trackList").compactMap { song($0.str("uri").replacingOccurrences(of: "spotify:track:", with: ""), $0.str("title"), $0.str("subtitle"), $0.int("duration")) }
-        return songs.isEmpty ? nil : list(name, songs)
+        // The public page shows the first hundred songs, and of a singer the ten that are played most.
+        let title = kind == "artist" ? tr("\(name) · Spotify 上最热的 \(songs.count) 首", "\(name) · the \(songs.count) most played on Spotify")
+            : songs.count == 100 ? tr("\(name)（Spotify 网页最多公开前 100 首）", "\(name) (Spotify's site shows no more than the first 100)") : name
+        return songs.isEmpty ? nil : list(title, songs)
     }
 
     // MARK: Asking

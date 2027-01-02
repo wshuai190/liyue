@@ -55,10 +55,10 @@ private fun ask(url: String, from: String): JSONObject = readable(text(url, from
 private fun readable(json: String) = try { JSONObject(json) } catch (e: JSONException) { throw IOException("unreadable answer", e) }
 private fun web(url: String, vararg query: Pair<String, String>) = url.toHttpUrl().newBuilder().apply { query.forEach { addQueryParameter(it.first, it.second) } }.build().toString()
 private fun secure(picture: String?) = picture?.replace("http://", "https://")?.takeIf { it.startsWith("https://") }
-/** Where a shortened link leads; the link itself when it is none. */
+/** Where a shortened link leads; the link itself when it is none. On the way some pass through addresses without encryption, which Android refuses. */
 private fun unfold(link: String, from: String): String {
-    var at = link
-    repeat(4) { at = web.newCall(request(at, from)).execute().use { r -> r.header("Location")?.let { r.request.url.resolve(it)?.toString() } } ?: return at }
+    var at = link.replace("http://", "https://")
+    repeat(4) { at = web.newCall(request(at, from)).execute().use { r -> r.header("Location")?.let { r.request.url.resolve(it)?.toString() } }?.replace("http://", "https://") ?: return at }
     return at
 }
 
