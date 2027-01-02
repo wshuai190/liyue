@@ -48,6 +48,11 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(versionOf("Discovery Alive"))
     }
 
+    func testChartsAndWholeAlbumsAreNoSongs() {
+        for t in ["第591期·新鲜华语流行歌曲榜TOP20单曲公布：张震岳《好糟糕的派对》夺冠", "皇后乐队Queen全专辑曲目MV", "Top 100 Songs of 2026 MV"] { XCTAssertTrue(looksChatter(t), t) }
+        for t in ["周杰伦《晴天》官方MV", "ZZ Top - La Grange (Official Music Video)", "Top of the World - Carpenters MV"] { XCTAssertFalse(looksChatter(t), t) }
+    }
+
     func testSameSong() {
         let known = [SongID(title: "《不凡》王铮亮", artist: "")]
         XCTAssertTrue(sameSong(title: "不凡 - 王铮亮 #凡人修仙传 主题曲 动态歌词", artist: "x", known: known))

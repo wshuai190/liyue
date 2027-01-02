@@ -197,7 +197,7 @@ private object RadioSearch {
     }
 
     private suspend fun ask(seed: String): String = suspendCancellableCoroutine { cont ->
-        val body = JSONObject().put("query", "$seed $MEDIA_SITES").put("max_results", 20)
+        val body = JSONObject().put("query", "$seed ${radioSites()}").put("max_results", 20)
             .put("snippet_max_length", 200).put("disable_cards", true).put("mode", "realtime")
             .put("objective", LISTEN_OBJECTIVE)
         val call = client.newCall(Request.Builder().url("https://api.keenable.ai/v1/search/public")
@@ -229,7 +229,7 @@ data class RadioNow(val title: String, val queued: Int, val singer: String?)
 object ListenRadio {
     private const val TAG = "LiyueStream"
     private const val BATCH = 4
-    private const val EMPTY_LIMIT = 2
+    private const val EMPTY_LIMIT = 3
     /** Batches in a row of which nothing could be played before the radio gives up. */
     private const val SILENT_LIMIT = 3
     private const val SAVE = "radio_save"

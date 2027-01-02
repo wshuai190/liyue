@@ -353,7 +353,7 @@ internal object SecondSource {
     private val different = setOf("伴奏", "翻唱", "改编", "合集")
     private val stage = Regex("(?i)直拍|翻跳|练习室|镜面|舞蹈|编舞|打歌|舞台|人气歌谣|音银|音乐中心|现场|演唱会|fan\\s?cam|dance|choreo|mirror|practice|encore|\\bstage\\b|music ?(bank|core)|inkigayo|countdown|choom|fitness|\\blive\\b")
     private val musicVideo = Regex("(?i)\\bm/?v\\b|music video|official video")
-    private val talk = Regex("(?i)reaction|反应|教学|教程|解析|盘点|混剪|吉他谱|钢琴谱|铃声|片段|试听|预告|teaser|联名|开箱|挑战|challenge|倍速|sped ?up|slowed|8d")
+    private val talk = Regex("(?i)reaction|反应|教学|教程|解析|盘点|混剪|[他琴鼓斯简乐态]谱|架子鼓|铃声|片段|试听|预告|teaser|联名|开箱|挑战|challenge|倍速|sped ?up|slowed|8d")
     private val filler = setOf("the", "and", "background", "music", "song", "copyright", "free", "best", "new")
     private val good = Regex("(?i)无损|hi-?res|flac|官方|official|完整|\\bmv\\b|音源")
 

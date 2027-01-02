@@ -25,6 +25,7 @@ final class SecondSourceTests: XCTestCase {
                     c("周杰伦 - 晴天 完整版", 268, "right"), c("周杰伦《晴天》吉他教学", 270, "lesson"), c("别人 - 晴天", 270, "namesake")]
         XCTAssertEqual(SecondSource.pick(rows, title: "晴天 周杰伦 (歌词版)", artist: "", seconds: 270), "right")
         XCTAssertNil(SecondSource.pick(rows, title: "晴天 周杰伦", artist: "", seconds: 120))
+        XCTAssertNil(SecondSource.pick([c("Pink Floyd Wish You Were Here 动态鼓谱", 346, "drums")], title: "Pink Floyd - Wish You Were Here (Lyrics)", artist: "", seconds: nil), "sheet music for drums is no song")
         let korean = [c("ILLIT - You're Under Arrest 翻跳", 190, "dance"), c("IVE - You're Under Arrest 挑战", 190, "challenge"), c("ILLIT 'You're Under Arrest' Official MV", 190, "own", "ILLIT")]
         XCTAssertEqual(SecondSource.pick(korean, title: "ILLIT (아일릿) '체포하겠어 (You’re Under Arrest)’ Official MV", artist: "HYBE LABELS", seconds: 190), "own")
         XCTAssertEqual(SecondSource.pick([c("NewJeans - Ditto 无损", 186, "song")], title: "NewJeans (뉴진스) 'Ditto' Official MV (side A)", artist: "HYBE LABELS", seconds: 331), "song", "a long film of a short song")

@@ -61,6 +61,8 @@ data class MusicPage(val title:String,val link:String,val source:String,val iden
 
 internal const val CATALOG_SITES="site:music.apple.com OR site:music.163.com OR site:y.qq.com OR site:open.spotify.com"
 internal const val MEDIA_SITES="site:bilibili.com OR site:youtube.com"
+/** Where the radio looks for songs: not on YouTube while that refuses this network, as few of its songs are found elsewhere. */
+internal fun radioSites()=if(SecondSource.refusing()) "site:bilibili.com" else MEDIA_SITES
 private val youtubeId=Regex("[A-Za-z0-9_-]{11}")
 private val biliId=Regex("BV[0-9A-Za-z]{10}|av\\d{1,12}")
 
@@ -226,8 +228,8 @@ class DiscoveryVM(app:Application): AndroidViewModel(app) {
             } catch(e: CancellationException){throw e}
             catch(e:Exception){ fileInfo.value=mediaError(e.toString())?:tr("部分文件核验失败，请稍后重试", "Some files could not be checked, please try again later") }
         }
-        val sites=if(openOnly) MEDIA_SITES else "$CATALOG_SITES OR $MEDIA_SITES"
-        val id=listOf(auth,mode,if(past) date else "",openOnly,query).joinToString("|")
+        val sites=if(keepRadio) radioSites() else if(openOnly) MEDIA_SITES else "$CATALOG_SITES OR $MEDIA_SITES"
+        val id=listOf(auth,mode,if(past) date else "",sites,query).joinToString("|")
         val now=android.os.SystemClock.elapsedRealtime()
         cache.get(id)?.let { if(now-it.first<300000){
             result.value=it.second.copy(info=tr("目录缓存 · Keenable 0 次请求", "Cached · 0 Keenable requests"));return

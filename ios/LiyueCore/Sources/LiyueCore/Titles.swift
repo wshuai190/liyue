@@ -41,7 +41,7 @@ public func versionOf(_ title: String) -> Version? {
 }
 
 private let episode = Rx("\\bep\\.?\\s?\\d{1,4}\\b|第\\s?\\d{1,4}\\s?[集话]|multisub|#animation|#donghua|#动漫|全集|正片")
-private let chatter = Rx("采访|访谈|专访|花絮|综艺|大赏|颁奖|发布会|直播|vlog|reaction|饭拍|直拍|预告|名场面|爆笑|搞笑|幕后|解说|教学|教程|盘点|混剪|\\bcut\\b|问答|路透|只要不|太好笑|笑死")
+private let chatter = Rx("第\\s?\\d{1,4}\\s?期|排行|歌曲榜|榜单|全专辑|连播|\\btop\\s?\\d{2,3}\\b|采访|访谈|专访|花絮|综艺|大赏|颁奖|发布会|直播|vlog|reaction|饭拍|直拍|预告|名场面|爆笑|搞笑|幕后|解说|教学|教程|盘点|混剪|\\bcut\\b|问答|路透|只要不|太好笑|笑死")
 private let musical = Rx("《[^《》]{1,30}》|主题曲|片尾曲|片头曲|插曲|推广曲|角色曲|原声|\\bost\\b|\\bmv\\b|music video|official audio|歌词|lyrics?\\b|纯音乐|伴奏|演唱|\\bop\\b|\\bed\\b")
 private let storyClip = Rx("re一下|名场面|剧情|高能|集锦|可爱|解析|解读|吐槽|速看|一口气|看完|合辑|特辑|番外|第\\s?\\d+\\s?季\\s?第")
 

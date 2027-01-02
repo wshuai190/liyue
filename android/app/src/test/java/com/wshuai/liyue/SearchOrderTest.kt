@@ -60,4 +60,11 @@ class QualityTest {
         org.junit.Assert.assertEquals(201, estimateMb(21, "320"))
         org.junit.Assert.assertEquals(3, estimateMb(1, "oops"))
     }
+
+    @org.junit.Test fun chartsAndWholeAlbumsAreNoSongs() {
+        for (t in listOf("第591期·新鲜华语流行歌曲榜TOP20单曲公布：张震岳《好糟糕的派对》夺冠", "2026年12月必聽新歌 KKBOX華語單曲排行週榜", "皇后乐队Queen全专辑曲目MV", "Top 100 Songs of 2026 MV"))
+            org.junit.Assert.assertTrue(t, looksChatter(t))
+        for (t in listOf("周杰伦《晴天》官方MV", "ZZ Top - La Grange (Official Music Video)", "【 等你下课 | 官方MV 】周杰伦 with 杨瑞代", "Top of the World - Carpenters MV"))
+            org.junit.Assert.assertFalse(t, looksChatter(t))
+    }
 }
