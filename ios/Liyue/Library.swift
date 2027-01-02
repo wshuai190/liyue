@@ -128,6 +128,8 @@ enum SortOrder: String, CaseIterable, Identifiable {
     }
 
     func searched(_ text: String) {
+        // A link says nothing to somebody who reads it here later.
+        guard !text.contains("://"), !text.hasPrefix("spotify:") else { return }
         data.searches.removeAll { $0 == text }
         data.searches = Array(([text] + data.searches).prefix(20))
         save()

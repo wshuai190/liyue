@@ -7,6 +7,8 @@ import UIKit
 struct SearchView: View {
     @Binding var query: String
     @State private var results: [Track] = []
+    /// The name of the playlist, album or chart that the results are.
+    @State private var list: String?
     @State private var searchedFor = ""
     @State private var note: String?
     @State private var task: Task<Void, Never>?
@@ -14,6 +16,7 @@ struct SearchView: View {
     @FocusState private var typing: Bool
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var player: Player
+    @EnvironmentObject private var downloads: Downloads
 
     var body: some View {
         ScrollView {
@@ -29,21 +32,24 @@ struct SearchView: View {
                 if busy { ProgressView().padding(40) }
                 else if let note { EmptyNote(icon: "exclamationmark.circle", title: tr("没有结果", "No results"), text: note) }
                 else if results.isEmpty { history }
-                else { ForEach(Array(results.enumerated()), id: \.element.id) { i, t in TrackRow(track: t) { typing = false; player.play(results, at: i) } } }
+                else {
+                    if let list { ListHead(name: list, count: results.count) { player.play(results) } download: { downloads.add(results) } }
+                    ForEach(Array(results.enumerated()), id: \.element.id) { i, t in TrackRow(track: t) { typing = false; player.play(results, at: i) } }
+                }
             }.padding(.horizontal, 16).padding(.vertical, 8)
         }
         .scrollDismissesKeyboard(.immediately)
         .onChange(of: query) { text in
             // Set from the discover page rather than typed.
             if !typing, !text.isEmpty, text != searchedFor { run() }
-            if text.isEmpty { task?.cancel(); busy = false; results = []; note = nil; searchedFor = "" }
+            if text.isEmpty { task?.cancel(); busy = false; results = []; list = nil; note = nil; searchedFor = "" }
         }
         .onAppear { if !query.isEmpty, query != searchedFor { run() } }
     }
 
     @ViewBuilder private var history: some View {
         if library.searches.isEmpty {
-            EmptyNote(icon: "music.quarternote.3", title: tr("发现音乐", "Find music"), text: tr("同时搜索 YouTube、哔哩哔哩和 SoundCloud", "Searches YouTube, Bilibili and SoundCloud together"))
+            EmptyNote(icon: "music.quarternote.3", title: tr("发现音乐", "Find music"), text: tr("同时搜索 YouTube、哔哩哔哩和 SoundCloud", "Searches YouTube, Bilibili and SoundCloud together") + "\n\n" + pasting)
         } else {
             HStack {
                 Text(tr("最近搜索", "Recent searches")).font(.headline); Spacer()
@@ -54,7 +60,13 @@ struct SearchView: View {
                     Label(s, systemImage: "clock").frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8).contentShape(Rectangle())
                 }.buttonStyle(.plain).foregroundStyle(.secondary)
             }
+            Text(pasting).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12)
         }
+    }
+
+    private var pasting: String {
+        tr("也可以粘贴网易云、QQ 音乐、酷狗、酷我、咪咕、汽水、Apple Music、Deezer、Spotify 的歌单、专辑或单曲链接。",
+           "You can also paste playlists, albums and songs from NetEase, QQ Music, Kugou, Kuwo, Migu, Qishui, Apple Music, Deezer and Spotify.")
     }
 
     private func run() {
@@ -63,13 +75,31 @@ struct SearchView: View {
         task?.cancel(); typing = false; busy = true; note = nil; searchedFor = query
         task = Task {
             do {
-                let found = try await Search.songs(text)
+                let found = try await Search.found(text)
                 guard !Task.isCancelled else { return }
-                results = found
-                if found.isEmpty { note = tr("换个关键词试试", "Try other words") } else { library.searched(text) }
-            } catch { guard !Task.isCancelled else { return }; results = []; note = error.localizedDescription }
+                results = found.tracks; list = found.list
+                if found.tracks.isEmpty { note = tr("换个关键词试试", "Try other words") } else if found.list == nil { library.searched(text) }
+            } catch { guard !Task.isCancelled else { return }; results = []; list = nil; note = error.localizedDescription }
             busy = false
         }
+    }
+}
+
+/// Above the songs of a playlist, an album or a chart: its name, and what can be done with all of them.
+private struct ListHead: View {
+    let name: String, count: Int
+    let play: () -> Void, download: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.headline).accessibilityIdentifier("list-name")
+                Text(tr("\(count) 首", count == 1 ? "1 song" : "\(count) songs")).font(.caption).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 10) {
+                Pill(text: tr("全部播放", "Play all"), icon: "play.fill", action: play).accessibilityIdentifier("list-play")
+                Pill(text: tr("全部下载", "Download all"), icon: "arrow.down", main: false, action: download).accessibilityIdentifier("list-download")
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
     }
 }
 
@@ -114,6 +144,10 @@ struct DiscoverView: View {
                             }
                         }
                     }
+                }
+                Text(tr("中文榜单", "Chinese charts")).font(.headline).padding(.top, 6)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) { ForEach(Catalogues.charts(), id: \.link) { c in Chip(text: c.name) { search(c.name) } } }.padding(1)
                 }
                 Text(tr("榜单 · 热门歌曲", "Charts · Top songs")).font(.headline).padding(.top, 6)
                 Text(tr("Apple Music 台湾热门，点一首去搜索", "Top songs on Apple Music Taiwan. Tap one to search for it")).font(.caption).foregroundStyle(.secondary)

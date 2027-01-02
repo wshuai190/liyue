@@ -39,6 +39,14 @@ public enum Search {
         return id.flatMap { Rx("[A-Za-z0-9_-]{11}").matchesAll($0) ? $0 : nil }
     }
 
+    /// What a query or a pasted link leads to: songs, or a list of a music service with its name.
+    public static func found(_ text: String) async throws -> Found {
+        let query = text.trimmed
+        if let chart = Catalogues.charts().first(where: { $0.name == query }) { return try await Catalogues.found(chart.link) ?? Found(tracks: []) }
+        if query.contains("://") || query.contains("spotify:"), let found = try await Catalogues.found(query) { return found }
+        return Found(tracks: try await songs(query))
+    }
+
     /// Songs for a query, best first; or the one video a pasted link names.
     public static func songs(_ text: String) async throws -> [Track] {
         let query = text.trimmed
@@ -80,6 +88,9 @@ public enum Search {
         while rest.contains(where: { !$0.isEmpty }) { for i in rest.indices { out += rest[i].prefix(shares[i]); rest[i] = rest[i].dropFirst(shares[i]) } }
         return out
     }
+
+    /// What YouTube's own search shows, for looking up a song by its name.
+    static func onYouTube(_ words: String) async throws -> [Track] { parse(try await ask(words)) }
 
     /// One page of about twenty results, unranked, and what asks for the page after it.
     static func page(_ query: String, after token: String?) async throws -> (rows: [Track], next: String?) {
