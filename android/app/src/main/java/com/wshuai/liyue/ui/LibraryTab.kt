@@ -200,7 +200,7 @@ private fun LibraryContent(vm: MainViewModel, all: List<LocalTrack>, access: Aud
     val dupes = rememberLibraryWork(all, "copies") {
         duplicateIndexes(all.map { Triple(it.title, it.artist, it.sizeBytes) }).map { all[it].id }.toSet()
     }
-    val searchKeys = rememberLibraryWork(all, "keys") { all.associate { it.id to searchKey(it) } }
+    val searchKeys = rememberSearchKeys(all)
     val groupIds = rememberAsync(all, group) {
         if (group.isEmpty()) emptySet() else all.filter { inGroup(it, group) }.map { it.id }.toSet()
     }
@@ -359,6 +359,11 @@ private fun LibraryContent(vm: MainViewModel, all: List<LocalTrack>, access: Aud
         )
     }
 }
+
+/** What a typed word is looked for in, for every song by its id. Shared by all pages that search the library. */
+@Composable
+internal fun rememberSearchKeys(library: List<LocalTrack>): Map<Long, String>? =
+    rememberLibraryWork(library, "keys") { library.associate { it.id to searchKey(it) } }
 
 private fun searchKey(t: LocalTrack) =
     localSearchKey(listOfNotNull(t.title, t.artist, t.album, t.folder).joinToString(" "))

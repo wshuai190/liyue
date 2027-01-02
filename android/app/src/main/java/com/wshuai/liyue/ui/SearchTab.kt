@@ -102,7 +102,6 @@ import com.wshuai.liyue.player.PlayerConnection
 import com.wshuai.liyue.player.StreamItem
 import com.wshuai.liyue.player.libraryKey
 import com.wshuai.liyue.player.libraryTerms
-import com.wshuai.liyue.player.localSearchKey
 import com.wshuai.liyue.player.rememberLibraryWork
 import com.wshuai.liyue.player.streamMediaId
 import com.wshuai.liyue.suggest
@@ -195,14 +194,12 @@ internal fun SearchTab(vm: MainViewModel, onSettings: () -> Unit) {
 
 /** Up to three songs on the phone that have all the words of [query]. */
 @Composable
-private fun rememberHits(library: List<LocalTrack>, query: String): List<LocalTrack> {
-    val keys = rememberLibraryWork(library, "search") {
-        library.map { localSearchKey(listOfNotNull(it.title, it.artist, it.album, it.folder).joinToString(" ")) }
-    }
+internal fun rememberHits(library: List<LocalTrack>, query: String): List<LocalTrack> {
+    val keys = rememberSearchKeys(library)
     return remember(library, keys, query) {
         val terms = libraryTerms(query)
         if (terms.isEmpty() || keys == null) emptyList()
-        else library.indices.asSequence().filter { i -> terms.all { it in keys[i] } }.take(3).map { library[it] }.toList()
+        else library.asSequence().filter { t -> keys[t.id].orEmpty().let { key -> terms.all { it in key } } }.take(3).toList()
     }
 }
 

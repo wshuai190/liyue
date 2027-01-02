@@ -78,8 +78,6 @@ import com.wshuai.liyue.I18n
 import com.wshuai.liyue.Source
 import com.wshuai.liyue.Track
 import com.wshuai.liyue.label
-import com.wshuai.liyue.player.libraryTerms
-import com.wshuai.liyue.player.localSearchKey
 import com.wshuai.liyue.titleMatches
 import com.wshuai.liyue.tr
 import kotlinx.coroutines.*
@@ -244,13 +242,7 @@ internal fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openAcc
         vm.clear()
         vm.search(q,mode,date,openOnly)
     }
-    val local=remember(library,input){
-        val terms=com.wshuai.liyue.player.libraryTerms(input)
-        if(terms.isEmpty()) emptyList() else library.orEmpty().filter{t->
-            val text=com.wshuai.liyue.player.localSearchKey(t.title+" "+t.artist+" "+t.album.orEmpty())
-            terms.all{it in text}
-        }
-    }
+    val local=rememberHits(library.orEmpty(),input)
     val desk=LocalSongDesk.current
     val hour=java.time.LocalTime.now().hour
     val greeting=when(hour){in 5..11->tr("早上好", "Good morning");in 12..17->tr("下午好", "Good afternoon");else->tr("晚上好", "Good evening")}
@@ -321,7 +313,7 @@ internal fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openAcc
         if(radioOn || radio!=null) RadioCard(radio,radioOn){if(lucky) vm.clear();ListenRadio.stop()}
         LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(top=12.dp,bottom=LocalDockSpace.current+12.dp)){
             val res=result
-            items(local.take(3),key={"here:${it.id}"}){t->
+            items(local,key={"here:${it.id}"}){t->
                 LocalSongLine(t,onLong={desk.open(t)},trailing={DownloadedChip()}){main.play(local,local.indexOf(t))}
             }
             if(res==null && !busy && catalog.isEmpty() && radio==null){
