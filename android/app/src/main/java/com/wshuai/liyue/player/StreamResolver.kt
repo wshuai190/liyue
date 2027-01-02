@@ -3,8 +3,10 @@ package com.wshuai.liyue.player
 import com.wshuai.liyue.tr
 import android.net.Uri
 import com.wshuai.liyue.App
+import com.wshuai.liyue.NetEase
 import com.wshuai.liyue.SecondSource
 import com.wshuai.liyue.SoundCloud
+import com.wshuai.liyue.isNamed
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import java.io.IOException
@@ -38,7 +40,7 @@ internal fun isYouTube(pageUrl: String) = youTube.containsMatchIn(pageUrl)
 
 /** Cover picture address for a streamed page, when the site has a predictable one. */
 internal fun streamThumbnail(pageUrl: String): String? =
-    videoId.find(pageUrl)?.let { "https://i.ytimg.com/vi/${it.groupValues[1]}/hqdefault.jpg" }
+    SecondSource.picture(pageUrl) ?: videoId.find(pageUrl)?.let { "https://i.ytimg.com/vi/${it.groupValues[1]}/hqdefault.jpg" }
 
 /**
  * When a resolved address stops working: stream addresses carry their own expiry in an
@@ -75,6 +77,7 @@ internal object StreamResolver {
     @Volatile var onSecondSource: (page: String) -> Unit = {}
 
     fun invalidate(pageUrl: String) {
+        NetEase.forget(pageUrl)
         // Whatever went wrong there, another server gets the next try.
         listOfNotNull(pageUrl, SecondSource.known(pageUrl)).forEach { p -> cache.remove(p)?.let { SecondSource.avoid(it.url) } }
     }
@@ -88,7 +91,9 @@ internal object StreamResolver {
     fun resolve(pageUrl: String): StreamAddress { SecondSource.rest(pageUrl); return lookUp(pageUrl) }
 
     /** The same song elsewhere, while YouTube refuses this network or has not answered yet; null to ask the page itself. Blocking. */
-    fun instead(pageUrl: String): String? = (SecondSource.known(pageUrl)
+    fun instead(pageUrl: String): String? = if (isNamed(pageUrl)) {
+        if (NetEase.sound(pageUrl) != null) null else SecondSource.place(pageUrl)
+    } else (SecondSource.known(pageUrl)
         ?: if (isYouTube(pageUrl) && (SecondSource.refusing() || SecondSource.unsure())) runCatching { SecondSource.find(pageUrl) }.getOrNull() else null)
         ?.also { tryAgain(pageUrl) }
 
@@ -102,7 +107,7 @@ internal object StreamResolver {
     @Throws(IOException::class)
     fun resolveAnywhere(pageUrl: String): StreamAddress {
         val instead = instead(pageUrl)
-        if (instead != null) return lookUp(instead)
+        if (instead != null) return if (isYouTube(instead)) resolveAnywhere(instead) else lookUp(instead)
         SecondSource.rest(pageUrl)
         return try {
             lookUp(pageUrl)
@@ -118,7 +123,7 @@ internal object StreamResolver {
         synchronized(locks.getOrPut(pageUrl) { Any() }) {
             cache[pageUrl]?.takeIf { it.expiresAt > System.currentTimeMillis() }?.let { return it }
             val began = System.currentTimeMillis()
-            val direct = (if (SoundCloud.owns(pageUrl)) SoundCloud.address(pageUrl) else SecondSource.sounds(pageUrl).firstOrNull())
+            val direct = (if (isNamed(pageUrl)) NetEase.sound(pageUrl) ?: throw IOException("no sound") else if (SoundCloud.owns(pageUrl)) SoundCloud.address(pageUrl) else SecondSource.sounds(pageUrl).firstOrNull())
                 ?.let { StreamAddress(it, SecondSource.headers, streamExpiry(it, System.currentTimeMillis())) }
             val found = direct ?: try {
                 runBlocking { App.instance.ready.await() }

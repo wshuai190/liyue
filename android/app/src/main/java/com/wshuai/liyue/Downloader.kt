@@ -51,7 +51,6 @@ object Downloader {
         val name = safeFileName(track.fileName)
         val height = videoHeight(quality)
         val kind = fileKind(quality)
-        val displayName = "$name.$kind"
         val names = savedNames(name, quality)
         (names.firstNotNullOfOrNull { Storage.find(ctx, it, subfolder) }
             ?: if (height == null) names.firstNotNullOfOrNull { findAnywhere(ctx, it, track.durationSec) } else null)
@@ -108,6 +107,7 @@ object Downloader {
             }
             fun fetch(source: String) {
                 if (DirectDownload.song(source, quality, evenOut, tmp, cancelled, onProgress) { FfmpegTool.run(ctx, it) } != null) { direct = true; return }
+                if (isNamed(source)) throw java.io.IOException(tr("没有可播放的音频", "No playable audio"))
                 kotlinx.coroutines.runBlocking { App.instance.ready.await() }
                 withCoverIfPossible(tmp) { run(source, it) }
             }
@@ -118,21 +118,22 @@ object Downloader {
             } catch (e: Exception) {
                 if (!SecondSource.refused(e) || cancelled()) throw e
                 onProgress(-1f, tr("YouTube 不放行，换个来源…", "YouTube refused, trying another source…"))
-                fetch(runCatching { SecondSource.find(wanted, track.title, track.artist, track.durationSec, film = height != null) }.getOrNull() ?: throw e)
+                fetch(runCatching { SecondSource.after(wanted, track, film = height != null) }.getOrNull() ?: throw e)
             }
 
-            var file = tmp.listFiles()?.firstOrNull { it.extension.equals(kind, true) }
+            // A song that its site only has as MP3 is not turned into something else.
+            var file = (listOf(kind) + listOf("mp3").filter { direct && kind == "m4a" }).firstNotNullOfOrNull { k -> tmp.listFiles()?.firstOrNull { it.extension.equals(k, true) } }
                 ?: error(tr("没有生成 ${kind.uppercase()} 文件", "No ${kind.uppercase()} file was produced"))
             if (kind == "m4a" && evenOut && !direct) {
                 onProgress(-1f, tr("统一响度…", "Evening out the loudness…"))
                 file = FfmpegTool.change(ctx, file, "even.m4a", ::loudnessArguments)
             }
             // A video keeps the page's title, which the gallery shows.
-            if (height == null) tagsFor(track)?.let { file = if (kind == "m4a") FfmpegTool.tag(ctx, file, it) else writeTags(file, it) }
+            if (height == null) tagsFor(track)?.let { file = if (file.extension == "m4a") FfmpegTool.tag(ctx, file, it) else writeTags(file, it) }
 
             onProgress(-1f, tr("保存中…", "Saving…"))
             if (cancelled()) throw CancellationException()
-            return SaveResult(Storage.save(ctx, file, displayName, subfolder), false)
+            return SaveResult(Storage.save(ctx, file, "$name.${file.extension.lowercase()}", subfolder), false)
         } finally {
             tmp.deleteRecursively()
         }

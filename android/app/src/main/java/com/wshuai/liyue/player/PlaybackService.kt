@@ -38,7 +38,7 @@ class PlaybackService : MediaSessionService() {
         val resolving = androidx.media3.datasource.ResolvingDataSource.Factory(http) { spec ->
             val page = spec.uri.takeIf(::isStreamUri)?.let(::pageOf) ?: return@Factory spec
             // Once YouTube has refused, the next songs go elsewhere at once, see playElsewhere.
-            if (isYouTube(page) && StreamResolver.instead(page) != null)
+            if ((isYouTube(page) || com.wshuai.liyue.isNamed(page)) && StreamResolver.instead(page) != null)
                 throw java.io.IOException(SecondSource.REMEMBERED)
             val stream = StreamResolver.resolve(page)
             // Some hosts (Bilibili's overseas mirrors answer 567) refuse a request without a
@@ -186,7 +186,7 @@ class PlaybackService : MediaSessionService() {
                 // again once before giving up on the item.
                 val id = player.currentMediaItem?.mediaId.orEmpty()
                 android.util.Log.w("LiyueStream", "playback error on ${id.take(60)}: ${error.cause?.message ?: error.message}")
-                if (isStreamId(id) && isYouTube(streamPage(id)) && SecondSource.refused(error)) {
+                if (isStreamId(id) && streamPage(id).let { isYouTube(it) || com.wshuai.liyue.isNamed(it) } && SecondSource.refused(error)) {
                     playElsewhere(player, id, wasPlaying)
                     return
                 }

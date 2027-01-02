@@ -151,16 +151,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun runSearch(text: String = query.value) {
+    /** Shows the songs of a list behind a link on the search page, from any page. */
+    fun openList(link: String, name: String) { shared.value++; runSearch(link, name) }
+
+    /** [shown] is what the search box says meanwhile. */
+    fun runSearch(text: String = query.value, shown: String = text.trim()) {
         val q = text.trim()
         if (q.isEmpty()) return
         if (q == activeQuery && _search.value.loading) return
-        query.value = q
+        query.value = shown
         activeQuery = q
-        setHistory(addHistory(_history.value, q))
         searchJob?.cancel()
         _selected.value = emptySet()
         val plain = !q.contains("://") && !q.contains("spotify:", true)
+        if (plain) setHistory(addHistory(_history.value, q))
         val cached = if (plain) recent.get(q) else null
         if (cached != null && android.os.SystemClock.elapsedRealtime() - cached.first < 300_000) {
             _search.value = SearchUi(result = cached.second)
@@ -196,12 +200,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** While YouTube refuses or has not answered yet, finds the first results elsewhere ahead of time, so that they start at a tap. */
     private fun prepare(found: List<Track>) {
         preparing?.cancel()
-        if (!SecondSource.refusing() && !SecondSource.unsure()) return
+        if (!SecondSource.refusing() && !SecondSource.unsure() && found.none { isNamed(it.url.orEmpty()) }) return
         preparing = viewModelScope.launch(Dispatchers.IO) {
             for (t in found.filter { it.source != Source.ARCHIVE && it.url != null }.take(2)) {
                 ensureActive()
-                SecondSource.note(t.url!!, t.title, t.artist, t.durationSec)
-                runCatching { com.wshuai.liyue.player.StreamResolver.run { (instead(t.url) ?: t.url.takeIf(SecondSource::owns))?.let(::resolve) } }
+                SecondSource.note(t)
+                runCatching { com.wshuai.liyue.player.StreamResolver.run { (instead(t.url!!) ?: t.url.takeIf(SecondSource::owns))?.let(::resolve) } }
             }
         }
     }

@@ -242,6 +242,12 @@ private fun ColumnScope.Results(vm: MainViewModel, result: SearchResult, local: 
         }
         if (selecting) IconButton(onClick = vm::unselect) { Icon(Icons.Filled.Close, tr("退出多选", "Exit selection")) }
     }
+    if (result.collection != null && !selecting && shown.any { it.url != null }) Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Button(onClick = { playList(ctx, shown) }) { Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text(tr("全部播放", "Play all")) }
+        FilledTonalButton(onClick = { vm.download(shown); desk.show(Page.TASKS) }) { Icon(Icons.Filled.Download, null); Spacer(Modifier.width(6.dp)); Text(tr("全部下载", "Download all")) }
+    }
     if (sites.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected = site !in sites, onClick = { site = "" }, label = { Text(tr("全部", "All")) })
         sites.forEach { one -> FilterChip(selected = site == one, onClick = { site = if (site == one) "" else one }, label = { Text(one) }) }
@@ -258,8 +264,9 @@ private fun ColumnScope.Results(vm: MainViewModel, result: SearchResult, local: 
             val here = libraryKey(t.fileName) in downloaded
             val page = t.url
             val stream: (() -> Unit)? = if (here) ({ vm.playDownloadedTrack(t) }) else if (page == null) null else ({
-                SecondSource.note(page, t.title, t.artist, t.durationSec)
-                PlayerConnection.playStreams(ctx, listOf(StreamItem(t.title, t.artist, page)))
+                // In a list the songs after it follow.
+                if (result.collection != null) playList(ctx, shown, t)
+                else { SecondSource.note(t); PlayerConnection.playStreams(ctx, listOf(StreamItem(t.title, t.artist, page))) }
             })
             fun menu() {
                 focus.clearFocus()
@@ -277,6 +284,13 @@ private fun ColumnScope.Results(vm: MainViewModel, result: SearchResult, local: 
             )
         }
     }
+}
+
+/** Plays the songs of a list that have a page, from [first] on. */
+private fun playList(ctx: android.content.Context, songs: List<Track>, first: Track? = null) {
+    val all = songs.filter { it.url != null }
+    all.forEach(SecondSource::note)
+    PlayerConnection.playStreams(ctx, all.map { StreamItem(it.title, it.artist, it.url!!) }, all.indexOf(first).coerceAtLeast(0))
 }
 
 /** The search page before anything is typed: what was searched and heard last, and songs to start with. */
@@ -338,8 +352,8 @@ private fun ColumnScope.SearchHome(vm: MainViewModel, library: List<LocalTrack>,
         item(key = "help") {
             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (library.isEmpty() && history.isEmpty()) SectionTitle(tr("搜一首歌，点一下就能听", "Search for a song, tap to listen"))
-                Text(tr("也可以粘贴 YouTube、哔哩哔哩、SoundCloud 的链接，或 Spotify 的单曲、专辑、歌单；在那些应用里点「分享」再选里乐也行。长按一首歌有更多操作。",
-                    "You can also paste links from YouTube, Bilibili and SoundCloud, or Spotify songs, albums and playlists, or share them to Liyue from those apps. Press and hold a song for more."),
+                Text(tr("也可以粘贴网易云、QQ 音乐、Spotify 的歌单、专辑、单曲链接，或 YouTube、哔哩哔哩、SoundCloud 的链接；在那些应用里点「分享」再选里乐也行。长按一首歌有更多操作。",
+                    "You can also paste playlists, albums and songs from NetEase, QQ Music and Spotify, or links from YouTube, Bilibili and SoundCloud, or share them to Liyue from those apps. Press and hold a song for more."),
                     color = Muted, style = MaterialTheme.typography.bodySmall)
             }
         }

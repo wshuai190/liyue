@@ -13,7 +13,7 @@ val appVersion = "1.3.0"
 // ---- Code shared with the Android app: these files are compiled from its source folder as they are. ----
 val androidSources = "../android/app/src/main/java"
 val sharedFiles = listOf(
-    "BulkDownload", "Backup", "Catalog", "Charts", "CleanTags", "DirectDownload", "DiscoveryLinks", "DownloadQueue", "DownloadStore", "EngineBox", "EngineRelease", "EngineRun", "Http",
+    "BulkDownload", "Backup", "Catalog", "Catalogues", "Charts", "CleanTags", "DirectDownload", "DiscoveryLinks", "DownloadQueue", "DownloadStore", "EngineBox", "EngineRelease", "EngineRun", "Http",
     "I18n", "Keenable", "MainViewModel", "MediaError", "Model", "OpenSearch", "OpenTransfer", "Pace", "RadioHistory", "Recommend",
     "SearchHistory", "SearchOrder", "SecondSource", "SoundCloud", "Sources", "VideoQuality", "YouTubeCookies", "YtDlp", "ai/AiEngine", "ai/AiFeatures",
     "player/Browse", "player/Categories", "player/Favourites", "player/Format", "player/Hanzi", "player/LakeTime",

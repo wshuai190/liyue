@@ -55,7 +55,7 @@ internal fun fits(query: String, track: Track): Boolean {
 /** Of songs that fit equally well, those [behind] come last. */
 internal fun orderResults(query: String, result: SearchResult, behind: (Track) -> Boolean = { false }): SearchResult {
     if (result.collection != null || query.contains("://") || query.contains("spotify:", true)
-        || result.tracks.any { it.source != Source.YOUTUBE }) return result
+        || result.tracks.any { it.source == Source.SPOTIFY || it.source == Source.ARCHIVE }) return result
     val q = normalize(query)
     val intent = versionHint(query)
     val tokens = q.split(' ').filter { it.isNotBlank() && variants.none { v -> v.second.matches(it) } }

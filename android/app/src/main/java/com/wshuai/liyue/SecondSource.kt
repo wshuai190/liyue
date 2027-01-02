@@ -67,6 +67,9 @@ internal object SecondSource {
     private class Song(val title: String, val artist: String, val seconds: Int?)
     private val songs = ConcurrentHashMap<String, Song>()
     private val found = ConcurrentHashMap<String, String>()
+    private val pictures = ConcurrentHashMap<String, String>()
+    /** The picture that came with a page's song, where the site has no fixed address for it. */
+    fun picture(page: String): String? = pictures[page]
     /** When a song was not there; the same question is not asked twice while one attempt to play it goes through its steps. */
     private val missed = ConcurrentHashMap<String, Long>()
     private const val SAME_LENGTH_SEC = 25
@@ -146,13 +149,39 @@ internal object SecondSource {
     private fun notes() = App.instance.getSharedPreferences("second_source", 0)
 
     /** Remembers what a page is called, so that its song can be looked up if the page itself is refused. */
-    fun note(page: String, title: String, artist: String, seconds: Int? = null) {
+    fun note(page: String, title: String, artist: String, seconds: Int? = null, picture: String? = null) {
+        if (picture != null) { if (pictures.size > 2_000) pictures.clear(); pictures[page] = picture }
         if (songs.size > 2_000) songs.clear()
         songs[page] = Song(title, artist, seconds ?: songs[page]?.seconds)
     }
 
     /** [find] for a page given to [note] before. */
-    fun find(page: String): String? = found[page] ?: songs[page]?.let { find(page, it.title, it.artist, it.seconds) }
+    fun find(page: String): String? = if (isNamed(page)) place(page) else found[page] ?: songs[page]?.let { find(page, it.title, it.artist, it.seconds) }
+
+    /** [find] for a track whose [page] was refused. Blocking. */
+    fun after(page: String, track: Track, film: Boolean): String? =
+        if (isNamed(page)) place(page, track.title, track.artist, track.durationSec, film) else find(page, track.title, track.artist, track.durationSec, film = film)
+
+    /** Where a song that is only named by its [page] can be heard: on YouTube, or on the other sites while that refuses. Blocking. */
+    fun place(page: String, title: String, artist: String, seconds: Int?, film: Boolean = false): String {
+        found[page]?.takeUnless { film && SoundCloud.owns(it) || com.wshuai.liyue.player.isYouTube(it) && refusing() }?.let { return it }
+        // "光年之外 - 电影《…》主题曲": here the first part is the song, not its singer.
+        val names = SongNames(artist.split(", ").filter { it.isNotBlank() }, (listOf(title) + title.split(dash).first()).flatMap(::spellings).distinct())
+        val there = (if (refusing()) null else try {
+            pick(onYouTube("${names.singers.firstOrNull().orEmpty()} $title".trim()), title, "", seconds, names = names)
+        } catch (e: IOException) {
+            if (Thread.currentThread().isInterrupted) throw e
+            null
+        }) ?: find(page, title, "", seconds, film = film, names = names)
+            // Said like this, the download is tried again on another network.
+            ?: throw IOException(if (refusing()) REMEMBERED else tr("能放的平台上都没找到这首歌", "None of the sites that play songs has this one"))
+        found[page] = there
+        note(there, title, artist, seconds, pictures[page])
+        return there
+    }
+    fun place(page: String): String = songs[page]?.let { place(page, it.title, it.artist, it.seconds) } ?: throw IOException("unknown song")
+    /** Replaced by tests. */
+    @Volatile internal var onYouTube: (String) -> List<Candidate> = { words -> Sources.onYouTube(words).map { Candidate(it.title, it.artist, it.durationSec ?: 0, it.url.orEmpty()) } }
 
     /** Whether the page belongs to one of the sites that are asked without yt-dlp. */
     fun owns(page: String): Boolean = "bilibili.com/" in page || SoundCloud.owns(page)
@@ -160,8 +189,12 @@ internal object SecondSource {
     /** The page found earlier for [page], so that a song is only looked up once. */
     fun known(page: String): String? = found[page]
 
-    /** Where to get [track] from instead of its [page] right away, while YouTube is known to refuse. Blocking. */
-    fun first(page: String, track: Track, film: Boolean = false): String? = known(page)?.takeUnless { film && SoundCloud.owns(it) }
+    fun note(track: Track) = track.url?.let { note(it, track.title, track.artist, track.durationSec, track.thumbnail) }
+
+    /** Where to get [track] from instead of its [page] right away: for songs that are only named, and while YouTube is known to refuse. Blocking. */
+    fun first(page: String, track: Track, film: Boolean = false): String? = if (isNamed(page)) {
+        if (!film && NetEase.sound(page) != null) null else place(page, track.title, track.artist, track.durationSec, film)
+    } else known(page)?.takeUnless { film && SoundCloud.owns(it) }
         ?: if (track.source != Source.ARCHIVE && !owns(page) && refusing()) {
             runCatching { find(page, track.title, track.artist, track.durationSec, film = film) }.getOrNull()
                 ?.also { com.wshuai.liyue.player.StreamResolver.tryAgain(page) }
@@ -174,28 +207,28 @@ internal object SecondSource {
     }
 
     /** Blocking. Null when nothing there is clearly the same song. With [film], only where there are pictures as well. */
-    fun find(page: String, title: String, artist: String, seconds: Int?, slowly: Boolean = true, film: Boolean = false): String? {
-        found[page]?.takeUnless { film && SoundCloud.owns(it) }?.let { return it }
+    fun find(page: String, title: String, artist: String, seconds: Int?, slowly: Boolean = true, film: Boolean = false, names: SongNames = songNames(title, artist)): String? {
+        found[page]?.takeUnless { film && SoundCloud.owns(it) || com.wshuai.liyue.player.isYouTube(it) && refusing() }?.let { return it }
         val missing = if (film) "$page film" else page
         if (System.currentTimeMillis() - (missed[missing] ?: 0) < 5 * 60_000L) return null
-        val all = searches(songNames(title, artist), title)
+        val all = searches(names, title)
         var failure: IOException? = null
         for (words in all) {
             val rows = try { searcher(words) } catch (e: IOException) { failure = e; break }
-            val chosen = pick(rows, title, artist, seconds)
+            val chosen = pick(rows, title, artist, seconds, names = names)
             Log.i("SecondSource", "$words: ${rows.size} results, chose $chosen")
             if (chosen != null) return chosen.also { found[page] = it }
         }
         if (!film) for (words in all) {
             val rows = try { spare(words) } catch (e: IOException) { if (failure == null) failure = e; break }
-            val chosen = pick(rows, title, artist, seconds, exact = true)
+            val chosen = pick(rows, title, artist, seconds, exact = true, names = names)
             Log.i("SecondSource", "$words on SoundCloud: ${rows.size} results, chose $chosen")
             if (chosen != null) return chosen.also { found[page] = it }
         }
         if (failure != null) {
             if (!slowly) throw failure
             Log.w("SecondSource", "Search failed, asking yt-dlp", failure)
-            for (words in all) pick(searchSlowly(words), title, artist, seconds)?.let { found[page] = it; return it }
+            for (words in all) pick(searchSlowly(words), title, artist, seconds, names = names)?.let { found[page] = it; return it }
         }
         if (missed.size > 2_000) missed.clear()
         missed[missing] = System.currentTimeMillis()
@@ -301,7 +334,7 @@ internal object SecondSource {
     }.orEmpty()
 
     /** The same with title, uploader and picture, for a file of its own. */
-    fun details(page: String): Details? = if (SoundCloud.owns(page)) SoundCloud.song(page)?.let { s ->
+    fun details(page: String): Details? = if (NetEase.owns(page)) NetEase.details(page) else if (SoundCloud.owns(page)) SoundCloud.song(page)?.let { s ->
         Details(s.title, s.artist.ifBlank { s.uploader }, s.picture?.replace("-t200x200.", "-t500x500."), { listOf(SoundCloud.address(s, s.sound(it))) }, { emptyList() })
     } else asked(page) { id, part ->
         JSONObject(ask("web-interface/view", "bvid" to id)).optJSONObject("data")?.let { d ->
@@ -450,8 +483,7 @@ internal object SecondSource {
      * The best one that is this song in this version and about as long. [exact] is for a site where anyone puts up
      * songs under any name: only a recording of the same length is taken for the same one there.
      */
-    internal fun pick(rows: List<Candidate>, title: String, artist: String, seconds: Int?, exact: Boolean = false): String? {
-        val names = songNames(title, artist)
+    internal fun pick(rows: List<Candidate>, title: String, artist: String, seconds: Int?, exact: Boolean = false, names: SongNames = songNames(title, artist)): String? {
         val singers = everyName(names.singers).map(::squash).filter { it.length >= 2 }.distinct()
         val wanted = names.songs.map(::squash).filter { it.isNotEmpty() }
         val version = versionHint(title).takeIf { it in different }
@@ -468,7 +500,7 @@ internal object SecondSource {
             // A music video can tell a story around the song and be far longer than the song itself.
             val shorter = film && singers.isNotEmpty() && (if (exact) squash(c.uploader) in singers else good.containsMatchIn(c.title)) && c.seconds in 120..(seconds ?: 0)
             if (off > allowed && !shorter) return@mapNotNull null
-            val others = if (exact) strangers(c.title, title, artist) else 0
+            val others = if (exact) strangers(c.title, title, artist + names.singers) else 0
             // "IU - Good Day (Sungha Jung)" is played by somebody else. Chinese songs often carry translated names.
             if (others >= 2 && wanted.none { it in text && it.any { ch -> ch in '\u4e00'..'\u9fff' } }) return@mapNotNull null
             val score = -off - others.coerceAtMost(5) * 4 + (if (stage.containsMatchIn(c.title) == onStage) 30 else 0) + (if (good.containsMatchIn(c.title)) 12 else 0) +

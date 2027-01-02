@@ -34,7 +34,6 @@ object Downloader {
             val height = videoHeight(quality)
             val kind = fileKind(quality)
             val name = safeFileName(track.fileName)
-            val displayName = "$name.$kind"
             val names = savedNames(name, quality)
             (names.firstNotNullOfOrNull { Storage.find(ctx, it, subfolder) } ?: findAnywhere(ctx, names, track.durationSec))?.let { return SaveResult(it, true) }
             val source = track.url ?: "ytsearch1:${track.youtubeQuery}"
@@ -43,21 +42,22 @@ object Downloader {
             } catch (e: java.io.IOException) {
                 if (!SecondSource.refused(e) || cancelled()) throw e
                 onProgress(-1f, tr("YouTube 不放行，换个来源…", "YouTube refused, trying another source…"))
-                val other = runCatching { SecondSource.find(source, track.title, track.artist, track.durationSec, film = height != null) }.getOrNull() ?: throw e
+                val other = runCatching { SecondSource.after(source, track, film = height != null) }.getOrNull() ?: throw e
                 fetch(ctx, other, height, quality, tmp, jobId, cancelled, onProgress)
             }
-            var file = tmp.listFiles()?.firstOrNull { it.extension.equals(kind, true) }
+            // A song that its site only has as MP3 is not turned into something else.
+            var file = (listOf(kind) + listOf("mp3").filter { direct && kind == "m4a" }).firstNotNullOfOrNull { k -> tmp.listFiles()?.firstOrNull { it.extension.equals(k, true) } }
                 ?: error(tr("没有生成 ${kind.uppercase()} 文件", "No ${kind.uppercase()} file was produced"))
             if (kind == "m4a" && evenOut(ctx) && !direct) {
                 onProgress(-1f, tr("统一响度…", "Evening out the loudness…"))
                 file = change(file, "even.m4a", ::loudnessArguments)
             }
             tagsFor(track)?.let { t ->
-                file = if (kind == "mp3") writeTags(file, t)
-                else change(file, "tagged.$kind") { from, to -> tagArguments(from, to, t.title, t.artist, t.album, t.comment) }
+                file = if (file.extension == "mp3") writeTags(file, t)
+                else change(file, "tagged.${file.extension}") { from, to -> tagArguments(from, to, t.title, t.artist, t.album, t.comment) }
             }
             if (cancelled()) throw CancellationException()
-            return SaveResult(Storage.save(ctx, file, displayName, subfolder), false)
+            return SaveResult(Storage.save(ctx, file, "$name.${file.extension.lowercase()}", subfolder), false)
         } finally {
             tmp.deleteRecursively()
         }
@@ -69,6 +69,7 @@ object Downloader {
         cancelled: () -> Boolean, onProgress: (Float, String) -> Unit,
     ): Boolean {
         if (DirectDownload.song(source, quality, evenOut(ctx), tmp, cancelled, onProgress, ::runFfmpeg) != null) return true
+        if (isNamed(source)) throw java.io.IOException(tr("没有可播放的音频", "No playable audio"))
         kotlinx.coroutines.runBlocking { App.instance.ready.await() }
         withCoverIfPossible(tmp) { run(ctx, source, height, quality, it, tmp, jobId, cancelled, onProgress) }
         return false

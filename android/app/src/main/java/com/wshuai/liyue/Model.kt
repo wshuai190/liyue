@@ -2,7 +2,8 @@ package com.wshuai.liyue
 
 import java.util.concurrent.atomic.AtomicLong
 
-enum class Source { YOUTUBE, SPOTIFY, ARCHIVE }
+/** NAMED: a song of NetEase or QQ Music, whose title and singers are right as they are. */
+enum class Source { YOUTUBE, SPOTIFY, ARCHIVE, NAMED }
 
 data class Track(
     val title: String,
@@ -17,7 +18,7 @@ data class Track(
     val license: String? = null,      // licence label of an open (archive) file
 ) {
     val fileName: String
-        get() = if (source == Source.SPOTIFY && artist.isNotBlank()) "$artist - $title" else title
+        get() = if ((source == Source.SPOTIFY || source == Source.NAMED) && artist.isNotBlank()) "$artist - $title" else title
 
     /** What we search on YouTube when there is no direct URL (Spotify tracks). */
     val youtubeQuery: String
@@ -34,7 +35,7 @@ data class Track(
                 host.isEmpty() || on("youtube.com") || on("youtu.be") -> "YouTube"
                 on("bilibili.com") || on("b23.tv") -> tr("哔哩哔哩", "Bilibili")
                 on("soundcloud.com") -> "SoundCloud"
-                else -> host.removePrefix("www.")
+                else -> serviceOf(host) ?: host.removePrefix("www.")
             }
         }
 

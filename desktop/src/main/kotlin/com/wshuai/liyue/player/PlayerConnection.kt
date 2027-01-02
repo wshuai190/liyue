@@ -315,7 +315,7 @@ object PlayerConnection {
     private fun LocalTrack.item() = PlayQueue.Item(id.toString(), title, artist)
 
     @Suppress("UNUSED_PARAMETER")
-    fun playStreams(ctx: Context, items: List<StreamItem>) = begin(items.map { it.item() }, 0, false)
+    fun playStreams(ctx: Context, items: List<StreamItem>, start: Int = 0) { if (items.isNotEmpty()) begin(items.map { it.item() }, start.coerceIn(items.indices), false) }
 
     fun addStreams(ctx: Context, items: List<StreamItem>) {
         if (queue.order.isEmpty()) return playStreams(ctx, items)

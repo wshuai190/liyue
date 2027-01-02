@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.wshuai.liyue.ChartSong
 import com.wshuai.liyue.Charts
+import com.wshuai.liyue.publicLists
 import com.wshuai.liyue.Source
 import com.wshuai.liyue.Track
 import com.wshuai.liyue.player.LocalTrack
@@ -72,7 +73,7 @@ private const val CHART_TOP = 10
 @Composable
 internal fun DiscoverHome(
     library: List<LocalTrack>, suggestions: List<String>, note: String,
-    onPlay: (List<LocalTrack>) -> Unit, onFill: (String) -> Unit, onSearch: (String) -> Unit,
+    onPlay: (List<LocalTrack>) -> Unit, onFill: (String) -> Unit, onSearch: (String) -> Unit, onList: (link: String, name: String) -> Unit,
 ) {
     val app = LocalContext.current.applicationContext
     val recent = rememberRecent(library)
@@ -94,6 +95,7 @@ internal fun DiscoverHome(
         if (recent.isNotEmpty()) ContinueSection(recent, onPlay)
         if (mix.isNotEmpty()) MixCard(mix) { onPlay(mix) }
         if (most.isNotEmpty()) MostPlayedSection(most, onPlay)
+        ListSection(onList)
         if (chart.isNotEmpty()) ChartSection(chart, onSearch)
         SuggestionSection(suggestions, note, onFill)
     }
@@ -183,6 +185,21 @@ private fun MostPlayedSection(most: List<LocalTrack>, onPlay: (List<LocalTrack>)
                     .songTap(onLong = { desk.open(track) }) { onPlay(most.dropWhile { it.id != track.id } + most.takeWhile { it.id != track.id }) }) {
                     TrackArt(track.uri, 116.dp, 16.dp, maxPx = 384)
                     SongText(track, Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
+                }
+            }
+        }
+    }
+}
+
+/** Charts of the two big Chinese services, opened as lists of songs. */
+@Composable
+private fun ListSection(onList: (String, String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SectionTitle(tr("中文榜单", "Chinese charts"))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            publicLists().forEach { (name, link) ->
+                Box(Modifier.height(48.dp).clip(CircleShape).background(Surface2).clickable { onList(link, name) }.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+                    Text(name, style = MaterialTheme.typography.labelLarge)
                 }
             }
         }

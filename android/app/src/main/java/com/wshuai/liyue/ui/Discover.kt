@@ -321,7 +321,7 @@ internal fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openAcc
                     DiscoverHome(library.orEmpty(),
                         suggestions=if(openOnly) (suggestions+listOf("古琴","京剧")).distinct() else suggestions,
                         note=if(openOnly)tr("用 Keenable 查找哔哩哔哩和 YouTube 上能直接下载的音源，另查 Internet Archive 的开放许可 MP3。下载完自动播放，离开此页仅保存。", "Uses Keenable to find audio on Bilibili and YouTube that can be downloaded, plus openly licensed MP3s on the Internet Archive. Downloads play when finished; if you leave this page they are only saved.") else tr("搜索会查询 Keenable、Apple Music 和 Internet Archive。标有「下载并播放」的结果可直接保存，离开此页仅保存。", "Searches Keenable, Apple Music and the Internet Archive. Results marked Download & play can be saved directly; if you leave this page they are only saved."),
-                        onPlay={main.play(it)},onFill={input=it},onSearch={input=it;submit()})
+                        onPlay={main.play(it)},onFill={input=it},onSearch={input=it;submit()},onList=main::openList)
                 }
             }
             if(fileInfo.isNotBlank() && radio==null) item{Text(fileInfo,color=Muted,style=MaterialTheme.typography.bodySmall)}

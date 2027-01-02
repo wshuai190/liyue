@@ -43,10 +43,12 @@ internal object DirectDownload {
             "mp3" -> tr("转成 MP3…", "Converting to MP3…")
             else -> tr("整理音频…", "Packing the sound…")
         })
-        val out = File(dir, "audio.${fileKind(quality)}")
+        // What a site only has as MP3 stays one: to make AAC of it would compress it a second time.
+        val kind = if (fileKind(quality) == "m4a" && isMp3(sound)) "mp3" else fileKind(quality)
+        val out = File(dir, "audio.$kind")
         fun make(cover: File?) = ffmpeg(
             if (video != null) videoArguments(video.path, sound.path, cover?.path, out.path, info.title, info.uploader, page)
-            else songArguments(sound.path, cover?.path, out.path, quality, evenOut, info.title, info.uploader, page, isMp3(sound))
+            else songArguments(sound.path, cover?.path, out.path, quality, evenOut, info.title, info.uploader, page, keep = kind != fileKind(quality))
         )
         val done = make(picture) || picture != null && make(null)
         // What was only copied cannot have become smaller, and even a small MP3 is no tenth of it.
@@ -76,14 +78,15 @@ internal fun videoArguments(video: String, sound: String, cover: String?, out: S
 /** FFmpeg's arguments to make a song file of a sound stream and a cover. */
 internal fun songArguments(
     sound: String, picture: String?, out: String, quality: String, evenOut: Boolean, title: String, artist: String, comment: String,
-    fromMp3: Boolean = false,   // an M4A file holds AAC
+    keep: Boolean = false,   // the sound is an MP3 and stays as it is
 ): List<String> = buildList {
     addAll(listOf("-v", "error", "-y", "-i", sound))
     if (picture != null) addAll(listOf("-i", picture))
     addAll(listOf("-map", "0:a:0"))
     if (picture != null) { addAll(listOf("-map", "1:v:0")); addAll(coverArguments(0)) }
-    val mp3 = fileKind(quality) == "mp3"
-    addAll(if (mp3) listOf("-c:a", "libmp3lame", "-b:a", "${quality}k", "-id3v2_version", "3") else if (evenOut || fromMp3) listOf("-c:a", "aac", "-b:a", "192k") else listOf("-c:a", "copy"))
+    val mp3 = keep || fileKind(quality) == "mp3"
+    addAll(if (keep && !evenOut) listOf("-c:a", "copy") else if (mp3) listOf("-c:a", "libmp3lame", "-b:a", "${if (keep) "192" else quality}k") else if (evenOut) listOf("-c:a", "aac", "-b:a", "192k") else listOf("-c:a", "copy"))
+    if (mp3) addAll(listOf("-id3v2_version", "3"))
     if (evenOut) addAll(listOf("-ar", "48000", "-af", LOUDNESS))
     addAll(textArguments(title, artist, comment))
     if (!mp3) addAll(listOf("-movflags", "+faststart"))

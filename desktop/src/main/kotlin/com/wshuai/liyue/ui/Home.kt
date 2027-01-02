@@ -48,7 +48,7 @@ internal fun HomeScreen(main: MainViewModel, web: DiscoveryVM) {
                 Modifier.weight(1f).onPreviewKeyEvent { e ->
                     if (e.key == Key.Enter && e.type == KeyEventType.KeyDown && query.isNotBlank()) { go(query); true } else false
                 },
-                placeholder = { Text(if (online) tr("描述想找的歌，例如：仙侠动画的片尾曲", "Describe a song, e.g. ending theme of a fantasy show") else tr("歌名、歌手，或粘贴 YouTube / 哔哩哔哩 / SoundCloud / Spotify 链接", "Song, artist, or a YouTube / Bilibili / SoundCloud / Spotify link"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                placeholder = { Text(if (online) tr("描述想找的歌，例如：仙侠动画的片尾曲", "Describe a song, e.g. ending theme of a fantasy show") else tr("歌名、歌手，或粘贴链接（YouTube、哔哩哔哩、网易云、QQ 音乐等）", "Song, artist, or a link from YouTube, Bilibili, NetEase, QQ Music and others"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true, shape = MaterialTheme.shapes.extraLarge,
                 trailingIcon = { if (query.isNotEmpty()) Act(Icons.Filled.Close, tr("清空", "Clear")) { main.editQuery(""); web.clear() } },
             )
@@ -78,6 +78,7 @@ private fun Results(main: MainViewModel, ui: SearchUi, go: (String) -> Unit) {
     val tracks = ui.result?.tracks.orEmpty()
     if (tracks.isEmpty()) return Hint(tr("没有找到，换个说法试试", "Nothing found, try other words"))
     Heading(ui.result!!.title) {
+        if (selected.isEmpty() && ui.result.collection != null) TextButton({ main.download(tracks); Notices.show(tr("已加入下载", "Added to downloads")) }) { Text(tr("全部下载", "Download all")) }
         if (selected.isNotEmpty()) Button({ main.downloadSelected(); Notices.show(tr("已加入下载", "Added to downloads")) }) { Text(tr("下载所选 ${selected.size} 首", "Download ${selected.size}")) }
         TextButton({ main.toggleAll() }) { Text(tr("全选", "Select all")) }
         TextButton({ PlayerConnection.playStreams(app, tracks.mapNotNull { it.stream() }) }, enabled = tracks.any { it.url != null }) { Text(tr("全部播放", "Play all")) }
@@ -92,7 +93,11 @@ private fun Results(main: MainViewModel, ui: SearchUi, go: (String) -> Unit) {
             val there = libraryKey(t.fileName) in have
             val hint = versionHint(t.title)?.let(::label)
             SongRow(t.title, listOfNotNull(t.artist.ifBlank { null }, t.site.takeIf { site == null && sites.size > 1 }, hint).joinToString(" · "), t.thumbnail?.let(::secure), formatDuration(t.durationSec),
-                t.url != null && currentId == streamMediaId(t.url), { main.listen(t, there) }, t.id in selected,
+                t.url != null && currentId == streamMediaId(t.url), {
+                    // In a list the songs after it follow.
+                    if (ui.result.collection == null || t.url == null) main.listen(t, there)
+                    else tracks.filter { it.url != null }.let { all -> PlayerConnection.playStreams(app, all.mapNotNull { it.stream() }, all.indexOf(t)) }
+                }, t.id in selected,
                 leading = { Checkbox(t.id in selected, { main.toggle(t.id) }, Modifier.size(30.dp)) },
                 menu = { onlineChoices(main, t, there, onArtist = go) + selectChoice(t.id in selected) { main.toggle(t.id) } }) {
                 if (there) Icon(Icons.Filled.CheckCircle, tr("已下载", "Downloaded"), Modifier.padding(7.dp).size(20.dp), tint = MaterialTheme.colorScheme.primary)
@@ -111,7 +116,7 @@ internal fun saveVideo(t: Track) {
     Notices.show(tr("已加入下载（MP4 视频）", "Added to downloads (MP4 video)"))
 }
 
-internal fun Track.stream() = url?.takeIf { source != Source.ARCHIVE }?.let { rememberPicture(it, thumbnail); SecondSource.note(it, title, artist, durationSec); StreamItem(title, artist, it) }
+internal fun Track.stream() = url?.takeIf { source != Source.ARCHIVE }?.let { rememberPicture(it, thumbnail); SecondSource.note(this); StreamItem(title, artist, it) }
 
 /** Searches from any page; the results show on the first one. */
 internal fun MainViewModel.lookFor(text: String) { shared.value++; runSearch(text) }
@@ -213,6 +218,10 @@ private fun Start(main: MainViewModel, web: DiscoveryVM, history: List<String>, 
                     }
                 }
             }
+        }
+        item {
+            Heading(tr("中文榜单", "Chinese charts"))
+            Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { publicLists().forEach { (name, link) -> AssistChip({ main.openList(link, name) }, { Text(name) }) } }
         }
         if (chart.isNotEmpty()) {
             item { Heading(tr("热门歌曲", "Top songs")) { Text(tr("Apple Music 台湾榜", "Apple Music, Taiwan"), Modifier.padding(end = 10.dp), color = Muted, style = MaterialTheme.typography.bodySmall) } }

@@ -52,7 +52,7 @@ private fun originalSpelling(found: String, source: String): String {
 
 /** The tags a track should get: Spotify's own data, else what its video title clearly says. */
 internal fun tagsFor(track: Track): CleanTags? = when (track.source) {
-    Source.SPOTIFY -> CleanTags(track.title, track.artist.takeIf { it.isNotBlank() }, track.album, null)
+    Source.SPOTIFY, Source.NAMED -> CleanTags(track.title, track.artist.takeIf { it.isNotBlank() }, track.album, null)
     Source.YOUTUBE -> cleanTagsFor(track.title, track.artist)
     Source.ARCHIVE -> null
 }

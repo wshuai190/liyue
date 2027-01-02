@@ -196,12 +196,12 @@ object PlayerConnection {
     }
 
     /** Replace the queue with streamed items and start the first at once. */
-    fun playStreams(ctx: Context, items: List<StreamItem>) {
+    fun playStreams(ctx: Context, items: List<StreamItem>, start: Int = 0) {
         if (items.isEmpty()) return
         notice = null
         run(ctx) { c ->
             c.shuffleModeEnabled = false
-            c.setMediaItems(items.map { it.toMediaItem() }, 0, 0L)
+            c.setMediaItems(items.map { it.toMediaItem() }, start.coerceIn(items.indices), 0L)
             c.prepare()
             c.play()
         }

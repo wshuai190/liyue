@@ -253,3 +253,80 @@ class SourcesTest {
         dir.deleteRecursively()
     }
 }
+
+/** The music services' lists: names only, except with `-Ponline`. */
+class CataloguesTest {
+    @Test fun knowsTheirSongPages() {
+        for (yes in listOf("https://music.163.com/song?id=186016", "https://y.qq.com/n/ryqq/songDetail/0039MnYb0qxYhV", "https://www.kugou.com/song/#hash=33CF606474990BF9EE93CAA41157C912", "https://www.kuwo.cn/play_detail/228908",
+            "https://music.migu.cn/v3/music/song/69088700034", "https://music.douyin.com/qishui/share/track?track_id=7079108541549643812", "https://music.apple.com/us/album/get-lucky/617154241?i=617154366", "https://www.deezer.com/track/3135556", "https://open.spotify.com/track/2Foc5Q5nqNiosCNqttzHof"))
+            assertTrue(yes, isNamed(yes))
+        for (no in listOf("https://www.youtube.com/watch?v=abcdefghijk", "https://music.163.com/playlist?id=1", "https://evil.example/music.163.com/song?id=1", "https://www.bilibili.com/video/BV1imnd6gEHz", "https://music.apple.com/us/album/x/1")) assertFalse(no, isNamed(no))
+        assertEquals(tr("QQ 音乐", "QQ Music"), Track("x", url = "https://y.qq.com/n/ryqq/songDetail/abcde").site)
+        assertEquals(tr("酷狗音乐", "Kugou"), Track("x", url = "https://www.kugou.com/song/#hash=33CF606474990BF9EE93CAA41157C912").site)
+        assertNull("other links are left alone", Catalogues.listed("https://example.org/playlist?id=5"))
+    }
+
+    @Test fun onlyWholeSongsOfNetEaseAreSearchResults() {
+        fun song(id: Int, may: Int, state: Int) = """{"id":$id,"name":"Song $id","dt":200000,"ar":[{"name":"A"},{"name":"B"}],"al":{"name":"Album","picUrl":"http://p1.music.126.net/x/1.jpg"},"privilege":{"pl":$may,"st":$state}}"""
+        val found = NetEase.found(org.json.JSONObject("""{"result":{"songs":[${song(1, 320000, 0)},${song(2, 0, 0)},${song(3, 128000, -200)}]}}"""))
+        found.single().let {
+            assertEquals("https://music.163.com/song?id=1", it.url)
+            assertEquals("A, B - Song 1", it.fileName)
+            assertEquals("https://p1.music.126.net/x/1.jpg?param=300y300", it.thumbnail)
+            assertEquals(CleanTags("Song 1", "A, B", "Album", null), tagsFor(it))
+        }
+    }
+
+    /** A song that is only named is looked for on YouTube first, and elsewhere while that refuses. */
+    @Test fun namedSongsAreFoundWhereTheyPlay() {
+        assertNotNull(App.instance)
+        val finder = SecondSource.finder; val searcher = SecondSource.searcher; val spare = SecondSource.spare; val tube = SecondSource.onYouTube
+        fun c(title: String, by: String, seconds: Int, page: String) = SecondSource.Candidate(title, by, seconds, page)
+        fun place(n: Int, title: String = "光年之外 - 电影《太空旅客》主题曲", singer: String = "G.E.M.邓紫棋, 别人", film: Boolean = false) = SecondSource.place("https://y.qq.com/n/ryqq/songDetail/test$n", title, singer, 235, film)
+        val asked = mutableListOf<String>()
+        try {
+            SecondSource.finder = null; SecondSource.welcome(); SecondSource.spare = { emptyList() }
+            SecondSource.onYouTube = { asked += it; listOf(c("G.E.M.【光年之外】cover", "x", 236, "https://www.youtube.com/watch?v=coverversion"), c("G.E.M.【光年之外 LIGHT YEARS AWAY】MV 鄧紫棋", "GEM", 236, "https://www.youtube.com/watch?v=therightone")) }
+            SecondSource.searcher = { asked += it; listOf(c("邓紫棋《光年之外》无损", "x", 235, "https://www.bilibili.com/video/BV1")) }
+            assertEquals("https://www.youtube.com/watch?v=therightone", place(1))
+            assertEquals("G.E.M.邓紫棋 光年之外 - 电影《太空旅客》主题曲", asked.single())
+            assertTrue(SecondSource.refused(IOException("Sign in to confirm you're not a bot")))
+            assertEquals("the known place is of no use now", "https://www.bilibili.com/video/BV1", place(1))
+            assertEquals("https://www.bilibili.com/video/BV1", place(2))
+            SecondSource.searcher = { emptyList() }
+            assertTrue("tried again on another network", SecondSource.refused(assertThrows(IOException::class.java) { place(3) }))
+            SecondSource.welcome(); SecondSource.onYouTube = { emptyList() }
+            assertFalse("the song is simply not there", SecondSource.refused(assertThrows(IOException::class.java) { place(4) }))
+        } finally {
+            SecondSource.welcome(); SecondSource.finder = finder; SecondSource.searcher = searcher; SecondSource.spare = spare; SecondSource.onYouTube = tube
+        }
+    }
+
+    @Test fun onlineListsOfEveryService() {
+        assumeTrue(System.getProperty("liyue.online") == "true")
+        val links = listOf("https://music.163.com/#/playlist?id=3778678", "https://music.163.com/album?id=32311", "分享单曲 https://music.163.com/song?id=30352891&userid=1 (来自@网易云音乐)", "https://y.qq.com/n/ryqq/playlist/7256912512", "https://y.qq.com/n/ryqq/toplist/26",
+            "https://y.qq.com/n/ryqq/albumDetail/000MkMni19ClKG", "https://y.qq.com/n/ryqq/songDetail/0039MnYb0qxYhV", "https://i2.y.qq.com/n3/other/pages/details/playlist.html?id=9475333126", "https://t1.kugou.com/311Fhf2G1V2", "https://www.kugou.com/songlist/gcid_3z15kquw3z15z03e/", "https://www.kugou.com/yy/rank/home/1-8888.html",
+            "https://www.kugou.com/song/#hash=33CF606474990BF9EE93CAA41157C912", "https://www.kuwo.cn/playlist_detail/1082685104", "https://www.kuwo.cn/rankList/16", "https://www.kuwo.cn/play_detail/228908", "https://music.migu.cn/v3/music/playlist/159248239",
+            "https://qishui.douyin.com/s/ixhJKBKw/", "https://music.douyin.com/qishui/share/playlist?playlist_id=7096700219496368135", "https://music.douyin.com/qishui/share/track?track_id=7079108541549643812", "https://music.apple.com/tw/playlist/top-100-taiwan/pl.741ff34016704547853b953ec5181d83",
+            "https://music.apple.com/us/album/random-access-memories/617154241", "https://music.apple.com/us/album/get-lucky/617154241?i=617154366", "https://www.deezer.com/playlist/3155776842", "https://www.deezer.com/en/album/302127", "https://www.deezer.com/track/3135556", "https://open.spotify.com/album/4m2880jivSbbyEGAKfITCa")
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(6)
+        links.map { l -> l to pool.submit<String> {
+            val began = System.nanoTime()
+            runCatching { Sources.resolve(l) }.fold({ r ->
+                val t = r.tracks.first()
+                "${if (r.tracks.all { isNamed(it.url.orEmpty()) }) "ok " else "NOT NAMED "}${r.tracks.size} in ${(System.nanoTime() - began) / 1_000_000} ms | ${r.title} | ${t.title} / ${t.artist} ${t.durationSec} ${t.album} ${t.thumbnail?.take(50)} ${t.url?.take(70)}"
+            }, { "FAILED $it" })
+        } }.forEach { (l, f) -> println("ONLINE ${l.take(66)} -> ${f.get()}") }
+        pool.shutdown()
+    }
+
+    @Test fun onlineNamedSongsPlay() {
+        assumeTrue(System.getProperty("liyue.online") == "true")
+        val songs = listOf("https://music.163.com/playlist?id=3778678", "https://y.qq.com/n/ryqq/toplist/26").flatMap { Sources.resolve(it).tracks.take(15) }
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        val found = songs.map { t -> pool.submit<String?> { SecondSource.note(t); runCatching { if (NetEase.sound(t.url!!) != null) "NetEase" else SecondSource.place(t.url!!) }.getOrNull() } }.map { it.get() }
+        songs.zip(found).forEach { (t, p) -> println("ONLINE ${t.artist} - ${t.title} ${t.durationSec} -> $p") }
+        println("ONLINE found ${found.count { it != null }} of ${found.size}: ${found.filterNotNull().groupingBy { if (it == "NetEase") it else Track("", url = it).site }.eachCount()}")
+        pool.shutdown()
+    }
+}

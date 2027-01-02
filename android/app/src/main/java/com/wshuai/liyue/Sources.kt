@@ -19,7 +19,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-/** Finding music: search on YouTube, Bilibili and SoundCloud, and links to those or to Spotify. */
+/** Finding music: search on several sites at once, and links to those or to lists of songs elsewhere. */
 @OptIn(ExperimentalCoroutinesApi::class)
 object Sources {
 
@@ -40,7 +40,7 @@ object Sources {
         require(text.isNotEmpty()) { tr("请输入歌名或粘贴链接", "Enter a song or paste a link") }
         SPOTIFY_RE.find(text)?.let { return spotify(it.groupValues[1], it.groupValues[2]) }
         // Shared text from apps often looks like "Check this out https://youtu.be/xyz"
-        URL_RE.find(text)?.let { return linked(it.value) ?: youtubeUrl(it.value) }
+        URL_RE.find(text)?.let { return Catalogues.listed(it.value) ?: linked(it.value) ?: youtubeUrl(it.value) }
         return youtubeSearch(text)
     }
 
@@ -53,6 +53,7 @@ object Sources {
     /** Replaced by tests: what each site finds for some words, by its rank. */
     @Volatile internal var sites: List<(String) -> List<Track>> = listOf(
         { q -> youtubeSearch(q).tracks }, { q -> SecondSource.tracks(q) }, { q -> SoundCloud.search(q, 20).map { it.track() } },
+        { q -> NetEase.search(q, 20) },
     )
 
     /**
@@ -70,7 +71,7 @@ object Sources {
         fun best(n: Int, list: List<Track>?) = list.orEmpty().let { all ->
             if (n == 0) all else orderResults(words, SearchResult("", all.filter { (it.durationSec ?: 0) in 45..1_800 && fits(words, it) && (meant || !SecondSource.isTalk(it.title)) })).tracks.take(FROM_OTHERS)
         }
-        val mixed = mix(early.mapIndexed(::best), if (refused) listOf(1, 2, 1) else listOf(2, 1, 1))
+        val mixed = mix(early.mapIndexed(::best), if (refused) listOf(1, 2, 1, 1) else listOf(2, 1, 1, 1))
         if (mixed.isEmpty()) asked.firstNotNullOfOrNull { it.getCompleted().exceptionOrNull() }?.let { throw it }
         // Anyone puts up anything on SoundCloud; and what YouTube does not play now is no use at the top.
         val first = orderResults(words, SearchResult("“$words”", mixed)) { t -> t.url.orEmpty().let { SoundCloud.owns(it) || refused && isYouTube(it) } }
@@ -82,7 +83,7 @@ object Sources {
     /** Takes [shares] songs from each list in turn, so that every site shows up near the top. */
     internal fun mix(lists: List<List<Track>>, shares: List<Int>): List<Track> {
         val rest = lists.map { ArrayDeque(it) }
-        return buildList { while (rest.any { it.isNotEmpty() }) rest.forEachIndexed { i, r -> repeat(shares[i]) { r.removeFirstOrNull()?.let(::add) } } }
+        return buildList { while (rest.any { it.isNotEmpty() }) rest.forEachIndexed { i, r -> repeat(shares.getOrElse(i) { 1 }) { r.removeFirstOrNull()?.let(::add) } } }
     }
 
     // ------------------------------------------------------------------ YouTube
@@ -124,6 +125,9 @@ object Sources {
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
         return searchRows(answer(request))
     }
+
+    /** What YouTube's own search shows, without the engine as the way out: for looking up a song by its name. */
+    internal fun onYouTube(words: String): List<Track> = try { quickSearch(words) } catch (e: org.json.JSONException) { throw java.io.IOException("unreadable answer", e) }
 
     private fun answer(request: Request): String = quick.newCall(request).execute().use { r ->
         if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
@@ -268,7 +272,7 @@ object Sources {
             if (artists.isBlank()) artists = clean(entity.str("subtitle"))
             val dur = entity.optLong("duration", 0)
             val t = Track(name, artists, if (dur > 0) (dur / 1000).toInt() else null,
-                thumbnail = cover, source = Source.SPOTIFY)
+                url = "https://open.spotify.com/track/$sid", thumbnail = cover, source = Source.SPOTIFY)
             return SearchResult(tr("Spotify 单曲：$name", "Spotify track: $name"), listOf(t))
         }
 
@@ -282,6 +286,7 @@ object Sources {
                 title = title,
                 artist = clean(it.str("subtitle")),
                 durationSec = if (dur > 0) (dur / 1000).toInt() else null,
+                url = it.str("uri").removePrefix("spotify:track:").let { id -> "https://open.spotify.com/track/$id" }.takeIf(::isNamed),
                 thumbnail = cover,
                 album = if (kind == "album") name else null,
                 source = Source.SPOTIFY,
