@@ -5,7 +5,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -138,21 +138,21 @@ internal fun Cover(key: String?, size: Dp, modifier: Modifier = Modifier, corner
     }
 }
 
-/** One song in a list: click plays it, [actions] sit on the right, [menu] fills the right-click menu. */
+/** One song in a list: click plays it, [actions] sit on the right, [menu] is shown for a right click or a long press. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SongRow(
     title: String, subtitle: String, cover: String?, length: String, playing: Boolean, onPlay: () -> Unit,
-    selected: Boolean = false, leading: (@Composable () -> Unit)? = null, menu: List<Pair<String, () -> Unit>> = emptyList(),
+    selected: Boolean = false, leading: (@Composable () -> Unit)? = null, menu: (() -> List<Choice>)? = null,
     actions: @Composable RowScope.(hovered: Boolean) -> Unit = {},
 ) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
-    val row = @Composable {
+    MenuArea(menu) { open ->
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                 .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else if (hovered) Raised else Color.Transparent)
-                .hoverable(source).clickable(onClick = onPlay).padding(horizontal = 10.dp, vertical = 6.dp),
+                .hoverable(source).combinedClickable(onLongClick = open, onClick = onPlay).padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             leading?.invoke()
@@ -171,10 +171,8 @@ internal fun SongRow(
             Text(length, Modifier.padding(start = 8.dp).widthIn(min = 40.dp), style = MaterialTheme.typography.bodySmall, color = Muted)
         }
     }
-    if (menu.isEmpty()) row() else androidx.compose.foundation.ContextMenuArea({ menu.map { (text, act) -> androidx.compose.foundation.ContextMenuItem(text, act) } }) { row() }
 }
 
-/** A list with the scrollbar a mouse user expects. */
 /**
  * A list with a scroll bar. What decides its rows has to be read before, not in [content]: a list that reads a state by
  * itself can miss a change that comes right after it has appeared, and then leaves rows out.
