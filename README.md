@@ -18,10 +18,10 @@ Android · iOS · Windows · macOS · Linux
 <img src="docs/screenshots/en/desktop-library.png" width="82%" alt="The library with synced lyrics, on a computer"/>
 <br/><br/>
 
-<img src="docs/screenshots/en/android-home.png" width="20%" alt="Discover, on Android"/>
+<img src="docs/screenshots/en/android-home.png" width="20%" alt="Search page with recently played songs, on Android"/>
 <img src="docs/screenshots/en/android-library.png" width="20%" alt="Library, on Android"/>
+<img src="docs/screenshots/en/android-menu.png" width="20%" alt="The menu of a song, on Android"/>
 <img src="docs/screenshots/en/android-player.png" width="20%" alt="Now playing, on Android"/>
-<img src="docs/screenshots/en/android-lyrics.png" width="20%" alt="Synced lyrics, on Android"/>
 
 </div>
 

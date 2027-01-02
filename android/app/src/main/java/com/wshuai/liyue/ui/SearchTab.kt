@@ -338,8 +338,8 @@ private fun ColumnScope.SearchHome(vm: MainViewModel, library: List<LocalTrack>,
         item(key = "help") {
             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (library.isEmpty() && history.isEmpty()) SectionTitle(tr("搜一首歌，点一下就能听", "Search for a song, tap to listen"))
-                Text(tr("也可以粘贴 YouTube、哔哩哔哩的链接，或 Spotify 的单曲、专辑、歌单；在那些应用里点「分享」再选里乐也行。长按一首歌有更多操作。",
-                    "You can also paste links from YouTube and Bilibili, or Spotify songs, albums and playlists, or share them to Liyue from those apps. Press and hold a song for more."),
+                Text(tr("也可以粘贴 YouTube、哔哩哔哩、SoundCloud 的链接，或 Spotify 的单曲、专辑、歌单；在那些应用里点「分享」再选里乐也行。长按一首歌有更多操作。",
+                    "You can also paste links from YouTube, Bilibili and SoundCloud, or Spotify songs, albums and playlists, or share them to Liyue from those apps. Press and hold a song for more."),
                     color = Muted, style = MaterialTheme.typography.bodySmall)
             }
         }

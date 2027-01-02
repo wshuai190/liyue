@@ -18,10 +18,10 @@ Android · iOS · Windows · macOS · Linux
 <img src="docs/screenshots/zh/desktop-library.png" width="82%" alt="电脑版曲库与同步歌词"/>
 <br/><br/>
 
-<img src="docs/screenshots/zh/android-home.png" width="20%" alt="安卓版发现页"/>
+<img src="docs/screenshots/zh/android-home.png" width="20%" alt="安卓版搜索页，带最近播放"/>
 <img src="docs/screenshots/zh/android-library.png" width="20%" alt="安卓版曲库"/>
+<img src="docs/screenshots/zh/android-menu.png" width="20%" alt="安卓版长按菜单"/>
 <img src="docs/screenshots/zh/android-player.png" width="20%" alt="安卓版播放页"/>
-<img src="docs/screenshots/zh/android-lyrics.png" width="20%" alt="安卓版同步歌词"/>
 
 </div>
 
