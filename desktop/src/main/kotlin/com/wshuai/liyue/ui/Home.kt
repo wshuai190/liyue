@@ -2,6 +2,7 @@ package com.wshuai.liyue.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -53,8 +54,8 @@ internal fun HomeScreen(main: MainViewModel, web: DiscoveryVM) {
             FilterChip(online, { online = !online; main.editQuery(query); web.clear() }, { Text(tr("网页搜索", "Web search")) })
         }
         when {
-            online && (webBusy || webResult != null) -> WebResults(main, webResult, webBusy)
-            !online && (search.loading || search.result != null || search.error != null) -> Results(main, search)
+            online && (webBusy || webResult != null) -> WebResults(main, webResult, webBusy) { online = false; web.clear(); main.runSearch(it) }
+            !online && (search.loading || search.result != null || search.error != null) -> Results(main, search, go)
             else -> Start(main, web, history, { go(it) }, { bulk = true })
         }
     }
@@ -62,7 +63,7 @@ internal fun HomeScreen(main: MainViewModel, web: DiscoveryVM) {
 }
 
 @Composable
-private fun Results(main: MainViewModel, ui: SearchUi) {
+private fun Results(main: MainViewModel, ui: SearchUi, go: (String) -> Unit) {
     val app = App.instance
     val selected by main.selected.collectAsState()
     val have by main.downloaded.collectAsState()
@@ -85,7 +86,8 @@ private fun Results(main: MainViewModel, ui: SearchUi) {
             val hint = versionHint(t.title)?.let(::label)
             SongRow(t.title, listOfNotNull(t.artist.ifBlank { null }, hint).joinToString(" · "), t.thumbnail?.let(::secure), formatDuration(t.durationSec),
                 t.url != null && currentId == streamMediaId(t.url), { main.listen(t, there) }, t.id in selected,
-                leading = { Checkbox(t.id in selected, { main.toggle(t.id) }, Modifier.size(30.dp)) }) {
+                leading = { Checkbox(t.id in selected, { main.toggle(t.id) }, Modifier.size(30.dp)) },
+                menu = { onlineChoices(main, t, there, onArtist = go) + selectChoice(t.id in selected) { main.toggle(t.id) } }) {
                 if (there) Icon(Icons.Filled.CheckCircle, tr("已下载", "Downloaded"), Modifier.padding(7.dp).size(20.dp), tint = MaterialTheme.colorScheme.primary)
                 else Act(Icons.Filled.Download, tr("下载", "Download")) { main.download(listOf(t)); Notices.show(tr("已加入下载", "Added to downloads")) }
                 if (t.source != Source.ARCHIVE) Act(Icons.Filled.Videocam, tr("下载 MP4 视频", "Download MP4 video")) { saveVideo(t) }
@@ -95,12 +97,12 @@ private fun Results(main: MainViewModel, ui: SearchUi) {
     }
 }
 
-private fun saveVideo(t: Track) {
+internal fun saveVideo(t: Track) {
     DownloadQueue.enqueue(App.instance, listOf(t), videoQuality(App.instance), null)
     Notices.show(tr("已加入下载（MP4 视频）", "Added to downloads (MP4 video)"))
 }
 
-private fun Track.stream() = url?.takeIf { source != Source.ARCHIVE }?.let { rememberPicture(it, thumbnail); SecondSource.note(it, title, artist, durationSec); StreamItem(title, artist, it) }
+internal fun Track.stream() = url?.takeIf { source != Source.ARCHIVE }?.let { rememberPicture(it, thumbnail); SecondSource.note(it, title, artist, durationSec); StreamItem(title, artist, it) }
 
 /** Plays a result: the saved copy when there is one, else straight from its page. */
 internal fun MainViewModel.listen(t: Track, there: Boolean) {
@@ -114,7 +116,7 @@ internal fun MainViewModel.listen(t: Track, there: Boolean) {
 }
 
 @Composable
-private fun WebResults(main: MainViewModel, result: DiscoveryResult?, busy: Boolean) {
+private fun WebResults(main: MainViewModel, result: DiscoveryResult?, busy: Boolean, onArtist: (String) -> Unit) {
     if (busy) return Hint(tr("正在搜索网页…", "Searching the web…"))
     val rows = result?.rows.orEmpty()
     val currentId by PlayerConnection.currentId.collectAsState()
@@ -123,7 +125,8 @@ private fun WebResults(main: MainViewModel, result: DiscoveryResult?, busy: Bool
     ScrollList(Modifier.fillMaxSize()) {
         items(rows, key = { it.identity }) { p ->
             val item = StreamItem(p.title, "", p.link)
-            SongRow(p.title, p.source, streamThumbnail(p.link), "", currentId == streamMediaId(p.link), { PlayerConnection.playStreams(App.instance, listOf(item)) }) {
+            SongRow(p.title, p.source, streamThumbnail(p.link), "", currentId == streamMediaId(p.link), { PlayerConnection.playStreams(App.instance, listOf(item)) },
+                menu = { onlineChoices(main, Track(p.title, url = p.link), there = false, onArtist = onArtist) }) {
                 Act(Icons.Filled.Download, tr("下载", "Download")) { main.download(listOf(Track(p.title, url = p.link))); Notices.show(tr("已加入下载", "Added to downloads")) }
                 Act(Icons.Filled.Videocam, tr("下载 MP4 视频", "Download MP4 video")) { saveVideo(Track(p.title, url = p.link)) }
                 Act(Icons.AutoMirrored.Filled.PlaylistAdd, tr("加入队列", "Add to queue")) { PlayerConnection.addStreams(App.instance, listOf(item)) }
@@ -155,6 +158,8 @@ private fun Start(main: MainViewModel, web: DiscoveryVM, history: List<String>, 
         }
     }.value
     val today = remember { LocalDate.now() }
+    var deleting by remember { mutableStateOf<List<LocalTrack>>(emptyList()) }
+    TrashDialog(main, deleting) { deleting = emptyList() }
     ScrollList(Modifier.fillMaxSize().padding(top = 12.dp)) {
         if (history.isNotEmpty()) item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -170,7 +175,7 @@ private fun Start(main: MainViewModel, web: DiscoveryVM, history: List<String>, 
                         color = Color(0xFFD5CBEA), style = MaterialTheme.typography.bodyMedium)
                 }
                 if (working) CircularProgressIndicator(Modifier.padding(end = 16.dp).size(22.dp), strokeWidth = 2.dp)
-                OutlinedButton(onBulk) { Text(tr("批量下载", "Bulk download")) }
+                OutlinedButton(onBulk, colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEADDFF))) { Text(tr("批量下载", "Bulk download")) }   // the usual grey looks switched off here
                 Spacer(Modifier.width(10.dp))
                 Button({ if (radioOn) ListenRadio.stop() else startRadio(main, web) }) { Text(if (radioOn) tr("停止", "Stop") else tr("开始听", "Start")) }
             }
@@ -186,10 +191,12 @@ private fun Start(main: MainViewModel, web: DiscoveryVM, history: List<String>, 
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     itemsIndexed(shelf, key = { _, t -> t.id }) { i, t ->
-                        Column(Modifier.clip(MaterialTheme.shapes.medium).clickable { main.play(shelf, i) }.padding(8.dp).width(132.dp)) {
-                            Cover(t.id.toString(), 132.dp, corner = 12.dp)
-                            Text(t.title, Modifier.padding(top = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                            Text(t.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = Muted)
+                        MenuArea({ songChoices(t, go) { deleting = listOf(it) } }) { open ->
+                            Column(Modifier.clip(MaterialTheme.shapes.medium).combinedClickable(onLongClick = open) { main.play(shelf, i) }.padding(8.dp).width(132.dp)) {
+                                Cover(t.id.toString(), 132.dp, corner = 12.dp)
+                                Text(t.title, Modifier.padding(top = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                                Text(t.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = Muted)
+                            }
                         }
                     }
                 }
@@ -200,7 +207,7 @@ private fun Start(main: MainViewModel, web: DiscoveryVM, history: List<String>, 
             items(chart, key = { "c${it.rank}" }) { c ->
                 val there = have.contains(libraryKey("${c.artist} - ${c.name}")) || have.contains(libraryKey(c.name))
                 SongRow(c.name, c.artist, c.artwork.ifBlank { null }, if (c.isNew(today)) tr("新歌", "New") else "", false, { go(c.query) },
-                    leading = { Text("${c.rank}", Modifier.width(30.dp), color = Muted, style = MaterialTheme.typography.titleSmall) }) {
+                    leading = { Text("${c.rank}", Modifier.width(30.dp), color = Muted, style = MaterialTheme.typography.titleSmall) }, menu = { chartChoices(main, c, go) }) {
                     if (there) Icon(Icons.Filled.CheckCircle, tr("已下载", "Downloaded"), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
                 }
             }

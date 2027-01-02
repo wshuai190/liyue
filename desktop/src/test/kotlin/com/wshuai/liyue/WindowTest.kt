@@ -131,6 +131,91 @@ class WindowTest {
         ui { PlayerConnection.pause() }
     }
 
+    /** The same menu for a right click and for a long press, wherever a song is listed. */
+    @Test fun c2_everySongHasAMenu() {
+        fun field(name: String) = MainViewModel::class.java.getDeclaredField(name).apply { isAccessible = true }
+        @Suppress("UNCHECKED_CAST") val tasks = DownloadQueue::class.java.getDeclaredField("_items").apply { isAccessible = true }.get(DownloadQueue) as MutableStateFlow<List<DownloadItem>>
+        val page = "https://www.youtube.com/watch?v=abcdefghij1"
+        val online = Track("Online song", "Singer", 200, page)
+        suspend fun DesktopComposeUiTest.menu(song: String, last: Boolean = false, touch: Boolean = false, vararg expected: String) {
+            until("$song is listed") { shows(song) }
+            val row = onAllNodesWithText(song).let { if (last) it.onLast() else it.onFirst() }
+            if (touch) row.performMouseInput { longClick() } else row.performMouseInput { rightClick() }
+            until("the menu of $song opens") { shows(expected[0], false) }
+            expected.forEach { assertTrue("$it for $song", shows(it, false)) }
+        }
+        suspend fun DesktopComposeUiTest.leave() {
+            onAllNodes(isRoot()).onFirst().performMouseInput { click(androidx.compose.ui.geometry.Offset(900f, 650f)) }
+            until("the menu closes") { !shows("Play next", false) }
+        }
+        val source = Charts.source
+        val own = arrayOf("Play next", "Add to queue", "Add to playlist", "Add to favourites", "Show in folder", "Move to trash")
+        try {
+            window(Page.LIBRARY) {
+                until("the library is listed") { shows("River Lights") }
+                val all = LocalLibrary.scan(App.instance).sortedBy { it.title }
+                ui { models.main.play(all); PlayerConnection.pause() }
+                menu("River Lights", expected = own + "Show only “Liyue Demo”" + "Select several")
+                shot("menu-library")
+                click("Add to favourites")
+                until("it is a favourite") { com.wshuai.liyue.player.Favourites.isStarred(App.instance, all.last().uri.toString()) }
+                // A long press plays nothing.
+                val before = state.current
+                menu("River Lights", touch = true, expected = arrayOf("Play next", "Remove from favourites"))
+                assertEquals(before, state.current)
+                click("Play next")
+                until("it is next") { state.queue.size == 4 && state.queue[state.index + 1].title == "River Lights" }
+                menu("River Lights", expected = own.copyOf(3).requireNoNulls())
+                click("Add to playlist"); shot("menu-playlists"); click("New playlist")
+                until("the playlist is made") { PlaylistStore.state.value.any { p -> p.name == "New playlist" && p.entries.single().title == "River Lights" } }
+                menu("Morning Rain", expected = arrayOf("Select several"))
+                click("Select several"); until("one is selected") { shows("1 selected") }; click("Cancel")
+
+                onNodeWithContentDescription("Queue").performClick()
+                mainClock.advanceTimeBy(500)
+                menu("Paper Lanterns", last = true, expected = arrayOf("Play next", "Remove from queue", "Show in folder"))
+                shot("menu-queue")
+                click("Remove from queue")
+                until("it left the queue") { state.queue.none { it.title == "Paper Lanterns" } }
+            }
+            window(Page.LISTS) { click("New playlist"); menu("River Lights", expected = arrayOf("Play next", "Remove from playlist", "Move to trash")) }
+            window(Page.STATS) {
+                val song = PlayStats.load(App.instance).first { it.heard }.track.title
+                menu(song, expected = arrayOf("Play next", "Add to favourites")); shot("menu-stats")
+            }
+            Charts.latest = parseChart("""{"feed":{"results":[{"name":"Chart song","artistName":"Singer"}]}}""")
+            Charts.source = { throw java.io.IOException("no network in this test") }
+            window { menu("Chart song", expected = arrayOf("Search for this song", "Search for “Singer”", "Download the best match")); shot("menu-chart") }
+            // A page's song goes behind the playing one, also when it is not the last.
+            runBlocking { ui { com.wshuai.liyue.ui.playNext(com.wshuai.liyue.player.StreamItem("Streamed", "Singer", page)) } }
+            assertEquals("Streamed", state.queue[state.index + 1].title)
+            assertEquals("the queue keeps the rest", 4, state.queue.size)
+
+            models.main.query.value = "x"
+            field("activeQuery").set(models.main, "x")
+            @Suppress("UNCHECKED_CAST") (field("_search").get(models.main) as MutableStateFlow<SearchUi>).value = SearchUi(result = SearchResult("x", listOf(online)))
+            window {
+                menu("Online song", expected = arrayOf("Play now", "Play next", "Add to queue", "Download", "Download MP4 video", "Search for “Singer”", "Copy link", "Open the page", "Select several"))
+                shot("menu-online")
+            }
+            models.main.editQuery("")
+            tasks.value = listOf(DownloadItem(1, online, null, DlState.FAILED, status = "Failed"), DownloadItem(2, online.copy(title = "Saved song"), null, DlState.DONE, uri = LocalLibrary.scan(App.instance).first().uri.toString()))
+            window(Page.TASKS) {
+                menu("Online song", expected = arrayOf("Retry", "Play now", "Copy link")); assertFalse(shows("Download", false)); leave()
+                menu("Saved song", touch = true, expected = arrayOf("Play next", "Move to trash")); assertFalse(shows("Retry", false))
+                shot("menu-tasks")
+            }
+        } finally {
+            tasks.value = emptyList()
+            Charts.source = source
+            Charts.latest = emptyList()
+            models.main.editQuery("")
+            // The stream must not be asked for when another test plays on.
+            runBlocking { ui { models.main.play(LocalLibrary.scan(App.instance).sortedBy { it.title }); PlayerConnection.pause() }
+                PlaylistStore.update(App.instance) { l -> l.filterNot { it.name == "New playlist" } } }
+        }
+    }
+
     @Test fun d_languageChangesAtOnce() = window(Page.SETTINGS) {
         until("settings are in English") { shows("Music folder") }
         click("中文")

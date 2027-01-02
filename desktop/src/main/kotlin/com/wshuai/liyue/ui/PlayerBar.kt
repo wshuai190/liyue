@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -60,11 +61,16 @@ internal fun PlayerBar(side: Side, onSide: (Side) -> Unit) {
         s.message?.let { Text(it, Modifier.fillMaxWidth().padding(top = 6.dp), color = Danger, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center) }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             // ---- what is playing
-            Row(Modifier.weight(1f).clickable { onSide(if (side == Side.LYRICS) Side.NONE else Side.LYRICS) }, verticalAlignment = Alignment.CenterVertically) {
-                Cover(s.current?.let { coverKey(it.mediaId) }, 54.dp)
-                Column(Modifier.padding(start = 12.dp)) {
-                    Text(s.current?.title ?: tr("还没有播放", "Nothing playing"), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                    Text(s.current?.artist.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = Muted)
+            val now = s.current
+            Box(Modifier.weight(1f)) {
+                MenuArea(now?.let { { queueChoices(it, null) } }) { open ->
+                    Row(Modifier.fillMaxWidth().combinedClickable(onLongClick = open) { onSide(if (side == Side.LYRICS) Side.NONE else Side.LYRICS) }, verticalAlignment = Alignment.CenterVertically) {
+                        Cover(now?.let { coverKey(it.mediaId) }, 54.dp)
+                        Column(Modifier.padding(start = 12.dp)) {
+                            Text(now?.title ?: tr("还没有播放", "Nothing playing"), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                            Text(now?.artist.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = Muted)
+                        }
+                    }
                 }
             }
             // ---- controls
@@ -171,7 +177,7 @@ private fun QueuePanel() {
     if (queue.isEmpty()) return Hint(tr("队列是空的", "The queue is empty"))
     ScrollList(Modifier.fillMaxSize().padding(top = 8.dp), list) {
         itemsIndexed(queue, key = { _, e -> e.index }) { i, e ->
-            SongRow(e.title, e.artist, coverKey(e.mediaId), "", i == at, { PlayerConnection.skipTo(i) }) { hovered ->
+            SongRow(e.title, e.artist, coverKey(e.mediaId), "", i == at, { PlayerConnection.skipTo(i) }, menu = { queueChoices(e, i) }) { hovered ->
                 if (hovered) {
                     Act(Icons.Filled.KeyboardArrowUp, tr("上移", "Move up"), i > 0) { PlayerConnection.move(e.index, -1) }
                     Act(Icons.Filled.KeyboardArrowDown, tr("下移", "Move down"), i < queue.lastIndex) { PlayerConnection.move(e.index, 1) }

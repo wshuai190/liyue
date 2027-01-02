@@ -9,7 +9,7 @@ enum Demo {
         guard ProcessInfo.processInfo.environment["LIYUE_DEMO"] == "1" else { return }
         library.delete(Set(library.songs.map(\.id)))
         try? FileManager.default.removeItem(at: Library.plays)
-        for key in ["queue", "equalizer", "bulkWords", "bulkEach"] { UserDefaults.standard.removeObject(forKey: key) }
+        for key in ["queue", "equalizer", "bulkWords", "bulkEach"] + MiniPlace.keys { UserDefaults.standard.removeObject(forKey: key) }
         for (i, name) in ["测试音 A", "测试音 B"].enumerated() {
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("tone\(i).m4a")
             try? FileManager.default.removeItem(at: file)

@@ -4,7 +4,9 @@ import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -13,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,22 +45,30 @@ internal fun TasksScreen(main: MainViewModel) {
             if (items.any { it.finished }) TextButton({ main.clearFinished() }) { Text(tr("清除已结束", "Clear finished")) }
         }
         if (items.isEmpty()) Hint(tr("没有下载任务", "No downloads"))
+        val library = main.library.collectAsState().value.orEmpty()
+        val files = remember(library) { library.associateBy { it.uri.toString() } }
+        var deleting by remember { mutableStateOf<List<LocalTrack>>(emptyList()) }
+        TrashDialog(main, deleting) { deleting = emptyList() }
         ScrollList(Modifier.fillMaxSize()) {
             items(items, key = { it.jobId }) { d ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Cover(d.track.thumbnail?.let(::secure) ?: d.track.url?.let(::streamThumbnail), 42.dp)
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(d.track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                        Text(if (d.state == DlState.EXISTED) tr("曲库里已经有了 ✓", "Already in your library ✓") else d.status, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall, color = if (d.state == DlState.FAILED) Danger else Muted)
-                        if (d.state == DlState.RUNNING) {
-                            if (d.progress >= 0) LinearProgressIndicator({ d.progress / 100 }, Modifier.fillMaxWidth().padding(top = 4.dp)) else LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
+                val play = { d.uri?.let { u -> main.playDownloaded(Uri.parse(u)) { Notices.show(tr("文件不见了", "The file is gone")) } }; Unit }
+                MenuArea({ taskChoices(main, d, d.uri?.let(files::get)) { deleting = listOf(it) } }) { open ->
+                    Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).combinedClickable(onLongClick = open) { if (d.succeeded) play() }
+                        .padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Cover(d.track.thumbnail?.let(::secure) ?: d.track.url?.let(::streamThumbnail), 42.dp)
+                        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                            Text(d.track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                            Text(if (d.state == DlState.EXISTED) tr("曲库里已经有了 ✓", "Already in your library ✓") else d.status, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall, color = if (d.state == DlState.FAILED) Danger else Muted)
+                            if (d.state == DlState.RUNNING) {
+                                if (d.progress >= 0) LinearProgressIndicator({ d.progress / 100 }, Modifier.fillMaxWidth().padding(top = 4.dp)) else LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
+                            }
                         }
-                    }
-                    when {
-                        d.succeeded -> Act(Icons.Filled.PlayArrow, tr("播放", "Play")) { d.uri?.let { u -> main.playDownloaded(Uri.parse(u)) { Notices.show(tr("文件不见了", "The file is gone")) } } }
-                        d.finished -> Act(Icons.Filled.Refresh, tr("重试", "Retry")) { main.retry(d) }
-                        else -> Act(Icons.Filled.Close, tr("取消", "Cancel")) { main.cancel(d) }
+                        when {
+                            d.succeeded -> Act(Icons.Filled.PlayArrow, tr("播放", "Play"), onClick = play)
+                            d.finished -> Act(Icons.Filled.Refresh, tr("重试", "Retry")) { main.retry(d) }
+                            else -> Act(Icons.Filled.Close, tr("取消", "Cancel")) { main.cancel(d) }
+                        }
                     }
                 }
             }
@@ -71,6 +82,10 @@ internal fun TasksScreen(main: MainViewModel) {
 internal fun StatsScreen(main: MainViewModel) {
     val app = App.instance
     val library = main.library.collectAsState().value.orEmpty()
+    val index = remember(library) { RefIndex(library.map { it.toRef() }) }
+    val currentId by PlayerConnection.currentId.collectAsState()
+    var deleting by remember { mutableStateOf<List<LocalTrack>>(emptyList()) }
+    TrashDialog(main, deleting) { deleting = emptyList() }
     var period by remember { mutableStateOf(StatsPeriod.MONTH) }
     val stats by produceState<StatsSummary?>(null, period, library) {
         value = withContext(Dispatchers.IO) { summarize(withCurrentNames(PlayStats.load(app), library.map { it.toRef() }), period, System.currentTimeMillis(), ZoneId.systemDefault()) }
@@ -90,19 +105,25 @@ internal fun StatsScreen(main: MainViewModel) {
                 }
             }
             item { Heading(tr("最常听的歌", "Top songs")) }
-            items(s.topSongs) { r -> RankLine(r.track.title, r.track.artist, r.plays) }
-            if (s.topSingers.isNotEmpty()) { item { Heading(tr("最常听的歌手", "Top artists")) }; items(s.topSingers) { r -> RankLine(r.name, "", r.plays) } }
-            if (s.topWorks.isNotEmpty()) { item { Heading(tr("最常听的作品", "Top shows")) }; items(s.topWorks) { r -> RankLine(r.name, "", r.plays) } }
+            itemsIndexed(s.topSongs) { i, r ->
+                val t = index.find(r.track)?.let(library::getOrNull)
+                SongRow(r.track.title, r.track.artist, t?.id?.toString(), playsText(r.plays), t != null && currentId == t.id.toString(),
+                    { if (t != null) main.play(listOf(t)) else Notices.show(tr("这首歌已经不在曲库里", "This song is not in the library any more")) },
+                    leading = { Text("${i + 1}", Modifier.width(30.dp), color = Muted, style = MaterialTheme.typography.titleSmall) },
+                    menu = t?.let { { songChoices(it) { doomed -> deleting = listOf(doomed) } } })
+            }
+            if (s.topSingers.isNotEmpty()) { item { Heading(tr("最常听的歌手", "Top artists")) }; items(s.topSingers) { r -> RankLine(r.name, r.plays) } }
+            if (s.topWorks.isNotEmpty()) { item { Heading(tr("最常听的作品", "Top shows")) }; items(s.topWorks) { r -> RankLine(r.name, r.plays) } }
         }
     }
 }
 
 @Composable
-private fun RankLine(name: String, detail: String, plays: Int) = Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
-    Text(name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Text(detail, Modifier.width(200.dp), maxLines = 1, color = Muted)
-    Text(tr("$plays 次", if (plays == 1) "1 play" else "$plays plays"), color = Muted)
+private fun RankLine(name: String, plays: Int) = Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)) {
+    Text(name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+    Text(playsText(plays), color = Muted, style = MaterialTheme.typography.bodySmall)
 }
+private fun playsText(plays: Int) = tr("$plays 次", if (plays == 1) "1 play" else "$plays plays")
 
 // ---------------------------------------------------------------------- settings
 

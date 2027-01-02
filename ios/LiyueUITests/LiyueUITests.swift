@@ -170,6 +170,71 @@ final class LiyueUITests: XCTestCase {
         app.buttons["mini"].tap(); app.buttons["equalizer"].tap(); sleep(1); shot("21-equalizer-zh")
     }
 
+    /// The same menu wherever a song is listed: here, in the queue and among the tasks.
+    func testLongPressOnSongs() {
+        app.launch()
+        app.buttons["tab-library"].tap(); screen("Library")
+        let song = app.buttons["song-demo-tone-0"]
+        func menu(_ row: XCUIElement, _ choice: String) {
+            row.press(forDuration: 1.3)
+            XCTAssertTrue(app.buttons[choice].waitForExistence(timeout: 5), "\(choice) in the menu")
+        }
+        menu(song, "Play next"); shot("22-song-menu")
+        for choice in ["Add to queue", "Add to playlist", "Share file", "Copy link", "Open the page", "Edit title", "Delete"] { XCTAssertTrue(app.buttons[choice].exists, choice) }
+        app.buttons["Add to playlist"].tap(); app.buttons["New playlist"].tap()
+        let name = app.alerts.textFields.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5)); name.typeText("Evening"); app.alerts.buttons["Create"].tap()
+        XCTAssertTrue(app.buttons["♪ Evening"].waitForExistence(timeout: 5))
+
+        app.buttons["play-all"].tap(); app.buttons["toggle"].tap()
+        app.buttons["mini"].tap(); app.buttons["queue"].tap(); sleep(1)
+        XCTAssertEqual(app.cells.count, 2)
+        menu(app.cells.element(boundBy: 1), "Remove from queue"); shot("23-queue-menu")
+        app.buttons["Remove from queue"].tap(); sleep(1); XCTAssertEqual(app.cells.count, 1)
+        app.buttons["close"].tap()
+
+        menu(song, "Search for “里乐”"); app.buttons["Search for “里乐”"].tap()
+        screen("Search"); XCTAssertEqual(app.textFields["query"].value as? String, "里乐")
+        app.buttons["tab-library"].tap(); screen("Library")
+        menu(song, "Delete"); app.buttons["Delete"].tap()
+        XCTAssertTrue(app.alerts.buttons["Delete"].waitForExistence(timeout: 5)); app.alerts.buttons["Delete"].tap()
+        let one = expectation(for: NSPredicate(format: "label BEGINSWITH '1 song '"), evaluatedWith: app.staticTexts["count"])
+        wait(for: [one], timeout: 5)
+    }
+
+    /// The small player makes room when it is swiped, goes where it is dragged, and is still there after a restart.
+    func testMiniPlayerMovesAside() {
+        app.launch(); playTheTones(); app.buttons["toggle"].tap()
+        let bar = app.buttons["mini"], bubble = app.buttons["bubble"], width = app.frame.width
+        XCTAssertTrue(bar.waitForExistence(timeout: 5)); bar.swipeLeft()
+        XCTAssertTrue(bubble.waitForExistence(timeout: 5)); XCTAssertFalse(bar.exists); sleep(1); shot("24-bubble-left")
+        XCTAssertLessThan(bubble.frame.midX, width / 2); XCTAssertLessThan(bubble.frame.maxY, app.buttons["tab-library"].frame.minY)
+        let low = bubble.frame.midY
+        bubble.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.4)))
+        sleep(1); shot("25-bubble-dragged")
+        XCTAssertGreaterThan(bubble.frame.midX, width * 0.75, "it settles at the nearest side"); XCTAssertLessThan(bubble.frame.midY, low - 80)
+        let place = bubble.frame
+        relaunch()
+        XCTAssertTrue(bubble.waitForExistence(timeout: 10)); sleep(1)
+        XCTAssertEqual(bubble.frame.midX, place.midX, accuracy: 2); XCTAssertEqual(bubble.frame.midY, place.midY, accuracy: 2)
+        bubble.tap(); XCTAssertTrue(bar.waitForExistence(timeout: 5)); XCTAssertFalse(bubble.exists)
+        bar.tap(); XCTAssertTrue(app.staticTexts["now"].waitForExistence(timeout: 5))
+    }
+
+    /// In the full player the cover is what changes the song.
+    func testSwipingTheCover() {
+        app.launch(); playTheTones(); app.buttons["toggle"].tap(); app.buttons["mini"].tap()
+        let now = app.staticTexts["now"]
+        XCTAssertTrue(now.waitForExistence(timeout: 5)); XCTAssertEqual(now.label, "测试音 B")
+        func swipe(from: Double, to: Double) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.35)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.35)))
+        }
+        swipe(from: 0.8, to: 0.2); waitFor(now, "测试音 A"); sleep(1); shot("26-cover")
+        swipe(from: 0.8, to: 0.2); sleep(1); XCTAssertEqual(now.label, "测试音 A", "there is nothing after the last song")
+        swipe(from: 0.2, to: 0.8); waitFor(now, "测试音 B")
+    }
+
     /// Needs the network. YouTube may refuse a data centre, so only the search itself is required.
     func testSearchOnline() throws {
         app.launch()
