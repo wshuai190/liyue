@@ -312,6 +312,9 @@ object DownloadQueue {
         return left.size
     }
 
+    /** Takes one ended task off the list; its file stays. */
+    fun remove(id: Long) = _items.update { list -> list.filterNot { it.jobId == id && it.finished } }
+
     /** Removes everything that is not waiting or running, interrupted items included. */
     fun clearFinished() = _items.update { list -> list.filterNot { it.finished } }
 }

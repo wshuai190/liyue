@@ -30,7 +30,7 @@ private let versions: [(Version, Rx)] = [
     (.cover, Rx("翻唱|翻自|\(en("cover|covered by"))")),
     (.live, Rx("演唱会|现场|音乐节|\(en("live"))")),
     (.compilation, Rx("合集|串烧|完整歌单|\\d+\\s?首|\\d+\\s?小时|循环|\(en("collection|playlist|mix|loop"))")),
-    (.remix, Rx("\(en("remix|dj|sped up|slowed|nightcore|8d|acoustic"))|dj版|混音|加速|降调|升调|慢速|[男女]声版|童声版|钢琴版|吉他版|古筝版|弹唱|铃声|片段|试听版")),
+    (.remix, Rx("\(en("remix|dj|sped up|speed up|slowed|reverb|nightcore|8d|bass ?boosted|mashup|acoustic"))|dj版|混音|加速|降调|升调|慢速|[男女]声版|童声版|钢琴版|吉他版|古筝版|弹唱|铃声|片段|试听版")),
     (.lyrics, Rx("歌词|\(en("lyrics?"))")),
     (.mv, Rx("\(en("mv"))|music video")),
 ]
