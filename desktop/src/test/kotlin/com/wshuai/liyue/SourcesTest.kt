@@ -277,6 +277,26 @@ class CataloguesTest {
         }
     }
 
+    /** One song as each service writes it. */
+    @Test fun readsEveryServicesSongs() {
+        fun o(json: String) = org.json.JSONObject(json)
+        fun same(t: Track?, title: String, artist: String, seconds: Int?, page: String, picture: String?) {
+            assertEquals(listOf(title, artist, seconds, page, picture), t!!.let { listOf(it.title, it.artist, it.durationSec, it.url, it.thumbnail) })
+            assertTrue(page, isNamed(page)); assertEquals(Source.NAMED, t.source)
+        }
+        val hash = "33CF606474990BF9EE93CAA41157C912"
+        same(Catalogues.kugou(o("""{"name":"程响、别人 - 可能 - Live","timelen":"217000","hash":"${hash.lowercase()}","cover":"http://imge.kugou.com/a/{size}/b.jpg"}""")), "可能 - Live", "程响, 别人", 217, "https://www.kugou.com/song/#hash=$hash", "https://imge.kugou.com/a/240/b.jpg")
+        same(Catalogues.kugou(o("""{"FileName":"张太保 - 借漫天的雪","timeLen":237.5,"Hash":"$hash"}""")), "借漫天的雪", "张太保", 237, "https://www.kugou.com/song/#hash=$hash", null)
+        same(Catalogues.kuwo(o("""{"id":"228908","name":"晴天&nbsp;(Live)","artist":"周杰伦&别人","duration":"49","song_duration":"269","album":"叶惠美"}""")), "晴天 (Live)", "周杰伦, 别人", 269, "https://www.kuwo.cn/play_detail/228908", null)
+        same(Catalogues.migu(o("""{"copyrightId":"69088700034","songName":"同桌的你","singer":"刘若英|别人","length":"00:03:39","albumImgs":[{"img":"https://d.musicapp.migu.cn/a.webp"}]}""")), "同桌的你", "刘若英, 别人", 219, "https://music.migu.cn/v3/music/song/69088700034", "https://d.musicapp.migu.cn/a.webp")
+        same(Catalogues.qishui(o("""{"id":"70791","name":"小半","duration":297000,"artists":[{"name":"陈粒"}],"album":{"name":"x","url_cover":{"uri":"tos/a","urls":["https://p3-luna.douyinpic.com/img/"]}}}""")), "小半", "陈粒", 297, "https://music.douyin.com/qishui/share/track?track_id=70791", "https://p3-luna.douyinpic.com/img/tos/a~c5_300x300.jpg")
+        same(Catalogues.apple(o("""{"title":"Carefree","artistName":"Kevin MacLeod","duration":206000,"contentDescriptor":{"url":"https://music.apple.com/us/album/carefree/1?i=2"}}"""), "https://is1-ssl.mzstatic.com/x/300x300bb.jpg"), "Carefree", "Kevin MacLeod", 206, "https://music.apple.com/us/album/carefree/1?i=2", "https://is1-ssl.mzstatic.com/x/300x300bb.jpg")
+        same(Catalogues.deezer(o("""{"id":3135556,"title":"One","duration":226,"artist":{"name":"Two"},"album":{"title":"Three","cover_medium":"https://cdn-images.dzcdn.net/c.jpg"}}"""), null), "One", "Two", 226, "https://www.deezer.com/track/3135556", "https://cdn-images.dzcdn.net/c.jpg")
+        for (broken in listOf("{}", """{"name":"x","hash":"short"}""")) assertNull(Catalogues.kugou(o(broken)))
+        assertEquals(5, Catalogues.inside("<script>window.\$output = {\"a\":{\"b\":5}};</script>", "window.\$output")!!.getJSONObject("a").getInt("b"))
+        assertNull(Catalogues.inside("<html>", "window.\$output"))
+    }
+
     /** A song that is only named is looked for on YouTube first, and elsewhere while that refuses. */
     @Test fun namedSongsAreFoundWhereTheyPlay() {
         assertNotNull(App.instance)
@@ -328,5 +348,22 @@ class CataloguesTest {
         songs.zip(found).forEach { (t, p) -> println("ONLINE ${t.artist} - ${t.title} ${t.durationSec} -> $p") }
         println("ONLINE found ${found.count { it != null }} of ${found.size}: ${found.filterNotNull().groupingBy { if (it == "NetEase") it else Track("", url = it).site }.eachCount()}")
         pool.shutdown()
+    }
+
+    /** A song that NetEase plays for everybody, by Chris Zabriskie under a Creative Commons licence (CC BY). */
+    @Test fun onlineASongFromNetEase() {
+        assumeTrue(System.getProperty("liyue.online") == "true")
+        val track = Sources.resolve("https://music.163.com/song?id=29404696").tracks.single()
+        println("ONLINE $track")
+        val address = StreamResolver.resolveAnywhere(track.url!!)
+        fun ffmpeg(vararg a: String) = Engine.ffmpeg(listOf("-v", "info", "-nostats", "-y") + a).redirectErrorStream(true).start().run { inputStream.bufferedReader().readText().also { assertEquals(it.takeLast(600), 0, waitFor()) } }
+        ffmpeg("-ss", "60", "-i", address.url, "-map", "0:a", "-t", "5", "-f", "null", "-")
+        for (kind in listOf(ORIGINAL, SMALL, "128")) {
+            val saved = Downloader.download(App.instance, track, kind, "NetEase test $kind", 77L) { _, _ -> }
+            val file = File(java.net.URI(saved.uri.toString()))
+            val about = ffmpeg("-i", file.path, "-map", "0:a", "-f", "null", "-").lines()
+            println("ONLINE $kind ${file.name} ${file.length() / 1024} KB ${about.filter { "Stream #0" in it && "->" !in it || "Duration" in it || Regex("^ +(title|artist|album|comment) ").containsMatchIn(it) }.map { it.trim() }.distinct()}")
+            file.parentFile.deleteRecursively()
+        }
     }
 }

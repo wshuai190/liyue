@@ -192,7 +192,7 @@ internal object Catalogues {
         Regex("kugou\\.com/share/zlist\\.html\\?(\\S+)") to { m ->
             val o = ask("https://m3ws.kugou.com/zlist/list?${m.groupValues[1]}&json=&pagesize=300&page=1&token=", KUGOU)
             val about = o.optJSONArray("info").objects().firstOrNull()
-            kugouList(about?.str("name").orEmpty(), about?.optInt("count") ?: 0, o.optJSONObject("list")?.optJSONArray("info"))
+            kugouList(about?.str("name").orEmpty(), 0, o.optJSONObject("list")?.optJSONArray("info"))
         },
         Regex("kugou\\.com/songlist/(gcid_\\w+)") to { m ->
             inside(text("https://m.kugou.com/songlist/${m.groupValues[1]}/", KUGOU, PHONE), "window.\$output")?.optJSONObject("info")?.let { o ->
@@ -254,10 +254,12 @@ internal object Catalogues {
         Regex("https?://music\\.apple\\.com/\\w\\w/(?:album|playlist)/[^\\s?#]+") to { m ->
             val page = text(unfold(m.value.replace("http://", "https://"), APPLE), APPLE)
             val data = page.substringAfter("id=\"serialized-server-data\">", "").substringBefore("</script>")
+            // The songs of an album have no pictures of their own.
+            val cover = page.substringAfter("property=\"og:image\" content=\"", "").substringBefore('"').takeIf { "mzstatic.com/" in it }?.replaceAfterLast('/', "300x300bb.jpg")
             val songs = mutableListOf<Track>()
             fun look(x: Any?) { when (x) {
                 is JSONArray -> for (i in 0 until x.length()) look(x.opt(i))
-                is JSONObject -> if (x.has("duration") && x.has("artistName") && x.has("title")) apple(x)?.let(songs::add) else for (k in x.keys()) look(x.opt(k))
+                is JSONObject -> if (x.has("duration") && x.has("artistName") && x.has("title")) apple(x, cover)?.let(songs::add) else for (k in x.keys()) look(x.opt(k))
             } }
             look(if (data.startsWith("[")) JSONArray(data) else readable(data))
             val title = page.substringAfter("<title>", "").substringBefore("</title>").trim('\u200e', ' ').replace("&amp;", "&").split(" - ").first()
@@ -293,10 +295,11 @@ internal object Catalogues {
     private fun kugouList(name: String, count: Int, rows: JSONArray?): SearchResult? {
         val songs = rows.objects().mapNotNull(::kugou)
         val title = name.ifBlank { tr("酷狗歌单", "Kugou playlist") }
-        return list(if (count > songs.size) tr("$title（共 $count 首，酷狗网页只公开前 ${songs.size} 首）", "$title (Kugou's site shows only the first ${songs.size} of $count)") else title, songs)?.copy(collection = title)
+        // A shared list does not even say how many songs there are; ten is all that is shown of it.
+        return list(if (count == 0 && songs.size == 10) tr("$title（酷狗网页最多公开 10 首）", "$title (Kugou's site shows no more than 10 songs)") else if (count > songs.size) tr("$title（共 $count 首，酷狗网页只公开前 ${songs.size} 首）", "$title (Kugou's site shows only the first ${songs.size} of $count)") else title, songs)?.copy(collection = title)
     }
     /** Kugou writes singers and song into one name: "A、B - Song". */
-    private fun kugou(o: JSONObject): Track? {
+    internal fun kugou(o: JSONObject): Track? {
         val name = listOf("name", "filename", "FileName").firstNotNullOfOrNull { k -> o.str(k).ifBlank { null } }.orEmpty().removeSuffix(".mp3")
         val hash = o.str("hash").ifBlank { o.str("Hash") }.uppercase().takeIf { Regex("\\w{32}").matches(it) } ?: return null
         val title = name.substringAfter(" - ").ifBlank { return null }
@@ -304,27 +307,27 @@ internal object Catalogues {
         val picture = (o.str("cover").ifBlank { o.optJSONObject("trans_param")?.str("union_cover").orEmpty() }).replace("{size}", "240").ifBlank { null }
         return named(title, if (" - " in name) name.substringBefore(" - ").split('、') else emptyList(), seconds, "https://www.kugou.com/song/#hash=$hash", secure(picture), o.optJSONObject("albuminfo")?.str("name"))
     }
-    private fun kuwo(o: JSONObject): Track? {
+    internal fun kuwo(o: JSONObject): Track? {
         val id = o.str("id").ifBlank { o.str("rid") }.takeIf { Regex("\\d+").matches(it) } ?: return null
         fun plain(key: String) = o.str(key).replace("&nbsp;", " ").replace("&amp;", "&").trim()
         return named(plain("name").ifBlank { return null }, plain("artist").split('&'), (o.str("song_duration").ifBlank { o.str("duration") }).toIntOrNull() ?: 0, kuwoPage(id), secure(o.str("albumpic").ifBlank { o.str("albumPic") }.ifBlank { null }), plain("album"))
     }
-    private fun migu(o: JSONObject): Track? {
+    internal fun migu(o: JSONObject): Track? {
         val id = o.str("copyrightId").takeIf { Regex("\\w+").matches(it) } ?: return null
         val length = o.str("length").split(':').fold(0) { sum, n -> sum * 60 + (n.toIntOrNull() ?: 0) }
         return named(o.str("songName").ifBlank { return null }, o.str("singer").split('|', '、'), length, "https://music.migu.cn/v3/music/song/$id", secure(o.optJSONArray("albumImgs").objects().firstOrNull()?.str("img")), o.str("album"))
     }
-    private fun qishui(o: JSONObject): Track? {
+    internal fun qishui(o: JSONObject): Track? {
         val cover = o.optJSONObject("album")?.optJSONObject("url_cover")
         val picture = cover?.optJSONArray("urls")?.optString(0)?.takeIf { it.startsWith("https://") }?.let { "$it${cover.str("uri")}~c5_300x300.jpg" }
         return named(o.str("name").ifBlank { return null }, names(o, "artists"), (o.optLong("duration") / 1000).toInt(), qishuiPage(o.str("id").ifBlank { return null }), picture, o.optJSONObject("album")?.str("name"))
     }
-    private fun apple(o: JSONObject): Track? {
+    internal fun apple(o: JSONObject, cover: String? = null): Track? {
         val page = o.optJSONObject("contentDescriptor")?.str("url").orEmpty()
         val art = o.optJSONObject("artwork")?.optJSONObject("dictionary")?.str("url")?.replace("{w}", "300")?.replace("{h}", "300")?.replace("{c}", "bb")?.replace("{f}", "jpg")
-        return if (!isNamed(page)) null else named(o.str("title"), listOf(o.str("artistName")), (o.optLong("duration") / 1000).toInt(), page, secure(art), null)
+        return if (!isNamed(page)) null else named(o.str("title"), listOf(o.str("artistName")), (o.optLong("duration") / 1000).toInt(), page, secure(art ?: cover), null)
     }
-    private fun deezer(o: JSONObject, album: JSONObject?): Track? {
+    internal fun deezer(o: JSONObject, album: JSONObject?): Track? {
         val from = album ?: o.optJSONObject("album")
         return named(o.str("title").ifBlank { return null }, listOf(o.optJSONObject("artist")?.str("name").orEmpty()), o.optInt("duration"), "https://www.deezer.com/track/${o.optLong("id")}", secure(from?.str("cover_medium")), from?.str("title"))
     }
