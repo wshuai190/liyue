@@ -221,7 +221,7 @@ private fun Start(main: MainViewModel, web: DiscoveryVM, history: List<String>, 
         }
         item {
             Heading(tr("中文榜单", "Chinese charts"))
-            Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { publicLists().forEach { (name, link) -> AssistChip({ main.openList(link, name) }, { Text(name) }) } }
+            FlowRow(Modifier.padding(start = 10.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { publicLists().forEach { (name, link) -> AssistChip({ main.openList(link, name) }, { Text(name) }) } }
         }
         if (chart.isNotEmpty()) {
             item { Heading(tr("热门歌曲", "Top songs")) { Text(tr("Apple Music 台湾榜", "Apple Music, Taiwan"), Modifier.padding(end = 10.dp), color = Muted, style = MaterialTheme.typography.bodySmall) } }
