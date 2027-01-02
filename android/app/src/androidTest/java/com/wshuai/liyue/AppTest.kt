@@ -5,8 +5,14 @@ import android.content.ContentValues
 import android.media.AudioManager
 import android.os.Build
 import android.provider.MediaStore
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.swipeRight
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -101,7 +107,8 @@ class AppTest {
     @Test fun filtersTheLibrary() {
         tab("Library").performClick()
         until("all songs") { shows("Tone Alpha") && shows("Tone Charlie") }
-        ui.onNode(hasSetTextAction() and hasText("Search your library")).performTextInput("charlie")
+        press("Search your library")
+        ui.onNode(hasSetTextAction() and hasText("Song, artist or album")).performTextInput("charlie")
         until("only the match is left") { !shows("Tone Bravo") && shows("Tone Charlie") }
     }
 
@@ -117,14 +124,72 @@ class AppTest {
     @Test fun opensSettingsStatisticsAndEqualizer() {
         playFirst()
         ui.runOnUiThread { PlayerConnection.pause() }
-        click("Listening stats")
+        click("Stats")
         until("statistics") { shows("Listening stats") }
-        press("Close")
+        press("Back")
         press("Settings")
         click("480p")
         assertEquals(480, videoHeight(videoQuality(ui.activity)))
         ui.onNodeWithText("Equalizer and playback speed").performScrollTo().performClick()
         until("the equalizer") { shows("Equalizer") }
+    }
+
+    private fun hold(text: String) {
+        until("“$text” is on screen") { shows(text) }
+        ui.onAllNodesWithText(text).onFirst().performTouchInput { longClick() }
+    }
+
+    @Test fun aLongPressOpensTheSongsMenu() {
+        tab("Library").performClick()
+        hold("Tone Bravo")
+        until("the menu") { shows("Play next") && shows("Delete") && shows("Select several") }
+        click("Favourite")
+        until("its heart shows") { ui.onAllNodesWithContentDescription("Favourite").fetchSemanticsNodes().isNotEmpty() }
+        hold("Tone Bravo")
+        click("Unfavourite")
+        until("it is gone") { ui.onAllNodesWithContentDescription("Favourite").fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test fun severalSongsAreSelectedFromTheMenu() {
+        tab("Library").performClick()
+        hold("Tone Alpha")
+        click("Select several")
+        until("one is selected") { shows("1 selected") }
+        click("Tone Charlie")
+        until("a tap adds another") { shows("2 selected") }
+        press("Exit selection")
+        until("it ends") { !shows("2 selected") }
+    }
+
+    @Test fun theSmallPlayerMovesAsideAndBack() {
+        playFirst()
+        ui.runOnUiThread { PlayerConnection.pause() }
+        fun bubble() = ui.onAllNodesWithContentDescription("Paused Tone Alpha").fetchSemanticsNodes().firstOrNull()
+        for (left in listOf(true, false)) {
+            ui.onAllNodesWithText("On this device").onLast().performTouchInput { if (left) swipeLeft(right, right - 900f) else swipeRight(0f, 900f) }
+            until("the bubble") { bubble()?.let { it.boundsInRoot.width < 300 } == true }
+            ui.waitForIdle()
+            val middle = ui.onRoot().fetchSemanticsNode().boundsInRoot.center.x
+            assertEquals("on the left", left, bubble()!!.boundsInRoot.center.x < middle)
+            ui.onNodeWithContentDescription("Paused Tone Alpha").performClick()
+            until("the bar") { bubble() == null && ui.onAllNodesWithContentDescription("Next").fetchSemanticsNodes().isNotEmpty() }
+            ui.waitForIdle()
+        }
+    }
+
+    @Test fun theCoverIsSwipedToTheNextSong() {
+        playFirst()
+        ui.runOnUiThread { PlayerConnection.pause() }
+        ui.onAllNodesWithText("Tone Alpha").onLast().performClick()
+        until("the player") { shows("Now playing") }
+        fun swipe(left: Boolean) = ui.onAllNodes(SemanticsMatcher("cover") { n -> n.config.getOrNull(SemanticsActions.CustomActions).orEmpty().any { it.label == "Previous" } && n.boundsInRoot.height > 500 })
+            .onLast().performTouchInput { if (left) swipeLeft() else swipeRight() }
+        swipe(left = true)
+        until("the next song") { state.current?.title == "Tone Bravo" }
+        ui.waitForIdle()
+        swipe(left = false)
+        until("the former one") { state.current?.title == "Tone Alpha" }
+        press("Close player")
     }
 
     @Test fun changesTheLanguageAtOnce() {

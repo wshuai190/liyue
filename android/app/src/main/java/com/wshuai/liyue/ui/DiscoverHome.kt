@@ -27,7 +27,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -42,29 +41,26 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.wshuai.liyue.ChartSong
 import com.wshuai.liyue.Charts
-import com.wshuai.liyue.I18n
+import com.wshuai.liyue.Source
+import com.wshuai.liyue.Track
 import com.wshuai.liyue.player.LocalTrack
 import com.wshuai.liyue.player.PlayStats
-import com.wshuai.liyue.player.PlayerConnection
 import com.wshuai.liyue.player.SmartKind
-import com.wshuai.liyue.player.localSearchKey
-import com.wshuai.liyue.player.rankMix
 import com.wshuai.liyue.player.singerOf
 import com.wshuai.liyue.player.smartLists
 import com.wshuai.liyue.player.toRef
 import com.wshuai.liyue.tr
 import java.time.LocalDate
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 private const val CHART_TOP = 10
@@ -79,30 +75,9 @@ internal fun DiscoverHome(
     onPlay: (List<LocalTrack>) -> Unit, onFill: (String) -> Unit, onSearch: (String) -> Unit,
 ) {
     val app = LocalContext.current.applicationContext
-    // The player's state also carries the position; only a new song or a pause matters here.
-    val player = PlayerConnection.state.collectAsStateWithLifecycle()
-    val playingId by remember { derivedStateOf { player.value.current?.mediaId } }
-    val isPlaying by remember { derivedStateOf { player.value.isPlaying } }
-
-    val prefs = remember { app.getSharedPreferences("local_music", 0) }
-    val recentIds = remember(playingId, isPlaying, library) {
-        prefs.getString("recent", "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }
-    }
-    val stars = remember(library) { prefs.getStringSet("stars", null).orEmpty().toSet() }
-    val recent = remember(library, recentIds) {
-        val byId = library.associateBy { it.id }
-        recentIds.mapNotNull { byId[it] }
-    }
-    // The same mix as the library tab's "为你播放" button.
-    val mix by produceState(emptyList<LocalTrack>(), library, stars, recentIds) {
-        value = if (library.size < 2 || recentIds.isEmpty() && stars.isEmpty()) emptyList()
-        else withContext(Dispatchers.Default) {
-            val byId = library.associateBy { it.id }
-            val fav = library.filter { it.uri.toString() in stars }.map { it.id }.toSet()
-            rankMix(byId.keys.toList(), library.associate { it.id to localSearchKey(it.artist) }, fav, recentIds)
-                .take(30).mapNotNull { byId[it] }
-        }
-    }
+    val recent = rememberRecent(library)
+    // The same mix as the library's "为你播放" button.
+    val mix = rememberMix(library)
     val most by produceState(emptyList<LocalTrack>(), library) {
         value = if (library.isEmpty()) emptyList() else withContext(Dispatchers.IO) {
             val events = runCatching { PlayStats.load(app) }.getOrDefault(emptyList())
@@ -116,7 +91,6 @@ internal fun DiscoverHome(
     }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(28.dp)) {
-        Greeting()
         if (recent.isNotEmpty()) ContinueSection(recent, onPlay)
         if (mix.isNotEmpty()) MixCard(mix) { onPlay(mix) }
         if (most.isNotEmpty()) MostPlayedSection(most, onPlay)
@@ -124,23 +98,6 @@ internal fun DiscoverHome(
         SuggestionSection(suggestions, note, onFill)
     }
 }
-
-@Composable
-private fun Greeting() {
-    val hour = LocalTime.now().hour
-    val date = remember(I18n.english) {
-        if (I18n.english) DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.ENGLISH)
-        else DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.CHINA)
-    }.format(LocalDate.now())
-    Column {
-        Text(when (hour) { in 5..11 -> tr("早上好", "Good morning"); in 12..17 -> tr("下午好", "Good afternoon"); else -> tr("晚上好", "Good evening") },
-            style = MaterialTheme.typography.headlineMedium)
-        Text(date, color = Muted, style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-@Composable
-private fun SectionTitle(text: String) = Text(text, style = MaterialTheme.typography.titleMedium)
 
 @Composable
 private fun OneLine(text: String, muted: Boolean = false) = Text(
@@ -160,6 +117,7 @@ private fun SongText(track: LocalTrack, modifier: Modifier = Modifier) {
 
 @Composable
 private fun ContinueSection(recent: List<LocalTrack>, onPlay: (List<LocalTrack>) -> Unit) {
+    val desk = LocalSongDesk.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionTitle(tr("继续播放", "Continue listening"))
         recent.take(4).chunked(2).forEach { pair ->
@@ -167,7 +125,7 @@ private fun ContinueSection(recent: List<LocalTrack>, onPlay: (List<LocalTrack>)
                 pair.forEach { track ->
                     Row(
                         Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Surface1)
-                            .clickable { onPlay(listOf(track) + recent.filter { it.id != track.id }) }.padding(8.dp),
+                            .songTap(onLong = { desk.open(track) }) { onPlay(listOf(track) + recent.filter { it.id != track.id }) }.padding(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TrackArt(track.uri, 40.dp, 10.dp)
@@ -182,11 +140,12 @@ private fun ContinueSection(recent: List<LocalTrack>, onPlay: (List<LocalTrack>)
 
 @Composable
 private fun MixCard(mix: List<LocalTrack>, onPlay: () -> Unit) {
+    val desk = LocalSongDesk.current
     val tint = lerp(Surface2, Accent, 0.32f)
     val shape = RoundedCornerShape(20.dp)
     Row(
         Modifier.fillMaxWidth().clip(shape).background(Brush.linearGradient(listOf(tint, Surface1)))
-            .clickable(onClick = onPlay).padding(20.dp),
+            .songTap(onLong = { desk.open(mix.first()) }, onClick = onPlay).padding(20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
@@ -215,12 +174,13 @@ private fun MixCard(mix: List<LocalTrack>, onPlay: () -> Unit) {
 
 @Composable
 private fun MostPlayedSection(most: List<LocalTrack>, onPlay: (List<LocalTrack>) -> Unit) {
+    val desk = LocalSongDesk.current
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionTitle(tr("最常听", "Most played"))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(most, key = { "home-most-${it.id}" }) { track ->
                 Column(Modifier.width(116.dp).clip(RoundedCornerShape(16.dp))
-                    .clickable { onPlay(most.dropWhile { it.id != track.id } + most.takeWhile { it.id != track.id }) }) {
+                    .songTap(onLong = { desk.open(track) }) { onPlay(most.dropWhile { it.id != track.id } + most.takeWhile { it.id != track.id }) }) {
                     TrackArt(track.uri, 116.dp, 16.dp, maxPx = 384)
                     SongText(track, Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
                 }
@@ -231,6 +191,7 @@ private fun MostPlayedSection(most: List<LocalTrack>, onPlay: (List<LocalTrack>)
 
 @Composable
 private fun ChartSection(chart: List<ChartSong>, onSearch: (String) -> Unit) {
+    val desk = LocalSongDesk.current
     var open by rememberSaveable { mutableStateOf(false) }
     val shown = if (open) chart else chart.take(CHART_TOP)
     val today = LocalDate.now()
@@ -240,7 +201,9 @@ private fun ChartSection(chart: List<ChartSong>, onSearch: (String) -> Unit) {
             modifier = Modifier.padding(top = 2.dp, bottom = 6.dp))
         shown.forEach { song ->
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onSearch(song.query) }.padding(vertical = 6.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).songTap(onLong = {
+                    desk.open(MenuSong(song.name, song.artist, online = Track(song.name, song.artist, thumbnail = song.artwork.ifEmpty { null }, source = Source.SPOTIFY)))
+                }) { onSearch(song.query) }.padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("${song.rank}", Modifier.width(30.dp), textAlign = TextAlign.Center,

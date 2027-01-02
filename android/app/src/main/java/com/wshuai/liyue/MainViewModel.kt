@@ -116,22 +116,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun playDownloadedTrack(track: Track) {
         viewModelScope.launch {
             val app = getApplication<Application>()
-            val key = libraryKey(track.fileName)
-            fun startIn(list: List<LocalTrack>) =
-                list.indexOfFirst { key in libraryKeys(it.title, it.artist) || key == libraryKey(it.fileName) }
-
             val cached = _library.value
-            val quick = cached?.let(::startIn) ?: -1
+            val quick = cached?.let { savedAt(it, track) } ?: -1
             if (cached != null && quick >= 0) {
                 play(cached, quick)
                 return@launch
             }
             val all = LocalLibrary.load(app).also { setLibrary(it) }
-            val start = startIn(all)
+            val start = savedAt(all, track)
             if (start >= 0) play(all, start)
             else Toast.makeText(app, tr("还没下载，先下载再播放", "Not downloaded yet, download it first"), Toast.LENGTH_SHORT).show()
         }
     }
+
+    private suspend fun savedAt(list: List<LocalTrack>, track: Track): Int = withContext(Dispatchers.Default) {
+        val key = libraryKey(track.fileName)
+        list.indexOfFirst { key == libraryKey(it.fileName) || key in libraryKeys(it.title, it.artist) }
+    }
+
+    /** The library's copy of a search result that is marked as saved. */
+    suspend fun saved(track: Track): LocalTrack? = _library.value?.let { all -> all.getOrNull(savedAt(all, track)) }
 
     private val recent = android.util.LruCache<String, Pair<Long, SearchResult>>(10)
     private var activeQuery = ""
@@ -228,8 +232,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _selected.value = _selected.value.let { if (id in it) it - id else it + id }
     }
 
-    fun toggleAll() {
-        val all = _search.value.result?.tracks?.map { it.id }?.toSet() ?: return
+    fun unselect() { _selected.value = emptySet() }
+
+    /** Selects all of [shown], the results that a filter leaves; or none when they all are. */
+    fun toggleAll(shown: List<Track> = _search.value.result?.tracks.orEmpty()) {
+        val all = shown.map { it.id }.toSet()
         _selected.value = if (_selected.value.containsAll(all)) emptySet() else all
     }
 
@@ -238,8 +245,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return if (c != null && _subfolder.value) safeFileName(c) else null
     }
 
-    fun download(tracks: List<Track>) {
-        DownloadQueue.enqueue(getApplication(), tracks, if (video.value) videoQuality(getApplication()) else _quality.value, currentSubfolder())
+    /** Saves [tracks], with their [picture] where the site has one. */
+    fun download(tracks: List<Track>, picture: Boolean = video.value) {
+        val (films, songs) = tracks.partition { picture && !SoundCloud.owns(it.url.orEmpty()) }
+        DownloadQueue.enqueue(getApplication(), films, videoQuality(getApplication()), currentSubfolder())
+        DownloadQueue.enqueue(getApplication(), songs, _quality.value, currentSubfolder())
     }
 
     fun downloadSelected() {

@@ -1,10 +1,16 @@
 package com.wshuai.liyue.ui
 
-import android.content.res.Configuration
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,10 +26,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QueueMusic
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
@@ -37,29 +48,23 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Lyrics
-import androidx.compose.material.icons.filled.Bedtime
-import androidx.compose.material.icons.filled.QueueMusic
-import androidx.compose.material3.TextButton
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.Box
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +72,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
@@ -75,20 +82,25 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import com.wshuai.liyue.formatDuration
 import com.wshuai.liyue.player.Favourites
+import com.wshuai.liyue.player.LocalTrack
 import com.wshuai.liyue.player.PlayerConnection
 import com.wshuai.liyue.player.PlayerState
 import com.wshuai.liyue.tr
@@ -96,58 +108,6 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private fun fmt(ms: Long) = formatDuration((ms / 1000).toInt()).ifEmpty { "0:00" }
-
-// --------------------------------------------------------------------------- Mini player
-@Composable
-fun MiniPlayer(s: PlayerState, onExpand: () -> Unit) {
-    val cur = s.current ?: return
-    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 6.dp)
-            .clip(RoundedCornerShape(22.dp)).background(Surface1)
-            .border(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
-            .clickable(onClick = onExpand)
-            // Swipe left for the next song, right for the previous one; up opens the player.
-            .pointerInput(Unit) {
-                var dx = 0f
-                var dy = 0f
-                detectDragGestures(
-                    onDragStart = { dx = 0f; dy = 0f },
-                    onDrag = { change, amount -> change.consume(); dx += amount.x; dy += amount.y },
-                    onDragEnd = {
-                        val far = 90.dp.toPx()
-                        when {
-                            dy < -far / 2 && kotlin.math.abs(dy) > kotlin.math.abs(dx) -> onExpand()
-                            dx < -far -> { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); PlayerConnection.next() }
-                            dx > far -> { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); PlayerConnection.previous() }
-                        }
-                    },
-                )
-            },
-    ) {
-        Row(Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            TrackArt(cur.uri, 40.dp, 10.dp, maxPx = 128)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(cur.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold,
-                    style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    s.message ?: cur.artist.ifBlank { tr("本机音乐", "On this device") },
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    color = if (s.message != null) Danger else Muted,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            PlayPauseButton(s, size = 40, onAccent = false)
-            IconButton(onClick = { PlayerConnection.next() }) { Icon(Icons.Filled.SkipNext, tr("下一首", "Next")) }
-        }
-        if (s.durationMs > 0) LinearProgressIndicator(
-            progress = { (s.positionMs.toFloat() / s.durationMs).coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(2.dp),
-            color = Accent, trackColor = Color.Transparent, drawStopIndicator = {},
-        )
-    }
-}
 
 @Composable
 private fun PlayPauseButton(s: PlayerState, size: Int, onAccent: Boolean) {
@@ -193,8 +153,10 @@ private fun artColors(uri: android.net.Uri): Pair<Color, Color> {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NowPlayingSheet(s: PlayerState, onDismiss: () -> Unit) {
+internal fun NowPlayingSheet(s: PlayerState, library: () -> List<LocalTrack>, onDismiss: () -> Unit) {
     val cur = s.current ?: return
+    val desk = LocalSongDesk.current
+    val menu = { PlayerConnection.state.value.current?.let { desk.open(menuOf(it, library(), Place.PLAYING)) }; Unit }
     val (top, bottom) = artColors(cur.uri)
     var showQueue by remember { mutableStateOf(false) }
     var showLyrics by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -223,18 +185,58 @@ fun NowPlayingSheet(s: PlayerState, onDismiss: () -> Unit) {
                 IconButton(onClick = { showLyrics = !showLyrics }) {
                     Icon(Icons.Filled.Lyrics, tr("歌词", "Lyrics"), tint = if (showLyrics) Accent else MaterialTheme.colorScheme.onSurface)
                 }
+                IconButton(onClick = menu) { Icon(Icons.Filled.MoreVert, tr("更多操作", "More options")) }
             }
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 if (showLyrics) LyricsPane(s)
-                else TrackArt(cur.uri, size = null, corner = 24.dp, maxPx = 1024,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(1f).clickable { showLyrics = true })
+                else SwipeCover(cur.uri, hasNext = s.index < s.queue.lastIndex || s.repeatMode == Player.REPEAT_MODE_ALL, hasPrevious = s.index > 0, onLong = menu) { showLyrics = true }
             }
             NowPlayingHeader(s)
             PlayerTools(s, onQueue = { showQueue = true })
             Spacer(Modifier.height(18.dp))
         }
     }
-    if (showQueue) QueueSheet(s) { showQueue = false }
+    if (showQueue) QueueSheet(s, onMenu = { e, own -> desk.open(menuOf(e, library(), if (e.index == s.current?.index) Place.PLAYING else Place.QUEUE, own)) }) { showQueue = false }
+}
+
+/** The cover follows the finger: to the left comes the next song, to the right the one before. */
+@Composable
+private fun SwipeCover(uri: android.net.Uri, hasNext: Boolean, hasPrevious: Boolean, onLong: () -> Unit, onClick: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    var shift by remember { mutableFloatStateOf(0f) }
+    var width by remember { mutableIntStateOf(1) }
+    val fast = with(LocalDensity.current) { 1000.dp.toPx() }
+    val next by rememberUpdatedState(hasNext)
+    val previous by rememberUpdatedState(hasPrevious)
+    val drag = rememberDraggableState { by ->
+        // At either end of the queue it gives way only a little.
+        shift += if (shift + by < 0 && !next || shift + by > 0 && !previous) by * 0.25f else by
+    }
+    TrackArt(uri, size = null, corner = 24.dp, maxPx = 1024, modifier = Modifier.fillMaxWidth().aspectRatio(1f)
+        .onSizeChanged { width = it.width }
+        .graphicsLayer {
+            translationX = shift
+            alpha = 1f - abs(shift) / width * 0.6f
+        }
+        .draggable(drag, Orientation.Horizontal, onDragStopped = { speed ->
+            val left = shift < 0
+            val far = abs(shift) > width * 0.28f || abs(speed) > fast && (speed < 0) == left
+            if (far && if (left) next else previous) {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                val out = if (left) -width.toFloat() else width.toFloat()
+                animate(shift, out, animationSpec = tween(140)) { v, _ -> shift = v }
+                if (left) PlayerConnection.next() else PlayerConnection.previousSong()
+                shift = -out
+            }
+            animate(shift, 0f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) { v, _ -> shift = v }
+        })
+        .semantics {
+            customActions = listOf(
+                CustomAccessibilityAction(tr("下一首", "Next")) { PlayerConnection.next(); true },
+                CustomAccessibilityAction(tr("上一首", "Previous")) { PlayerConnection.previousSong(); true },
+            )
+        }
+        .songTap(onLong, onClick = onClick))
 }
 
 /** Scrolling lyrics with their tools; see LyricsUi.kt. */

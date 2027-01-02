@@ -4,7 +4,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
@@ -23,6 +22,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.GraphicEq
@@ -79,8 +79,9 @@ import com.wshuai.liyue.player.QueueEntry
 import com.wshuai.liyue.player.isStreamId
 import com.wshuai.liyue.player.queueMoveTarget
 import com.wshuai.liyue.tr
-import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 // --------------------------------------------------------------------------- Pure logic
 
@@ -181,18 +182,18 @@ private class QueueDrag(val from: Int, val key: String, val startTop: Float, val
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun QueueSheet(s: PlayerState, onDismiss: () -> Unit) {
+internal fun QueueSheet(s: PlayerState, onMenu: (QueueEntry, List<MenuExtra>) -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         // Half open, the undo bar at the bottom would be off screen.
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Surface1,
         shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-    ) { QueueContent(s) }
+    ) { QueueContent(s, onMenu) }
 }
 
 @Composable
-private fun QueueContent(s: PlayerState) {
+private fun QueueContent(s: PlayerState, onMenu: (QueueEntry, List<MenuExtra>) -> Unit) {
     val ctx = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -264,6 +265,12 @@ private fun QueueContent(s: PlayerState) {
                             // On the drop the rows already are in their new places: no leftover shift.
                             .graphicsLayer { translationY = if (d == null) 0f else if (lifted) d.offset else shift },
                         onRemove = { remove(listOf(e), tr("已从队列移除", "Removed from queue")) },
+                        onLong = {
+                            onMenu(e, listOfNotNull(
+                                if (canDrag && current >= 0 && i != current && i != current + 1) MenuExtra(Icons.AutoMirrored.Filled.PlaylistPlay, tr("移到下一首播放", "Play next")) { move(i, if (i > current) current + 1 else current) } else null,
+                                if (i != current) MenuExtra(Icons.Filled.Close, tr("移出队列", "Remove from the queue")) { remove(listOf(e), tr("已从队列移除", "Removed from queue")) } else null,
+                            ))
+                        },
                         onClick = { PlayerConnection.skipTo(e.index) },
                     ) {
                         QueueDragHandle(
@@ -324,14 +331,14 @@ private fun QueueHeader(s: PlayerState, rows: List<QueueEntry>, current: Int, on
 @Composable
 private fun QueueRow(
     e: QueueEntry, playing: Boolean, lifted: Boolean, modifier: Modifier,
-    onRemove: () -> Unit, onClick: () -> Unit, handle: @Composable () -> Unit,
+    onRemove: () -> Unit, onLong: () -> Unit, onClick: () -> Unit, handle: @Composable () -> Unit,
 ) {
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (lifted) Surface3 else Color.Transparent),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+            Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).songTap(onLong, onClick = onClick).padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TrackArt(e.uri, 40.dp, 6.dp, maxPx = 128)

@@ -1,8 +1,8 @@
 package com.wshuai.liyue.ui
 
 import android.os.SystemClock
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.wshuai.liyue.Source
 import com.wshuai.liyue.formatDuration
 import com.wshuai.liyue.player.LyricCandidate
 import com.wshuai.liyue.player.LyricLine
@@ -316,9 +317,9 @@ private fun SearchLyricsDialog(target: LyricsTarget, onDismiss: () -> Unit, onPi
         onDismissRequest = onDismiss, shape = RoundedCornerShape(30.dp), title = { Text(tr("换一份歌词", "Find other lyrics")) },
         text = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(song, { song = it }, singleLine = true, label = { Text(tr("歌名", "Song")) },
+                InputField(song, { song = it }, singleLine = true, label = { Text(tr("歌名", "Song")) },
                     shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(singer, { singer = it }, singleLine = true, label = { Text(tr("歌手", "Artist")) },
+                InputField(singer, { singer = it }, singleLine = true, label = { Text(tr("歌手", "Artist")) },
                     shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 found?.takeIf { !busy }?.let { r ->
@@ -374,7 +375,7 @@ private fun PasteLyricsDialog(target: LyricsTarget, onDismiss: () -> Unit, onSav
                 Text(target.title, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Muted, style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(text, { text = it; error = false }, minLines = 6, maxLines = 10, isError = error,
                     placeholder = { Text(tr("普通文字或带时间的 LRC 歌词", "Plain text or timed LRC lyrics")) },
-                    shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
+                    shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(), colors = fieldColors())
                 if (error) Text(tr("没有识别到歌词内容", "No lyrics recognised in this text"), color = Danger, style = MaterialTheme.typography.bodySmall)
             }
         },
