@@ -14,6 +14,15 @@ public enum Audio {
     /// the song can be heard while the rest of it is on its way.
     public static func fetch(_ track: Track, to target: URL, playable: (@Sendable (AVURLAsset) -> Void)? = nil,
                              progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
+        if track.isNamed {
+            let there = try await SecondSource.place(track)
+            do { return try await fetch(there, to: target, playable: playable, progress: progress) } catch {
+                try Task.checkCancellation()
+                // YouTube may have refused only just now: then the other sites get their turn.
+                guard there.site == nil, await SecondSource.refusing else { throw error }
+            }
+            return try await fetch(try await SecondSource.place(track), to: target, playable: playable, progress: progress)
+        }
         let work = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: work) }

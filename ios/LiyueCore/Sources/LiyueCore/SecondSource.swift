@@ -91,6 +91,11 @@ enum SecondSource {
             triedAt = Date(); return true
         }
 
+        /// Where songs play that are only named.
+        private var places: [String: Track] = [:]
+        func place(_ id: String) -> Track? { places[id] }
+        func keep(_ id: String, _ place: Track) { if places.count > 2_000 { places = [:] }; places[id] = place }
+
         func known(_ id: String) -> String? { found[id] }
         func keep(_ id: String, _ page: String) { found[id] = page }
         /// A song that is not there is not looked up again at once.
@@ -127,16 +132,43 @@ enum SecondSource {
         Task.detached(priority: .utility) { if (try? await YouTubeSound.quick(id)) != nil { await welcome() } }
     }
 
+    // MARK: Songs that are only named
+
+    /// Where a song that a music service only names can be heard: on YouTube, or on the other sites while that refuses.
+    static func place(_ track: Track, youTube: (String) async throws -> [Track] = { try await Search.onYouTube($0) },
+                      bilibili: (String) async throws -> [Candidate] = search, soundCloud: (String) async throws -> [SoundCloud.Song] = { try await SoundCloud.search($0) }) async throws -> Track {
+        let refused = await refusing
+        if let known = await memory.place(track.id), known.site != nil || !refused { return known }
+        // "光年之外 - 电影《…》主题曲": here the first part is the song, not its singer.
+        let names = SongNames(singers: track.artist.components(separatedBy: ", ").filter { !$0.isEmpty }, songs: distinct(([track.title] + dash.split(track.title).prefix(1)).flatMap(spellings)))
+        let seconds = track.seconds > 0 ? track.seconds : nil
+        var there: Track?
+        if !refused, let rows = try? await youTube(((names.singers.first ?? "") + " " + track.title).trimmed) {
+            let page = pick(rows.map { Candidate(title: $0.title, uploader: $0.artist, seconds: $0.seconds, id: $0.id) }, title: track.title, artist: "", seconds: seconds, names: names)
+            there = rows.first { $0.id == page }
+        }
+        try Task.checkCancellation()
+        if there == nil, let id = await find(track, names: names, search: bilibili) { there = Track(id: id, title: track.title, artist: track.artist, seconds: track.seconds, picture: track.picture) }
+        if there == nil { there = await spare(track, names: names, search: soundCloud)?.track }
+        try Task.checkCancellation()
+        guard let there else {
+            throw LiyueError(refused ? tr("YouTube 暂时不让当前网络播放，别处也没找到这首歌。换个网络（比如手机流量）再试试。", "YouTube refuses this network for now, and the song was not found elsewhere. Try another network, such as mobile data.")
+                                     : tr("能放的平台上都没找到这首歌", "None of the sites that play songs has this one"))
+        }
+        await memory.keep(track.id, there)
+        return there
+    }
+
     // MARK: The third source
 
     /// The song on SoundCloud, where anyone puts up songs under any name: only the same length counts.
-    static func spare(_ track: Track, search: (String) async throws -> [SoundCloud.Song] = { try await SoundCloud.search($0) }) async -> SoundCloud.Song? {
-        for words in searches(songNames(track.title, track.artist), track.title) {
+    static func spare(_ track: Track, names: SongNames? = nil, search: (String) async throws -> [SoundCloud.Song] = { try await SoundCloud.search($0) }) async -> SoundCloud.Song? {
+        for words in searches(names ?? songNames(track.title, track.artist), track.title) {
             guard let songs = try? await search(words) else { return nil }
             let rows = songs.map { s in
                 Candidate(title: s.artist.isEmpty || s.title.contains(s.artist) ? s.title : s.title + " " + s.artist, uploader: s.uploader, seconds: s.seconds, id: s.page)
             }
-            if let page = pick(rows, title: track.title, artist: track.artist, seconds: track.seconds > 0 ? track.seconds : nil, exact: true) { return songs.first { $0.page == page } }
+            if let page = pick(rows, title: track.title, artist: track.artist, seconds: track.seconds > 0 ? track.seconds : nil, exact: true, names: names) { return songs.first { $0.page == page } }
         }
         return nil
     }
@@ -152,13 +184,13 @@ enum SecondSource {
     }
 
     /// The video with the same song.
-    static func find(_ track: Track, search: (String) async throws -> [Candidate] = search) async -> String? {
+    static func find(_ track: Track, names: SongNames? = nil, search: (String) async throws -> [Candidate] = search) async -> String? {
         if let known = await memory.known(track.id) { return known }
         if await memory.isMissing(track.id) { return nil }
-        for words in searches(songNames(track.title, track.artist), track.title) {
+        for words in searches(names ?? songNames(track.title, track.artist), track.title) {
             // Without an answer nothing is known about the song.
             guard let rows = try? await search(words) else { return nil }
-            if let chosen = pick(rows, title: track.title, artist: track.artist, seconds: track.seconds > 0 ? track.seconds : nil) {
+            if let chosen = pick(rows, title: track.title, artist: track.artist, seconds: track.seconds > 0 ? track.seconds : nil, names: names) {
                 await memory.keep(track.id, chosen); return chosen
             }
         }
@@ -221,8 +253,9 @@ enum SecondSource {
     private static let gaps = Rx("[\\s\\p{P}\\p{S}]+")
 
     /// The best one that is this song in this version and about as long; with `exact`, of just the same length.
-    static func pick(_ rows: [Candidate], title: String, artist: String, seconds: Int?, exact: Bool = false) -> String? {
-        let names = songNames(title, artist)
+    /// `names` are those a music service gives, where nothing has to be read from the title of a video.
+    static func pick(_ rows: [Candidate], title: String, artist: String, seconds: Int?, exact: Bool = false, names: SongNames? = nil) -> String? {
+        let names = names ?? songNames(title, artist)
         let singers = distinct(everyName(names.singers).map(squash).filter { $0.count >= 2 })
         let wanted = names.songs.map(squash).filter { !$0.isEmpty }
         let version = otherVersion(title), onStage = stage.found(in: title), isFilm = film.found(in: title)
@@ -239,7 +272,7 @@ enum SecondSource {
             // A music video can tell a story around the song and be far longer than the song itself.
             let shorter = isFilm && !singers.isEmpty && (exact ? singers.contains(squash(c.uploader)) : good.found(in: c.title)) && c.seconds >= 120 && c.seconds <= seconds ?? 0
             guard off <= allowed || shorter else { return nil }
-            let others = exact ? strangers(c.title, title, artist) : 0
+            let others = exact ? strangers(c.title, title, artist + " " + names.singers.joined(separator: " ")) : 0
             // "IU - Good Day (Sungha Jung)" is played by somebody else. Chinese songs often carry translated names.
             if others >= 2 && !wanted.contains(where: { text.contains($0) && $0.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) } }) { return nil }
             return -off - min(others, 5) * 4 + (stage.found(in: c.title) == onStage ? 30 : 0) + (good.found(in: c.title) ? 12 : 0)

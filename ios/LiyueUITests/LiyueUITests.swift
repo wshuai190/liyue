@@ -27,6 +27,14 @@ final class LiyueUITests: XCTestCase {
         app.buttons["tab-search"].tap(); screen("Search")
     }
 
+    /// Only what is there without the network: the charts that open as lists, and the word about links.
+    func testListsOfMusicServicesAreOffered() {
+        app.launch()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'NetEase, QQ Music, Kugou'")).firstMatch.waitForExistence(timeout: 5))
+        app.buttons["tab-discover"].tap(); screen("Discover")
+        XCTAssertTrue(app.buttons["NetEase hot songs"].waitForExistence(timeout: 5)); XCTAssertTrue(app.buttons["QQ hot songs"].exists); shot("27-discover-charts")
+    }
+
     func testPlayingLocalSongs() {
         app.launch()
         app.buttons["tab-library"].tap(); screen("Library")
