@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import com.wshuai.liyue.settle
 import java.io.File
 import java.util.concurrent.Executors
 import org.json.JSONArray
@@ -139,6 +140,7 @@ internal object PlayStats {
         val target = file(ctx)
         val temp = File(target.path + ".tmp")
         temp.writeText(encodeEvents(next))
+        temp.settle()
         if (!temp.renameTo(target)) throw java.io.IOException("Could not replace ${target.name}")
         count = next.size
     }

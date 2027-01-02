@@ -26,27 +26,39 @@ internal object Engine {
     /** The version of yt-dlp in use; before app version 1.1.2 a library kept it. */
     val version: String? get() = prefs.getString(VERSION, null) ?: ctx.getSharedPreferences("youtubedl-android", Context.MODE_PRIVATE).getString("dlpVersion", null)
 
+    private val brought by lazy { ctx.assets.list("engine")!!.single() }
+
+    /** Up to version 1.1.2 a phone that lost its power soon after the first start was left with empty files. */
+    private fun whole() = file.length() > 0 && File(home, "usr/lib").listFiles().orEmpty().run { isNotEmpty() && none { it.isFile && it.length() == 0L } }
+
     /** Unpacks what came with the app if that has not been done yet. Blocking; takes about a second, once. */
     fun prepare() {
-        val name = ctx.assets.list("engine")!!.single()
-        if (prefs.getString(UNPACKED, null) == name && home.isDirectory && file.isFile) return
+        if (prefs.getString(UNPACKED, null) == brought && whole()) return
+        prefs.edit().remove(UNPACKED).commit()
         val began = System.currentTimeMillis()
         val fresh = File(base, "new").apply { deleteRecursively(); mkdirs() }
         try {
-            EngineBox.unpack(ctx.assets.open("engine/$name"), fresh)
+            EngineBox.unpack(ctx.assets.open("engine/$brought"), fresh)
             home.parentFile!!.run { deleteRecursively(); mkdirs() }
             if (!File(fresh, "python").renameTo(home)) throw IOException("could not put Python in its place")
-            val brought = File(fresh, "yt-dlp").listFiles()!!.single()   // its name is its version
-            if (!file.isFile || brought.name > version.orEmpty()) {
+            val ytDlp = File(fresh, "yt-dlp").listFiles()!!.single()   // its name is its version
+            if (file.length() == 0L || ytDlp.name > version.orEmpty()) {
                 file.parentFile!!.mkdirs()
-                if (!brought.renameTo(file)) throw IOException("could not put yt-dlp in its place")
-                prefs.edit().putString(VERSION, brought.name).commit()
+                ytDlp.settle()
+                if (!ytDlp.renameTo(file)) throw IOException("could not put yt-dlp in its place")
+                prefs.edit().putString(VERSION, ytDlp.name).commit()
             }
         } finally {
             fresh.deleteRecursively()
         }
-        prefs.edit().putString(UNPACKED, name).commit()
         Log.i("Liyue", "engine unpacked in ${System.currentTimeMillis() - began} ms")
+    }
+
+    /** Notes that the unpacked engine is there to stay; without this note the next start unpacks it again. Blocking, and nobody should wait for it. */
+    fun keep() {
+        if (prefs.getString(UNPACKED, null) == brought) return
+        home.settle()
+        prefs.edit().putString(UNPACKED, brought).commit()
     }
 
     /** yt-dlp with what it always needs. */
@@ -82,6 +94,7 @@ internal object Engine {
             EngineRelease.fetch(tag, "yt-dlp", fresh)
             // Runs once before it replaces the working one.
             if (ask(fresh.path, "--version").trim() != tag) throw IOException("The new engine does not start")
+            fresh.settle()
             return betweenRuns {
                 if (!fresh.renameTo(file)) throw IOException("Could not replace the engine")
                 prefs.edit().putString(VERSION, tag).commit()

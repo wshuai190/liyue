@@ -109,7 +109,8 @@ class SharedPreferences internal constructor(private val file: File) {
 
 internal fun replaceFile(target: File, bytes: ByteArray) {
     val temp = File(target.path + ".new")
-    temp.writeBytes(bytes)
+    // Not only handed to the system: a computer that loses its power must not be left with an empty file.
+    temp.outputStream().use { it.write(bytes); it.fd.sync() }
     java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
 }
 

@@ -5,9 +5,16 @@ import java.io.EOFException
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.Paths
 import org.tukaani.xz.XZInputStream
+
+/**
+ * Returns once this file, or everything in this folder, is on the storage itself. Written files stay in memory for up
+ * to a minute; when the power goes in that time they are there afterwards, but empty.
+ */
+internal fun File.settle() = walk().filter { it.isFile && !Files.isSymbolicLink(it.toPath()) }.forEach { f -> RandomAccessFile(f, "rw").use { it.fd.sync() } }
 
 /** Reads the file with Python, yt-dlp and the like that engine/box.gradle.kts has packed. */
 internal object EngineBox {

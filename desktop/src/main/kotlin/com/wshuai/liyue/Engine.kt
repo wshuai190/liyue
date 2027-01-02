@@ -24,6 +24,7 @@ internal object Engine {
             val temp = File(App.instance.filesDir, "engine-new").apply { deleteRecursively() }
             EngineBox.unpack(packed.inputStream(), temp)
             temp.walk().filter { it.isFile }.forEach { it.setExecutable(true) }
+            temp.settle()
             if (!temp.renameTo(target)) throw IOException("could not unpack the engine")
         }
         target
@@ -82,6 +83,7 @@ internal object Engine {
             if (File(fresh, "_internal/Python").isFile) File(fresh, "_internal/Python.framework").deleteRecursively()
             // Runs once before it replaces the working one.
             if (versionOf(process(listOf(file.path, "--version"))) != tag) throw IOException("unexpected version")
+            fresh.settle()
             val old = File(App.instance.filesDir, "yt-dlp-old")
             old.deleteRecursively()
             // On Windows a running program cannot be moved; then this fails and is tried again later.

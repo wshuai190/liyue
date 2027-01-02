@@ -367,6 +367,7 @@ class DesktopTest {
             val large = ByteArray(200_000) { (it * 31 % 251).toByte() }
             val packed = box(Triple("a/b.txt", "", "hello".toByteArray()), Triple("a/empty", "", ByteArray(0)), Triple("large", "", large))
             EngineBox.unpack(packed.inputStream(), File(dir, "one"))
+            File(dir, "one").settle()
             assertEquals("hello", File(dir, "one/a/b.txt").readText())
             assertEquals(0, File(dir, "one/a/empty").length())
             assertArrayEquals(large, File(dir, "one/large").readBytes())

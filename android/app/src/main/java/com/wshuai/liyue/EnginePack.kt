@@ -34,6 +34,7 @@ internal object EnginePack {
             old.deleteRecursively()
             Engine.ask("-c", PYTHON, home.path, packed.path)
             if (Engine.ask(Engine.file.path, "--version", home = packed).isBlank()) throw IOException("The packed Python does not start")
+            packed.settle()
             // Should the app end in between, Python is missing and is unpacked again on the next start.
             Engine.betweenRuns { if (!home.renameTo(old) || !packed.renameTo(home)) throw IOException("Could not replace Python") }
         } finally {
@@ -54,6 +55,7 @@ internal object EnginePack {
             val began = System.currentTimeMillis()
             Engine.ask("-c", YT_DLP, Engine.file.path, packed.path)
             if (Engine.ask(packed.path, "--version").isBlank()) throw IOException("The packed engine does not start")
+            packed.settle()
             val took = System.currentTimeMillis() - began
             val done = Engine.betweenRuns {
                 if (!packed.renameTo(Engine.file)) throw IOException("Could not replace the engine")

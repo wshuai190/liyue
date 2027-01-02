@@ -46,6 +46,7 @@ class App : Application() {
             Thread {
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
                 EnginePack.packIfDue()
+                runCatching { Engine.keep() }.onFailure { android.util.Log.w("Liyue", "Could not keep the engine", it) }
             }.start()
         }
     }
