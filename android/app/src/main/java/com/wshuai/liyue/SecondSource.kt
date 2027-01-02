@@ -26,7 +26,7 @@ private val decoration = Regex("(?i)official|\\bm/?v\\b|music video|audio|lyrics
 private val label = Regex("(?i)\\b(labels?|records|entertainment|music|official|channel|topic|vevo|tv)\\b|频道|唱片|娱乐")
 // An apostrophe inside a word ("You’re") is no quotation mark: one opens after a space and closes before one.
 private val quoted = Regex("(?:^|[\\s)）\\]】|｜-])['‘’\"“”](.{2,80}?)['‘’\"“”](?=$|[\\s(（\\[【|｜,.!-])|《([^《》]{1,40})》|「([^「」]{1,40})」|『([^『』]{1,40})』")
-private val dash = Regex("\\s[-–—~～]\\s|\\s*[|｜]\\s*")
+private val dash = Regex("\\s[-–—~～_]\\s|\\s*[|｜]\\s*")
 /** "Singer: Song" counts as well when nothing else divides the title. */
 private val colon = Regex(":\\s+|：\\s*")
 private val guests = Regex("(?i)\\s(feat\\.?|ft\\.?|prod\\.?)\\s.*$")
@@ -60,8 +60,8 @@ internal fun songNames(title: String, artist: String): SongNames {
 }
 
 /**
- * The same song on Bilibili, for when YouTube turns this network away ("confirm you're not a bot").
- * That check is respected, not worked around: the song is looked up elsewhere instead.
+ * The same song on Bilibili, or else on SoundCloud, for when YouTube turns this network away ("confirm you're
+ * not a bot"). That check is respected, not worked around: the song is looked up elsewhere instead.
  */
 internal object SecondSource {
     private class Song(val title: String, val artist: String, val seconds: Int?)
@@ -72,32 +72,77 @@ internal object SecondSource {
     private const val SAME_LENGTH_SEC = 25
 
     /**
-     * Whether YouTube's last answer here was a refusal, also one from before the app was last closed. The
-     * other source is then asked at once: waiting for the next refusal takes ten seconds and more.
+     * Whether YouTube's last answer on this network was a refusal, also one from before the app was last closed.
+     * The other source is then asked at once: waiting for the next refusal takes ten seconds and more.
      */
-    fun refusing(): Boolean = refusedAt > 0 || runCatching { notes().getBoolean("refused", false) }.getOrDefault(false)
+    fun refusing(): Boolean = look().let { refusedAt > 0 } || runCatching { notes().getBoolean(key(), false) }.getOrDefault(false)
     /**
-     * Whether YouTube has not answered here yet, neither way. After installing that takes ten seconds and more,
+     * Whether YouTube has not answered yet, neither way. After installing that takes ten seconds and more,
      * so the first song comes from the other source while YouTube is asked in the background.
      */
     fun unsure(): Boolean = refusedAt == 0L && runCatching { !notes().contains("refused") }.getOrDefault(false)
 
     @Volatile private var refusedAt = 0L
     @Volatile private var triedAt = 0L
+    /** How long to leave YouTube alone after the next refusal: asking again and again only makes it last longer. */
+    @Volatile private var patience = FIRST_PAUSE
+    private const val FIRST_PAUSE = 10 * 60_000L
+    private const val LONGEST_PAUSE = 6 * 60 * 60_000L
+
+    /** The network in use, by a name that only means something on this device. Empty where that is not known. */
+    @Volatile private var place = ""
+    internal fun key() = if (place.isEmpty()) "refused" else "refused@$place"
+    /** Finds out the network's name, where the system does not tell about a change. */
+    @Volatile var finder: (() -> String)? = null
+    @Volatile private var lookedAt = 0L
+    private fun look() {
+        val find = finder ?: return
+        if (System.currentTimeMillis() - lookedAt < 10_000L) return
+        lookedAt = System.currentTimeMillis()
+        runCatching(find).onSuccess(::moved)
+    }
+    /** Fails at once when YouTube has refused [page]'s network only just now: it would do so again. */
+    fun rest(page: String) {
+        if (com.wshuai.liyue.player.isYouTube(page) && refusing() && System.currentTimeMillis() - refusedAt < 2 * 60_000L) throw IOException(REMEMBERED)
+    }
+    /** Called after a move to a network on which YouTube is not known to refuse. */
+    @Volatile var onMoved: () -> Unit = {}
+
+    /** The network in use is [to]: what YouTube answered on another one says nothing about this one. */
+    fun moved(to: String) {
+        if (to == place) return
+        place = to
+        refusedAt = 0
+        triedAt = 0
+        patience = FIRST_PAUSE
+        runCatching {
+            val old = notes().all.keys.filter { it.startsWith("refused@") && it != key() }
+            if (old.size > 30) notes().edit().apply { old.forEach(::remove) }.apply()
+        }
+        if (!refusing()) onMoved()
+    }
 
     /** Stands for a refusal without asking again. */
     const val REMEMBERED = "Sign in to confirm you're not a bot (remembered)"
 
     fun refused(e: Throwable): Boolean = generateSequence(e) { it.cause }.take(6).any { YouTubeCookies.isBotCheck(it.message) }
-        .also { if (it && generateSequence(e) { x -> x.cause }.take(6).none { x -> x.message == REMEMBERED }) { triedAt = System.currentTimeMillis(); refusedAt = triedAt; remember(true) } }
+        .also { if (it && generateSequence(e) { x -> x.cause }.take(6).none { x -> x.message == REMEMBERED }) {
+            if (refusedAt > 0) patience = (patience * 2).coerceAtMost(LONGEST_PAUSE)
+            triedAt = System.currentTimeMillis(); refusedAt = triedAt; remember(true)
+        } }
 
     /** YouTube has answered: from now on it is asked first again. */
-    fun welcome() { refusedAt = 0; remember(false) }
+    fun welcome() { refusedAt = 0; patience = FIRST_PAUSE; remember(false) }
 
-    /** True every ten minutes at most: time to see whether YouTube still refuses, for example after a change of network. */
-    fun timeToTry(): Boolean = (System.currentTimeMillis() - triedAt > 10 * 60_000L).also { if (it) triedAt = System.currentTimeMillis() }
+    /** True now and then, less often with each refusal: time to see whether YouTube still refuses. */
+    fun timeToTry(): Boolean = (System.currentTimeMillis() - triedAt > patience).also { if (it) triedAt = System.currentTimeMillis() }
 
-    private fun remember(refused: Boolean) { runCatching { if (unsure() || notes().getBoolean("refused", false) != refused) notes().edit().putBoolean("refused", refused).apply() } }
+    private fun remember(refused: Boolean) {
+        runCatching {
+            if (unsure()) notes().edit().putBoolean("refused", false).putBoolean(key(), refused).apply()
+            else if (notes().getBoolean(key(), false) != refused) notes().edit().putBoolean(key(), refused).apply()
+        }
+    }
     private fun notes() = App.instance.getSharedPreferences("second_source", 0)
 
     /** Remembers what a page is called, so that its song can be looked up if the page itself is refused. */
@@ -109,13 +154,16 @@ internal object SecondSource {
     /** [find] for a page given to [note] before. */
     fun find(page: String): String? = found[page] ?: songs[page]?.let { find(page, it.title, it.artist, it.seconds) }
 
+    /** Whether the page belongs to one of the sites that are asked without yt-dlp. */
+    fun owns(page: String): Boolean = "bilibili.com/" in page || SoundCloud.owns(page)
+
     /** The page found earlier for [page], so that a song is only looked up once. */
     fun known(page: String): String? = found[page]
 
     /** Where to get [track] from instead of its [page] right away, while YouTube is known to refuse. Blocking. */
-    fun first(page: String, track: Track): String? = known(page)
-        ?: if (track.source != Source.ARCHIVE && "bilibili.com" !in page && refusing()) {
-            runCatching { find(page, track.title, track.artist, track.durationSec) }.getOrNull()
+    fun first(page: String, track: Track, film: Boolean = false): String? = known(page)?.takeUnless { film && SoundCloud.owns(it) }
+        ?: if (track.source != Source.ARCHIVE && !owns(page) && refusing()) {
+            runCatching { find(page, track.title, track.artist, track.durationSec, film = film) }.getOrNull()
                 ?.also { com.wshuai.liyue.player.StreamResolver.tryAgain(page) }
         } else null
 
@@ -125,24 +173,32 @@ internal object SecondSource {
         return runCatching { find(page, title, "", null, slowly = false) }.getOrNull() != null
     }
 
-    /** Blocking. Null when nothing there is clearly the same song. */
-    fun find(page: String, title: String, artist: String, seconds: Int?, slowly: Boolean = true): String? {
-        found[page]?.let { return it }
-        if (System.currentTimeMillis() - (missed[page] ?: 0) < 5 * 60_000L) return null
-        for (words in searches(songNames(title, artist), title)) {
-            val rows = try {
-                searcher(words)
-            } catch (e: IOException) {
-                if (!slowly) throw e
-                Log.w("SecondSource", "Search failed, asking yt-dlp", e)
-                searchSlowly(words)
-            }
+    /** Blocking. Null when nothing there is clearly the same song. With [film], only where there are pictures as well. */
+    fun find(page: String, title: String, artist: String, seconds: Int?, slowly: Boolean = true, film: Boolean = false): String? {
+        found[page]?.takeUnless { film && SoundCloud.owns(it) }?.let { return it }
+        val missing = if (film) "$page film" else page
+        if (System.currentTimeMillis() - (missed[missing] ?: 0) < 5 * 60_000L) return null
+        val all = searches(songNames(title, artist), title)
+        var failure: IOException? = null
+        for (words in all) {
+            val rows = try { searcher(words) } catch (e: IOException) { failure = e; break }
             val chosen = pick(rows, title, artist, seconds)
             Log.i("SecondSource", "$words: ${rows.size} results, chose $chosen")
             if (chosen != null) return chosen.also { found[page] = it }
         }
+        if (!film) for (words in all) {
+            val rows = try { spare(words) } catch (e: IOException) { if (failure == null) failure = e; break }
+            val chosen = pick(rows, title, artist, seconds, exact = true)
+            Log.i("SecondSource", "$words on SoundCloud: ${rows.size} results, chose $chosen")
+            if (chosen != null) return chosen.also { found[page] = it }
+        }
+        if (failure != null) {
+            if (!slowly) throw failure
+            Log.w("SecondSource", "Search failed, asking yt-dlp", failure)
+            for (words in all) pick(searchSlowly(words), title, artist, seconds)?.let { found[page] = it; return it }
+        }
         if (missed.size > 2_000) missed.clear()
-        missed[page] = System.currentTimeMillis()
+        missed[missing] = System.currentTimeMillis()
         return null
     }
 
@@ -150,10 +206,18 @@ internal object SecondSource {
     internal fun searches(names: SongNames, title: String): List<String> {
         // Korean songs are mostly listed under their English or Chinese name.
         fun rank(s: String) = if (s.any { it in '\uac00'..'\ud7a3' }) 1 else 0
-        val singer = names.singers.sortedBy(::rank).firstOrNull().orEmpty()
+        // "陳奕迅 Eason Chan": there, hardly anybody writes both names.
+        val singer = names.singers.sortedBy(::rank).firstOrNull()?.let { s -> chinese.find(s)?.value ?: s }.orEmpty()
         return names.songs.sortedBy(::rank).take(2).map { "$singer $it".trim() }
             .ifEmpty { listOf(title.replace(brackets, " ").trim().take(60)) }.distinct()
     }
+
+    private val chinese = Regex("[\\u4e00-\\u9fff]{2,}(?:[·・][\\u4e00-\\u9fff]+)*")
+    private val latin = Regex("[A-Za-z][A-Za-z .'’-]{2,}")
+    /** Every singer under each name of theirs: "陳奕迅 Eason Chan" is known as either. */
+    private fun everyName(singers: List<String>): List<String> = singers.flatMap { s ->
+        listOf(s) + if (s.length < 60) chinese.findAll(s).map { it.value } + latin.findAll(s).map { it.value }.filterNot { label.containsMatchIn(it) || decoration.containsMatchIn(it) } else emptySequence()
+    }.distinct()
 
     internal class Candidate(val title: String, val uploader: String, val seconds: Int, val page: String)
 
@@ -172,6 +236,18 @@ internal object SecondSource {
 
     /** Replaced by tests. */
     @Volatile internal var searcher: (String) -> List<Candidate> = ::search
+    /** The same for the third source. */
+    @Volatile internal var spare: (String) -> List<Candidate> = { words ->
+        SoundCloud.search(words, 20).map { Candidate(if (it.artist.isEmpty() || it.artist in it.title) it.title else "${it.title} ${it.artist}", it.uploader, it.seconds, it.page) }
+    }
+
+    /** What the site's own search shows for some words, as tracks. Blocking. */
+    fun tracks(words: String): List<Track> = parseTracks(ask("web-interface/search/type", "search_type" to "video", "keyword" to words, "page" to "1"))
+
+    internal fun parseTracks(json: String): List<Track> = rows(json) { o, title, seconds, page ->
+        val picture = o.str("pic").let { if (it.startsWith("//")) "https:$it" else it.replace("http://", "https://") }.takeIf { it.startsWith("https://") }
+        Track(title, o.str("author"), seconds, page, picture?.let { "$it@480w_270h_1c.jpg" })
+    }
 
     private fun search(words: String): List<Candidate> =
         parseSearch(ask("web-interface/search/type", "search_type" to "video", "keyword" to words, "page" to "1"))
@@ -180,14 +256,16 @@ internal object SecondSource {
     private val video = Regex("^https://(?:www\\.|m\\.)?bilibili\\.com/video/(BV[0-9A-Za-z]{10})/?(?:\\?(.*))?$")
 
     /** The site's own search answer: titles with marked words, lengths as "3:18". */
-    internal fun parseSearch(json: String): List<Candidate> = try {
+    internal fun parseSearch(json: String): List<Candidate> = rows(json) { o, title, seconds, page -> Candidate(title, o.str("author"), seconds, page) }
+
+    private fun <T> rows(json: String, each: (JSONObject, String, Int, String) -> T): List<T> = try {
         val answer = JSONObject(json)
         if (answer.optInt("code") != 0) throw IOException("code ${answer.optInt("code")}")
         val rows = answer.optJSONObject("data")?.optJSONArray("result")
         (0 until (rows?.length() ?: 0)).mapNotNull { rows!!.optJSONObject(it) }.filter { it.str("bvid").startsWith("BV") }.map { o ->
             val title = plain(o.str("title"))
             val seconds = o.str("duration").split(':').fold(0) { sum, n -> sum * 60 + (n.toIntOrNull() ?: 0) }
-            Candidate(title, o.str("author"), seconds, "https://www.bilibili.com/video/${o.str("bvid")}")
+            each(o, title, seconds, "https://www.bilibili.com/video/${o.str("bvid")}")
         }
     } catch (e: JSONException) {
         throw IOException("unreadable answer", e)
@@ -202,12 +280,11 @@ internal object SecondSource {
             if (Character.isValidCodePoint(code)) String(Character.toChars(code)) else ""
         }.replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 
-    /** What the site's own player is told about a page, without signing in. */
-    internal class Details(val title: String, val uploader: String, val picture: String?, private val answer: String) {
-        /** Addresses of the best sound, or of the best one up to so many kbps. */
-        fun sounds(most: Int? = null) = parseSounds(answer, most)
-        fun video(height: Int) = parseVideo(answer, height)
-    }
+    /**
+     * What a site's own player is told about a page, without signing in: [sounds] gives the addresses of the best
+     * sound, or of the best one up to so many kbps, [video] those of the picture up to a height.
+     */
+    internal class Details(val title: String, val uploader: String, val picture: String?, val sounds: (Int?) -> List<String>, val video: (Int) -> List<String>)
     val headers = mapOf("User-Agent" to BROWSER, "Referer" to HOME)
 
     /** Servers that refused; the addresses on them are tried last. Some of the site's mirrors refuse whole countries. */
@@ -224,14 +301,16 @@ internal object SecondSource {
     }.orEmpty()
 
     /** The same with title, uploader and picture, for a file of its own. */
-    fun details(page: String): Details? = asked(page) { id, part ->
+    fun details(page: String): Details? = if (SoundCloud.owns(page)) SoundCloud.song(page)?.let { s ->
+        Details(s.title, s.artist.ifBlank { s.uploader }, s.picture?.replace("-t200x200.", "-t500x500."), { listOf(SoundCloud.address(s, s.sound(it))) }, { emptyList() })
+    } else asked(page) { id, part ->
         JSONObject(ask("web-interface/view", "bvid" to id)).optJSONObject("data")?.let { d ->
             val parts = d.optJSONArray("pages")
             val one = parts?.optJSONObject(part - 1)
             val name = if ((parts?.length() ?: 0) > 1) one?.str("part").orEmpty() else ""
             val answer = played(id, one)
             if (answer == null || parseSounds(answer).isEmpty()) null else Details(name.ifBlank { d.str("title") }, d.optJSONObject("owner")?.str("name").orEmpty(),
-                d.str("pic").replace(Regex("^http://"), "https://").takeIf { it.startsWith("https://") }, answer)
+                d.str("pic").replace(Regex("^http://"), "https://").takeIf { it.startsWith("https://") }, { parseSounds(answer, it) }, { parseVideo(answer, it) })
         }
     }
 
@@ -309,6 +388,7 @@ internal object SecondSource {
 
     /** Copies what is at [url] into [file]; all of it or an exception. [progress] gets percentages. Blocking. */
     fun save(url: String, file: File, cancelled: () -> Boolean, progress: (Float) -> Unit) {
+        if (SoundCloud.isList(url)) return SoundCloud.save(url, file, cancelled, progress)
         // Some of the servers refuse a request that names no range.
         val request = Request.Builder().url(url).apply { headers.forEach { header(it.key, it.value) } }.header("Range", "bytes=0-").build()
         files.newCall(request).execute().use { r ->
@@ -352,15 +432,27 @@ internal object SecondSource {
 
     private val different = setOf("伴奏", "翻唱", "改编", "合集")
     private val stage = Regex("(?i)直拍|翻跳|练习室|镜面|舞蹈|编舞|打歌|舞台|人气歌谣|音银|音乐中心|现场|演唱会|fan\\s?cam|dance|choreo|mirror|practice|encore|\\bstage\\b|music ?(bank|core)|inkigayo|countdown|choom|fitness|\\blive\\b")
+    /** Sheet music, lessons, reactions and the like, which only bear the name of a song. */
+    fun isTalk(title: String) = talk.containsMatchIn(title)
     private val musicVideo = Regex("(?i)\\bm/?v\\b|music video|official video")
     private val talk = Regex("(?i)reaction|反应|教学|教程|解析|盘点|混剪|[他琴鼓斯简乐态]谱|架子鼓|铃声|片段|试听|预告|teaser|联名|开箱|挑战|challenge|倍速|sped ?up|slowed|8d")
     private val filler = setOf("the", "and", "background", "music", "song", "copyright", "free", "best", "new")
     private val good = Regex("(?i)无损|hi-?res|flac|官方|official|完整|\\bmv\\b|音源")
 
-    /** The best one that is this song in this version and about as long. */
-    internal fun pick(rows: List<Candidate>, title: String, artist: String, seconds: Int?): String? {
+    private val usual = setOf("original", "ost", "theme", "opening", "ending", "full", "the", "and", "with", "from", "pinyin", "eng", "han", "rom", "sub", "explicit", "clean", "single", "album", "new")
+    /** How many words of a title have nothing to do with the song that is looked for. */
+    private fun strangers(found: String, title: String, artist: String): Int {
+        val known = squash("$title $artist")
+        return localSearchKey(found).replace(decoration, " ").split(SEPARATORS).count { it.length >= 3 && it !in usual && it !in known && it.all { c -> c.isLetter() } && it[0].code < 0x2E80 }
+    }
+
+    /**
+     * The best one that is this song in this version and about as long. [exact] is for a site where anyone puts up
+     * songs under any name: only a recording of the same length is taken for the same one there.
+     */
+    internal fun pick(rows: List<Candidate>, title: String, artist: String, seconds: Int?, exact: Boolean = false): String? {
         val names = songNames(title, artist)
-        val singers = names.singers.map(::squash).filter { it.length >= 2 }
+        val singers = everyName(names.singers).map(::squash).filter { it.length >= 2 }.distinct()
         val wanted = names.songs.map(::squash).filter { it.isNotEmpty() }
         val version = versionHint(title).takeIf { it in different }
         val onStage = stage.containsMatchIn(title)
@@ -371,17 +463,21 @@ internal object SecondSource {
             val text = squash(c.title + " " + c.uploader)
             if (wanted.none { it in text }) return@mapNotNull null
             // Songs share names: without a singer to go by, only the very same length counts.
-            val allowed = if (singers.isEmpty()) 5 else if (singers.any { it in text }) SAME_LENGTH_SEC else return@mapNotNull null
+            val allowed = if (singers.isEmpty()) 5 else if (singers.none { it in text }) return@mapNotNull null else if (exact) 4 else SAME_LENGTH_SEC
+            if (exact && (seconds == null || singers.isEmpty())) return@mapNotNull null
             // A music video can tell a story around the song and be far longer than the song itself.
-            val shorter = film && allowed == SAME_LENGTH_SEC && good.containsMatchIn(c.title) && c.seconds in 120..(seconds ?: 0)
+            val shorter = film && singers.isNotEmpty() && (if (exact) squash(c.uploader) in singers else good.containsMatchIn(c.title)) && c.seconds in 120..(seconds ?: 0)
             if (off > allowed && !shorter) return@mapNotNull null
-            val score = -off + (if (stage.containsMatchIn(c.title) == onStage) 30 else 0) + (if (good.containsMatchIn(c.title)) 12 else 0) +
+            val others = if (exact) strangers(c.title, title, artist) else 0
+            // "IU - Good Day (Sungha Jung)" is played by somebody else. Chinese songs often carry translated names.
+            if (others >= 2 && wanted.none { it in text && it.any { ch -> ch in '\u4e00'..'\u9fff' } }) return@mapNotNull null
+            val score = -off - others.coerceAtMost(5) * 4 + (if (stage.containsMatchIn(c.title) == onStage) 30 else 0) + (if (good.containsMatchIn(c.title)) 12 else 0) +
                 (if (squash(c.uploader) in singers) 20 else 0)   // the singer's own account
             score to c
         }.maxByOrNull { it.first }?.second
         // Titles that say who sings in an unusual way: nearly all of their words and the same length will do.
         val words = localSearchKey(title).replace(decoration, " ").split(SEPARATORS).filter { it.length >= 3 && it.all { c -> c.code < 128 } && it !in filler }.distinct()
-        val loose = if (strict != null || seconds == null || words.size < 3) null else rows.filter { c ->
+        val loose = if (strict != null || exact || seconds == null || words.size < 3) null else rows.filter { c ->
             val text = squash(c.title + " " + c.uploader)
             abs(c.seconds - seconds) <= 2 && versionHint(c.title).takeIf { it in different } == version && !talk.containsMatchIn(c.title) &&
                 words.count { it in text } * 5 >= words.size * 4

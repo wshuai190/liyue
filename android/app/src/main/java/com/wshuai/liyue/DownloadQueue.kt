@@ -67,6 +67,7 @@ object DownloadQueue {
     init {
         val app: Context = App.instance
         App.instance.ready.invokeOnCompletion { pump() }
+        SecondSource.onMoved = { retryRefused(app) }
         scope.launch {
             Downloader.clearLeftovers(app)
             val restored = DownloadStore.read(app, System.currentTimeMillis())
@@ -74,6 +75,8 @@ object DownloadQueue {
                 val first = ids.getAndAdd(restored.size.toLong())
                 _items.update { list -> list + restored.mapIndexed { i, d -> d.copy(jobId = first + i) } }
             }
+            // The phone may have come to another network in the meantime.
+            if (!SecondSource.refusing()) retryRefused(app)
             // Only now may the file be written. The list is conflated while this waits.
             _items.distinctUntilChanged(::sameOnDisk).collect {
                 DownloadStore.write(app, it)
@@ -89,13 +92,13 @@ object DownloadQueue {
         _items.update { list -> list.map { if (it.jobId == id && !it.finished) f(it) else it } }
 
     /** Ends an item. False when it had already ended (e.g. was cancelled) or is gone: then nothing changes. */
-    private fun settle(id: Long, state: DlState, status: String, uri: String? = null): Boolean {
+    private fun settle(id: Long, state: DlState, status: String, uri: String? = null, refused: Boolean = false): Boolean {
         while (true) {
             val now = _items.value
             if (now.none { it.jobId == id && !it.finished }) return false
             val next = now.map {
                 if (it.jobId != id) it else it.copy(
-                    state = state, status = status, uri = uri, finishedAt = System.currentTimeMillis(),
+                    state = state, status = status, uri = uri, refused = refused, finishedAt = System.currentTimeMillis(),
                     progress = if (state == DlState.DONE || state == DlState.EXISTED) 100f else it.progress,
                 )
             }
@@ -108,8 +111,20 @@ object DownloadQueue {
     // ------------------------------------------------------------------ slots
 
     private fun register(item: DownloadItem) =
-        Slot(Waiting(item.jobId, item.batch), item.track.source != Source.ARCHIVE && "bilibili.com/" !in item.track.url.orEmpty() && !SecondSource.refusing())
+        Slot(Waiting(item.jobId, item.batch), fromYouTube(item) && !SecondSource.refusing())
             .also { synchronized(lock) { waiting += it } }
+
+    private fun fromYouTube(item: DownloadItem) = item.track.source != Source.ARCHIVE && !SecondSource.owns(item.track.url.orEmpty())
+
+    /** Lets a download of many songs ask YouTube only as often as it puts up with; one the user waits for goes at once. */
+    private suspend fun takeTurn(item: DownloadItem) {
+        if (!fromYouTube(item) || SecondSource.refusing()) return
+        if (!item.batch) return Pace.youTube.count()
+        val wait = Pace.youTube.turn()
+        if (wait < 1_000) return delay(wait)
+        change(item.jobId) { it.copy(status = tr("稍等几秒，免得被 YouTube 拦", "Pausing so that YouTube does not block us")) }
+        delay(wait)
+    }
 
     /** Hands free slots to waiting downloads. */
     private fun pump() {
@@ -212,6 +227,8 @@ object DownloadQueue {
                 if (isOver(id)) return
                 if (slot.needsEngine) App.instance.ready.await()
                 change(id) { it.copy(state = DlState.RUNNING, progress = -1f, status = tr("开始…", "Starting…"), attempts = failures.size + 1) }
+                takeTurn(item)
+                if (isOver(id)) return
                 val r = Downloader.download(app, item.track, item.quality, item.subfolder, id, { isOver(id) }) { p, s ->
                     change(id) { it.copy(progress = p, status = s) }
                 }
@@ -240,7 +257,7 @@ object DownloadQueue {
             val step = retryStep(kind, failures)
             if (step == null) {
                 android.util.Log.w("Download", error.toString().takeLast(600))
-                settle(id, DlState.FAILED, tr("失败 · ", "Failed · ") + reason.take(160))
+                settle(id, DlState.FAILED, tr("失败 · ", "Failed · ") + reason.take(160), refused = SecondSource.refused(error))
                 return
             }
             failures += kind
@@ -276,6 +293,12 @@ object DownloadQueue {
         enqueue(ctx, listOf(item.track), if (videoHeight(item.quality) != null) item.quality else quality, item.subfolder)
     }
 
+    /** Tries again what YouTube refused on another network. */
+    fun retryRefused(ctx: Context) {
+        val again = _items.getAndUpdate { list -> list.filterNot { it.state == DlState.FAILED && it.refused } }.filter { it.state == DlState.FAILED && it.refused }
+        if (again.isNotEmpty()) add(ctx, again.map { DownloadItem(0, it.track, it.subfolder, quality = it.quality, batch = it.batch || again.size > MAX_PARALLEL) })
+    }
+
     /**
      * Starts every interrupted download again and returns how many there were. Each keeps the
      * bitrate it was asked for unless [quality] is given; a video stays a video.
@@ -288,6 +311,9 @@ object DownloadQueue {
         })
         return left.size
     }
+
+    /** Takes one ended task off the list; its file stays. */
+    fun remove(id: Long) = _items.update { list -> list.filterNot { it.jobId == id && it.finished } }
 
     /** Removes everything that is not waiting or running, interrupted items included. */
     fun clearFinished() = _items.update { list -> list.filterNot { it.finished } }

@@ -7,8 +7,9 @@ struct PlayerView: View {
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var downloads: Downloads
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.searchFor) private var searchFor
     @State private var page = Page.cover
-    @State private var dragging: Double?
+    @State private var moved: CGFloat = 0
     @State private var showEqualizer = false
 
     var body: some View {
@@ -22,8 +23,8 @@ struct PlayerView: View {
             }.foregroundStyle(.primary)
             Group {
                 switch page {
-                case .cover: Artwork(url: player.current?.largeArtwork).frame(maxWidth: 420).onTapGesture { page = .lyrics }
-                case .lyrics: LyricsView()
+                case .cover: cover
+                case .lyrics: LyricsView(time: player.time)
                 case .queue: queue
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -35,16 +36,7 @@ struct PlayerView: View {
                 Spacer()
                 if let t = player.current { save(t) }
             }
-            VStack(spacing: 4) {
-                Slider(value: Binding(get: { dragging ?? min(player.position, player.duration) }, set: { dragging = $0 }), in: 0...max(1, player.duration)) { editing in
-                    if !editing, let d = dragging { player.seek(d); dragging = nil }
-                }.disabled(player.loading != nil).accessibilityLabel(tr("播放进度", "Position"))
-                HStack {
-                    Text(clock(dragging ?? player.position)).accessibilityIdentifier("position"); Spacer()
-                    if let p = player.loading { Text(p > 0 ? tr("加载中 \(Int(p * 100))%", "Loading \(Int(p * 100))%") : tr("正在找音源…", "Finding the audio…")); Spacer() }
-                    Text(clock(player.duration)).accessibilityIdentifier("duration")
-                }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-            }
+            SeekBar(time: player.time)
             HStack {
                 button(player.repeatMode == .one ? "repeat.1" : "repeat", tr("循环", "Repeat"), on: player.repeatMode != .off) {
                     player.repeatMode = player.repeatMode == .off ? .all : player.repeatMode == .all ? .one : .off
@@ -75,7 +67,37 @@ struct PlayerView: View {
         .background(LinearGradient(colors: [Color.accent.opacity(0.22), Color.base], startPoint: .top, endPoint: .center).ignoresSafeArea())
         .background(Color.base.ignoresSafeArea())
         .sheet(isPresented: $showEqualizer) { EqualizerView() }
+        .songDialogs().environment(\.searchFor) { text in dismiss(); searchFor(text) }
         .alert(tr("提示", "Notice"), isPresented: Binding(get: { player.message != nil }, set: { if !$0 { player.message = nil } })) { Button(tr("好", "OK")) {} } message: { Text(player.message ?? "") }
+    }
+
+    /// Swiped to the left it makes way for the next song, to the right for the one before; pulled down it closes the page.
+    private var cover: some View {
+        GeometryReader { g in
+            Artwork(url: player.current?.largeArtwork).frame(maxWidth: 420)
+                .onTapGesture { page = .lyrics }.songMenu(player.current, corner: 22)
+                .rotationEffect(.degrees(Double(moved / 40))).offset(x: moved)
+                .gesture(DragGesture(minimumDistance: 16, coordinateSpace: .global)
+                    .onChanged { v in if moved != 0 || abs(v.translation.width) > abs(v.translation.height) { moved = v.translation.width } }
+                    .onEnded { v in
+                        let x = v.translation.width, y = v.translation.height
+                        if moved == 0, y > 100 { dismiss(); return }
+                        let far = abs(x) > g.size.width / 4 || abs(x) > 40 && abs(v.predictedEndTranslation.width) > g.size.width * 0.7
+                        if far, x > 0 || player.hasNext { turn(next: x < 0, width: g.size.width + 60) }
+                        else { withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { moved = 0 } }
+                    })
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+    /// The cover leaves on one side and the other song's comes in from the opposite one.
+    private func turn(next: Bool, width: CGFloat) {
+        withAnimation(.easeIn(duration: 0.16)) { moved = next ? -width : width }
+        Task {
+            try? await Task.sleep(nanoseconds: 170_000_000)
+            if next { player.next() } else { player.previous() }
+            moved = next ? width : -width
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { moved = 0 }
+        }
     }
 
     private func button(_ icon: String, _ name: String, on: Bool, _ action: @escaping () -> Void) -> some View {
@@ -109,17 +131,38 @@ struct PlayerView: View {
                         Artwork(url: t.artwork, size: 40)
                         VStack(alignment: .leading) { Text(t.title).font(.subheadline).lineLimit(1); Text(t.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                     }.foregroundStyle(i == player.index ? Color.accent : .primary)
-                }.listRowBackground(Color.clear)
+                }.listRowBackground(Color.clear).songMenu(t, play: { player.jump(to: i) }, place: i, corner: 10)
             }.onMove(perform: player.move).onDelete(perform: player.remove)
         }.listStyle(.plain).scrollContentBackground(.hidden).environment(\.editMode, .constant(.active))
     }
 }
 
+/// Apart from the page, which would otherwise be drawn again four times a second.
+private struct SeekBar: View {
+    @ObservedObject var time: PlayTime
+    @EnvironmentObject private var player: Player
+    @State private var dragging: Double?
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Slider(value: Binding(get: { dragging ?? min(time.position, player.duration) }, set: { dragging = $0 }), in: 0...max(1, player.duration)) { editing in
+                if !editing, let d = dragging { player.seek(d); dragging = nil }
+            }.disabled(player.loading != nil).accessibilityLabel(tr("播放进度", "Position"))
+            HStack {
+                Text(clock(dragging ?? time.position)).accessibilityIdentifier("position"); Spacer()
+                if let p = player.loading { Text(p > 0 ? tr("加载中 \(Int(p * 100))%", "Loading \(Int(p * 100))%") : tr("正在找音源…", "Finding the audio…")); Spacer() }
+                Text(clock(player.duration)).accessibilityIdentifier("duration")
+            }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        }
+    }
+}
+
 struct LyricsView: View {
+    @ObservedObject var time: PlayTime
     @EnvironmentObject private var player: Player
     var body: some View {
         if let sheet = player.lyrics {
-            let now = sheet.line(at: player.position + 0.2)
+            let now = sheet.line(at: time.position + 0.2)
             ScrollViewReader { scroll in
                 ScrollView(showsIndicators: false) {
                     LazyVStack(alignment: .leading, spacing: 18) {

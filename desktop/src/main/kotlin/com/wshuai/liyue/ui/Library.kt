@@ -32,24 +32,6 @@ import kotlinx.coroutines.withContext
 private const val STARRED = "★"
 private fun length(ms: Long) = formatDuration((ms / 1000).toInt())
 
-/** Everything a right-click on a library song offers. */
-@Composable
-internal fun songMenu(main: MainViewModel, t: LocalTrack, onDelete: (LocalTrack) -> Unit): List<Pair<String, () -> Unit>> {
-    val app = App.instance
-    val lists by PlaylistStore.state.collectAsState()
-    val starred = Favourites.isStarred(app, t.uri.toString())
-    return listOf(
-        tr("下一首播放", "Play next") to { PlayerConnection.playNext(app, t) },
-        tr("加入队列", "Add to queue") to { PlayerConnection.addToQueue(app, t) },
-        (if (starred) tr("取消收藏", "Remove from favourites") else tr("收藏", "Add to favourites")) to { Favourites.toggle(app, t.uri.toString()); Unit },
-    ) + lists.take(12).map { p ->
-        tr("添加到「${p.name}」", "Add to “${p.name}”") to { PlaylistStore.update(app) { l -> addToPlaylist(l, p.id, t.toRef()) }; Notices.show(tr("已添加", "Added")) }
-    } + listOf(
-        tr("在文件夹中显示", "Show in folder") to { runCatching { java.awt.Desktop.getDesktop().let { d -> if (d.isSupported(java.awt.Desktop.Action.BROWSE_FILE_DIR)) d.browseFileDirectory(t.file) else d.open(t.file.parentFile) } }; Unit },
-        tr("移到废纸篓", "Move to trash") to { onDelete(t) },
-    )
-}
-
 @Composable
 internal fun LibraryScreen(main: MainViewModel) {
     val app = App.instance
@@ -120,25 +102,14 @@ internal fun LibraryScreen(main: MainViewModel) {
                 val star = t.uri.toString() in stars
                 SongRow(t.title, listOfNotNull(t.artist.ifBlank { null }, t.album, if (t.isVideo) tr("视频", "Video") else null).joinToString(" · "), t.id.toString(), length(t.durationMs),
                     currentId == t.id.toString(), { if (selected.isEmpty()) main.play(shown, i) else selected = selected.flip(t.id) }, t.id in selected,
-                    menu = listOf(tr("选择", "Select") to { selected = selected.flip(t.id) }) + songMenu(main, t) { deleting = listOf(it) }) { hovered ->
+                    menu = { songChoices(t, onlyArtist = { filter = it; group = null; spec = null }, select = selectChoice(t.id in selected) { selected = selected.flip(t.id) }) { deleting = listOf(it) } }) { hovered ->
                     if (hovered) Act(Icons.AutoMirrored.Filled.PlaylistAdd, tr("加入队列", "Add to queue")) { PlayerConnection.addToQueue(app, t) }
                     if (hovered || star) Act(if (star) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, tr("收藏", "Favourite"), tint = if (star) MaterialTheme.colorScheme.primary else Muted) { Favourites.toggle(app, t.uri.toString()) }
                 }
             }
         }
     }
-    if (deleting.isNotEmpty()) AlertDialog({ deleting = emptyList() }, title = { Text(tr("移到废纸篓？", "Move to trash?")) },
-        text = { Text(if (deleting.size == 1) deleting[0].title else tr("共 ${deleting.size} 首，可以从系统废纸篓恢复。", "${deleting.size} songs. You can restore them from the system trash.")) },
-        confirmButton = { TextButton({
-            val doomed = deleting
-            deleting = emptyList(); selected = emptySet()
-            scope.launch {
-                val n = withContext(Dispatchers.IO) { LocalLibrary.trash(doomed) }
-                Notices.show(if (n == doomed.size) tr("已移到废纸篓", "Moved to trash") else tr("${doomed.size - n} 首没能移动", "${doomed.size - n} could not be moved"))
-                main.refreshLibrary()
-            }
-        }) { Text(tr("移到废纸篓", "Move to trash"), color = Danger) } },
-        dismissButton = { TextButton({ deleting = emptyList() }) { Text(tr("取消", "Cancel")) } })
+    TrashDialog(main, deleting) { moved -> deleting = emptyList(); if (moved) selected = emptySet() }
 }
 
 /** The library in the order of [sort], of which only what fits the other choices. */
@@ -172,6 +143,8 @@ internal fun PlaylistsScreen(main: MainViewModel) {
     }
     val index = remember(library) { RefIndex(library.map { it.toRef() }) }
     val own = lists.firstOrNull { it.id == open }
+    var deleting by remember { mutableStateOf<List<LocalTrack>>(emptyList()) }
+    TrashDialog(main, deleting) { deleting = emptyList() }
     val kind = SmartKind.entries.firstOrNull { it.name == open }
     Column(Modifier.fillMaxSize().padding(start = 20.dp, end = 8.dp)) {
         if (own == null && kind == null) {
@@ -203,7 +176,11 @@ internal fun PlaylistsScreen(main: MainViewModel) {
             ScrollList(Modifier.fillMaxSize().padding(top = 8.dp)) {
                 itemsIndexed(rows) { i, (ref, t) ->
                     SongRow(t?.title ?: ref!!.title, t?.artist ?: tr("文件不在曲库里", "File is not in the library"), t?.id?.toString(), t?.let { length(it.durationMs) }.orEmpty(),
-                        t != null && currentId == t.id.toString(), { if (t != null) main.play(playable, playable.indexOf(t)) }) { hovered ->
+                        t != null && currentId == t.id.toString(), { if (t != null) main.play(playable, playable.indexOf(t)) },
+                        menu = {
+                            listOfNotNull(if (own != null && ref != null) Choice(tr("移出歌单", "Remove from playlist"), Icons.Filled.Close) { PlaylistStore.update(app) { removeFromPlaylist(it, own.id, i, ref) } } else null) +
+                                t?.let { songChoices(it) { doomed -> deleting = listOf(doomed) } }.orEmpty()
+                        }) { hovered ->
                         if (hovered && own != null && ref != null) {
                             Act(Icons.Filled.KeyboardArrowUp, tr("上移", "Move up"), i > 0) { PlaylistStore.update(app) { moveInPlaylist(it, own.id, i, -1, ref) } }
                             Act(Icons.Filled.KeyboardArrowDown, tr("下移", "Move down"), i < rows.lastIndex) { PlaylistStore.update(app) { moveInPlaylist(it, own.id, i, 1, ref) } }

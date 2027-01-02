@@ -5,13 +5,18 @@ import UIKit
 
 enum RepeatMode: String { case off, all, one }
 
+/// Where the song is. Not part of the player's own state: it changes four times a second, and every list and open menu
+/// would be made again each time.
+@MainActor final class PlayTime: ObservableObject { @Published fileprivate(set) var position = 0.0 }
+
 @MainActor final class Player: ObservableObject {
     @Published private(set) var queue: [Track] = []
     @Published private(set) var index = 0
     @Published private(set) var isPlaying = false
     /// Set while the current song is being fetched: 0 to 1.
     @Published private(set) var loading: Double?
-    @Published private(set) var position = 0.0
+    let time = PlayTime()
+    private(set) var position: Double { get { time.position } set { time.position = newValue } }
     @Published private(set) var duration = 0.0
     @Published private(set) var radio = false
     @Published private(set) var lyrics: LyricSheet?
@@ -221,6 +226,7 @@ enum RepeatMode: String { case off, all, one }
 
     private func stop() { endListen(); starting?.cancel(); av.replaceCurrentItem(with: nil); isPlaying = false; loading = nil; radio = false; lyrics = nil; publishNowPlaying() }
 
+    var hasNext: Bool { index + 1 < queue.count || repeatMode == .all && !queue.isEmpty || radio }
     func next() {
         if index + 1 < queue.count { failures = 0; begin(index + 1) }
         else if repeatMode == .all { begin(0) }

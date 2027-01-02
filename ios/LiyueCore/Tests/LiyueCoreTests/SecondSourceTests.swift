@@ -74,11 +74,56 @@ final class SecondSourceTests: XCTestCase {
         XCTAssertEqual(other, "BV1")
     }
 
-    func testARefusalIsKeptUntilYouTubeAnswers() async {
-        await SecondSource.welcome()
-        var refusing = await SecondSource.refusing; XCTAssertFalse(refusing)
-        await SecondSource.refused(); refusing = await SecondSource.refusing; XCTAssertTrue(refusing)
-        XCTAssertTrue(UserDefaults.standard.bool(forKey: "refused"), "kept for the next start")
-        await SecondSource.welcome(); refusing = await SecondSource.refusing; XCTAssertFalse(refusing)
+    func testARefusalBelongsToOneNetwork() async {
+        func refusing() async -> Bool { await SecondSource.refusing }
+        await SecondSource.moved("home"); await SecondSource.welcome()
+        var now = await refusing(); XCTAssertFalse(now)
+        await SecondSource.refused(); now = await refusing(); XCTAssertTrue(now)
+        XCTAssertTrue(UserDefaults.standard.bool(forKey: "refused@home"), "kept for the next start")
+        await SecondSource.moved("mobile"); now = await refusing(); XCTAssertFalse(now)
+        await SecondSource.moved("home"); now = await refusing(); XCTAssertTrue(now, "still known")
+        await SecondSource.welcome(); now = await refusing(); XCTAssertFalse(now)
+    }
+
+    func testASingerWithTwoNamesIsKnownByEither() {
+        let title = "陳奕迅 Eason Chan《十年(國) [OT : 明年今日]》[Official MV]"
+        XCTAssertEqual(SecondSource.searches(songNames(title, "x"), title).first, "陳奕迅 十年")
+        XCTAssertEqual(SecondSource.pick([c("在录音棚听陈奕迅《十年》【Hi-res】", 206, "it"), c("十年 - 韩红", 205, "other")], title: title, artist: "英皇娛樂 eeg music", seconds: 205), "it")
+        XCTAssertEqual(SecondSource.pick([c("Ten Years 十年 Eason Chan", 206, "it")], title: title, artist: "英皇娛樂 eeg music", seconds: 205), "it")
+        XCTAssertEqual(SecondSource.pick([c("《仙逆》毛亮-逆心", 256, "it")], title: "仙逆Renegade immortal BGM 毛亮&丁雪兒 《逆心》 EP119片尾古箏", artist: "EN Someday Animation", seconds: 256), "it")
+    }
+
+    func testTheThirdSourceIsOnlyBelievedForTheSameLength() {
+        func pick(_ rows: SecondSource.Candidate..., seconds: Int? = 212) -> String? { SecondSource.pick(rows, title: "王铮亮 - 不凡", artist: "", seconds: seconds, exact: true) }
+        XCTAssertEqual(pick(c("不凡 - 王铮亮", 230, "long"), c("不凡 - 王铮亮", 212, "it")), "it")
+        XCTAssertNil(pick(c("不凡 - 王铮亮", 220, "it"))); XCTAssertNil(pick(c("不凡", 212, "it")), "another singer")
+        XCTAssertNil(pick(c("不凡 - 王铮亮 (Nightcore)", 212, "it")), "another version"); XCTAssertNil(pick(c("不凡 - 王铮亮", 212, "it"), seconds: nil), "nothing to compare")
+        func day(_ rows: SecondSource.Candidate...) -> String? { SecondSource.pick(rows, title: "IU (아이유) - 'Good Day (좋은 날)' Lyrics", artist: "someone", seconds: 240, exact: true) }
+        XCTAssertNil(day(c("IU - Good Day (Sungha Jung)", 240, "guitar")), "played by another"); XCTAssertNil(day(c("IU - Good Day (reverb)", 240, "reverb")))
+        XCTAssertEqual(day(c("IU - Good Day (Sungha Jung)", 240, "guitar"), c("Good Day - IU", 241, "it")), "it")
+        XCTAssertEqual(SecondSource.pick([c("Lưu Vũ Ninh 刘宇宁 - 天问 Ask Heaven", 221, "it")], title: "刘宇宁《天问》", artist: "", seconds: 221, exact: true), "it", "translated names")
+    }
+
+    func testOnlyWhatAVisitorHearsInFullIsUsed() throws {
+        func sound(_ preset: String, _ kind: String = "hls") -> String { #"{"url":"https://api-v2.soundcloud.com/media/\#(preset)","preset":"\#(preset)","snipped":false,"format":{"protocol":"\#(kind)"}}"# }
+        func song(_ name: String, _ policy: String, _ duration: Int, _ full: Int, _ sounds: String...) -> String {
+            #"{"title":"\#(name)","duration":\#(duration),"full_duration":\#(full),"policy":"\#(policy)","permalink_url":"https://soundcloud.com/someone/\#(name)?in=x","track_authorization":"pass","user":{"username":"Someone"},"media":{"transcodings":[\#(sounds.joined(separator: ","))]}}"#
+        }
+        let rows = [song("good", "MONETIZE", 200_000, 200_000, sound("mp3_0_0"), sound("aac_96k"), sound("aac_160k"), sound("abr_sq")), song("preview", "SNIP", 30_000, 295_000, sound("aac_160k")),
+                    song("short", "ALLOW", 30_000, 295_000, sound("aac_160k")), song("protected", "MONETIZE", 200_000, 200_000, sound("aac_160k", "cbc-encrypted-hls"))]
+        let songs = try SoundCloud.read(Data(#"{"collection":[\#(rows.joined(separator: ","))]}"#.utf8))
+        XCTAssertEqual(songs.map(\.title), ["good"]); XCTAssertEqual(songs[0].sounds.map(\.kbps), [160, 96, 128]); XCTAssertEqual(songs[0].page, "https://soundcloud.com/someone/good")
+        XCTAssertThrowsError(try SoundCloud.read(Data("<html>".utf8)))
+    }
+
+    func testReadsAListOfParts() throws {
+        let from = URL(string: "https://a.example/x/playlist.m3u8?sig=1")!
+        let list = "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4?a=1\"\n#EXTINF:10,\nhttps://b.example/0.m4s?s\n#EXTINF:3,\n1.m4s\n#EXT-X-ENDLIST\n"
+        XCTAssertEqual(try SoundCloud.parts(list, from: from).map(\.absoluteString), ["https://a.example/x/init.mp4?a=1", "https://b.example/0.m4s?s", "https://a.example/x/1.m4s"])
+        XCTAssertThrowsError(try SoundCloud.parts("<html>", from: from))
+        XCTAssertThrowsError(try SoundCloud.parts("#EXTM3U\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://x\"\n0.m4s", from: from), "protected")
+        XCTAssertThrowsError(try SoundCloud.parts("#EXTM3U\nhttp://b.example/0.m4s", from: from))
+        XCTAssertEqual(SoundCloud.visitor(in: Data("x,client_id:\"0123456789abcdefghijklmnopqrstuv\",env".utf8)), "0123456789abcdefghijklmnopqrstuv")
+        XCTAssertNil(SoundCloud.visitor(in: Data("client_id:\"short\"".utf8)))
     }
 }

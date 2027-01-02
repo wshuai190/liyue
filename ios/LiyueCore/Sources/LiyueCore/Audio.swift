@@ -21,6 +21,9 @@ public enum Audio {
         func save(_ url: URL, _ headers: [String: String] = [:]) async throws {
             let raw = work.appendingPathComponent(UUID().uuidString + ".m4a")
             try await download(url, headers, to: raw, playable: { early?($0); early = nil }, progress: progress)
+            try keep(raw)
+        }
+        func keep(_ raw: URL) throws {
             try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
             try FileManager.default.moveItem(at: raw, to: target)
@@ -31,6 +34,16 @@ public enum Audio {
                     try Task.checkCancellation()
                     await SecondSource.avoid(url)
                 }
+            }
+            try Task.checkCancellation()
+            if let song = await SecondSource.spare(track) {
+                let raw = work.appendingPathComponent(UUID().uuidString + ".m4a")
+                do {
+                    try await SoundCloud.save(song, to: raw, progress: progress)
+                    try await repack(raw)
+                    try keep(raw)
+                    return true
+                } catch { try Task.checkCancellation() }
             }
             try Task.checkCancellation()
             return false

@@ -4,6 +4,7 @@ import com.wshuai.liyue.tr
 import android.net.Uri
 import com.wshuai.liyue.App
 import com.wshuai.liyue.SecondSource
+import com.wshuai.liyue.SoundCloud
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import java.io.IOException
@@ -41,10 +42,10 @@ internal fun streamThumbnail(pageUrl: String): String? =
 
 /**
  * When a resolved address stops working: stream addresses carry their own expiry in an
- * `expire=` or `deadline=` parameter (epoch seconds); two minutes are kept in hand. Without one, 20 minutes.
+ * `expire(s)=` or `deadline=` parameter (epoch seconds); two minutes are kept in hand. Without one, 20 minutes.
  */
 internal fun streamExpiry(url: String, now: Long): Long {
-    val stated = Regex("[?&/](?:expire|deadline)[=/](\\d{9,11})").find(url)?.groupValues?.get(1)?.toLongOrNull()
+    val stated = Regex("[?&/](?:expires?|deadline)[=/](\\d{9,11})").find(url)?.groupValues?.get(1)?.toLongOrNull()
     return if (stated != null) stated * 1000 - 120_000 else now + 20 * 60_000
 }
 
@@ -84,7 +85,7 @@ internal object StreamResolver {
      * one lookup.
      */
     @Throws(IOException::class)
-    fun resolve(pageUrl: String): StreamAddress = lookUp(pageUrl)
+    fun resolve(pageUrl: String): StreamAddress { SecondSource.rest(pageUrl); return lookUp(pageUrl) }
 
     /** The same song elsewhere, while YouTube refuses this network or has not answered yet; null to ask the page itself. Blocking. */
     fun instead(pageUrl: String): String? = (SecondSource.known(pageUrl)
@@ -102,6 +103,7 @@ internal object StreamResolver {
     fun resolveAnywhere(pageUrl: String): StreamAddress {
         val instead = instead(pageUrl)
         if (instead != null) return lookUp(instead)
+        SecondSource.rest(pageUrl)
         return try {
             lookUp(pageUrl)
         } catch (e: IOException) {
@@ -116,7 +118,8 @@ internal object StreamResolver {
         synchronized(locks.getOrPut(pageUrl) { Any() }) {
             cache[pageUrl]?.takeIf { it.expiresAt > System.currentTimeMillis() }?.let { return it }
             val began = System.currentTimeMillis()
-            val direct = SecondSource.sounds(pageUrl).firstOrNull()?.let { StreamAddress(it, SecondSource.headers, streamExpiry(it, System.currentTimeMillis())) }
+            val direct = (if (SoundCloud.owns(pageUrl)) SoundCloud.address(pageUrl) else SecondSource.sounds(pageUrl).firstOrNull())
+                ?.let { StreamAddress(it, SecondSource.headers, streamExpiry(it, System.currentTimeMillis())) }
             val found = direct ?: try {
                 runBlocking { App.instance.ready.await() }
                 fun ask(vararg extra: String): StreamAddress? {

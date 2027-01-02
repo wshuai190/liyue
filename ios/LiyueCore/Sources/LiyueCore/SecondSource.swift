@@ -1,6 +1,7 @@
 import Foundation
+import Network
 
-// The same song on Bilibili, for when YouTube turns this network away or has nothing to play.
+// The same song on Bilibili, or else on SoundCloud, for when YouTube turns this network away or has nothing to play.
 // The rules match the Android app's SecondSource.kt.
 
 /// The names in a video title: who sings and what, each in every spelling the title gives.
@@ -11,7 +12,7 @@ private let decoration = Rx("official|\\bm/?v\\b|music video|audio|lyrics?|visua
 private let label = Rx("\\b(labels?|records|entertainment|music|official|channel|topic|vevo|tv)\\b|频道|唱片|娱乐", ignoreCase: true)
 // An apostrophe inside a word ("You’re") is no quotation mark: one opens after a space and closes before one.
 private let quoted = Rx("(?:^|[\\s)）\\]】|｜-])['‘’\"“”](.{2,80}?)['‘’\"“”](?=$|[\\s(（\\[【|｜,.!-])|《([^《》]{1,40})》|「([^「」]{1,40})」|『([^『』]{1,40})』")
-private let dash = Rx("\\s[-–—~～]\\s|\\s*[|｜]\\s*")
+private let dash = Rx("\\s[-–—~～_]\\s|\\s*[|｜]\\s*")
 /// "Singer: Song" counts as well when nothing else divides the title.
 private let colon = Rx(":\\s+|：\\s*")
 private let guests = Rx("\\s(feat\\.?|ft\\.?|prod\\.?)\\s.*$", ignoreCase: true)
@@ -60,17 +61,33 @@ enum SecondSource {
     private actor Memory {
         private let store = UserDefaults.standard
         private var triedAt = Date.distantPast
+        /// How long to leave YouTube alone after the next refusal: asking again and again only makes it last longer.
+        private var patience = Memory.firstPause
+        private static let firstPause: TimeInterval = 10 * 60, longestPause: TimeInterval = 6 * 60 * 60
+        /// The network in use, by a name that only means something on this device. YouTube refuses networks, not phones.
+        private var place = ""
+        private var key: String { place.isEmpty ? "refused" : "refused@" + place }
         private var found: [String: String] = [:]
         private var missed: [String: Date] = [:]
         private var unwilling = Set<String>()
 
         /// Whether YouTube's last answer here was a refusal, also one from before the app was last closed.
-        var refusing: Bool { store.bool(forKey: "refused") }
-        func refused() { triedAt = Date(); store.set(true, forKey: "refused") }
-        func welcome() { if refusing { store.removeObject(forKey: "refused") } }
-        /// True every ten minutes at most.
+        var refusing: Bool { store.bool(forKey: key) }
+        func refused() {
+            if refusing { patience = min(patience * 2, Memory.longestPause) }
+            triedAt = Date(); store.set(true, forKey: key)
+        }
+        func welcome() { patience = Memory.firstPause; if refusing { store.removeObject(forKey: key) } }
+        /// The network in use is `to`: what YouTube answered on another one says nothing about this one.
+        func moved(_ to: String) {
+            guard to != place else { return }
+            place = to; triedAt = .distantPast; patience = Memory.firstPause
+            let old = store.dictionaryRepresentation().keys.filter { $0.hasPrefix("refused@") && $0 != key }
+            if old.count > 30 { old.forEach(store.removeObject) }
+        }
+        /// True now and then, less often with each refusal.
         func timeToTry() -> Bool {
-            guard triedAt.timeIntervalSinceNow < -10 * 60 else { return false }
+            guard triedAt.timeIntervalSinceNow < -patience else { return false }
             triedAt = Date(); return true
         }
 
@@ -84,7 +101,19 @@ enum SecondSource {
         func avoid(_ host: String) { unwilling.insert(host) }
         var avoided: Set<String> { unwilling }
     }
-    private static let memory = Memory()
+    private static let memory: Memory = { networks.start(queue: .global(qos: .utility)); return Memory() }()
+
+    private static let networks: NWPathMonitor = {
+        let m = NWPathMonitor()
+        m.pathUpdateHandler = { path in
+            guard path.status == .satisfied else { return }
+            // Each connection to a mobile network comes with a new address; Wi-Fi is known by its router.
+            let name = path.usesInterfaceType(.cellular) ? "mobile \(Int(Date().timeIntervalSince1970))" : path.gateways.map(\.debugDescription).sorted().joined(separator: " ")
+            Task { await moved(name) }
+        }
+        return m
+    }()
+    static func moved(_ to: String) async { await memory.moved(to) }
 
     static var refusing: Bool { get async { await memory.refusing } }
     static func refused() async { await memory.refused() }
@@ -96,6 +125,20 @@ enum SecondSource {
     static func askYouTubeAgain(_ id: String) async {
         guard await memory.timeToTry() else { return }
         Task.detached(priority: .utility) { if (try? await YouTubeSound.quick(id)) != nil { await welcome() } }
+    }
+
+    // MARK: The third source
+
+    /// The song on SoundCloud, where anyone puts up songs under any name: only the same length counts.
+    static func spare(_ track: Track, search: (String) async throws -> [SoundCloud.Song] = { try await SoundCloud.search($0) }) async -> SoundCloud.Song? {
+        for words in searches(songNames(track.title, track.artist), track.title) {
+            guard let songs = try? await search(words) else { return nil }
+            let rows = songs.filter { $0.sounds.contains { !$0.mp3 } }.map { s in
+                Candidate(title: s.artist.isEmpty || s.title.contains(s.artist) ? s.title : s.title + " " + s.artist, uploader: s.uploader, seconds: s.seconds, id: s.page)
+            }
+            if let page = pick(rows, title: track.title, artist: track.artist, seconds: track.seconds > 0 ? track.seconds : nil, exact: true) { return songs.first { $0.page == page } }
+        }
+        return nil
     }
 
     // MARK: Finding the song
@@ -128,7 +171,10 @@ enum SecondSource {
         guard await refusing else { return Array(songs.prefix(count)) }
         let some = songs.prefix(count * 2)
         let here = await withTaskGroup(of: String?.self) { group -> Set<String> in
-            for t in some { group.addTask { await find(t) == nil ? nil : t.id } }
+            for t in some { group.addTask {
+                if await find(t) != nil { return t.id }
+                return await spare(t) == nil ? nil : t.id
+            } }
             return await group.reduce(into: []) { if let id = $1 { $0.insert(id) } }
         }
         return Array(some.filter { here.contains($0.id) }.prefix(count))
@@ -141,9 +187,28 @@ enum SecondSource {
             func korean(_ s: String) -> Bool { s.unicodeScalars.contains { (0xAC00...0xD7A3).contains($0.value) } }
             return s.filter { !korean($0) } + s.filter(korean)
         }
-        let singer = ordered(names.singers).first ?? ""
+        // "陳奕迅 Eason Chan": there, hardly anybody writes both names.
+        let singer = ordered(names.singers).first.map { chinese.first(in: $0)?.groups[0] ?? $0 } ?? ""
         let out = ordered(names.songs).prefix(2).map { (singer + " " + $0).trimmed }
         return out.isEmpty ? [String(brackets.replacing(in: title, with: " ").trimmed.prefix(60))] : distinct(out)
+    }
+
+    private static let chinese = Rx("[\\u4e00-\\u9fff]{2,}(?:[·・][\\u4e00-\\u9fff]+)*"), latin = Rx("[A-Za-z][A-Za-z .'’-]{2,}")
+    /// Every singer under each name of theirs: "陳奕迅 Eason Chan" is known as either.
+    private static func everyName(_ singers: [String]) -> [String] {
+        distinct(singers.flatMap { s -> [String] in
+            guard s.count < 60 else { return [s] }
+            return [s] + chinese.all(in: s).map { $0.groups[0] } + latin.all(in: s).map { $0.groups[0] }.filter { !label.found(in: $0) && !decoration.found(in: $0) }
+        })
+    }
+
+    private static let usual: Set<String> = ["original", "ost", "theme", "opening", "ending", "full", "the", "and", "with", "from", "pinyin", "eng", "han", "rom", "sub", "explicit", "clean", "single", "album", "new"]
+    /// How many words of a title have nothing to do with the song that is looked for.
+    private static func strangers(_ found: String, _ title: String, _ artist: String) -> Int {
+        let known = squash(title + " " + artist)
+        return gaps.split(decoration.replacing(in: searchKey(found), with: " ")).filter { w in
+            w.count >= 3 && !usual.contains(w) && !known.contains(w) && w.allSatisfy(\.isLetter) && w.unicodeScalars.first!.value < 0x2E80
+        }.count
     }
 
     private static let different: Set<Version> = [.karaoke, .cover, .remix, .compilation]
@@ -155,10 +220,10 @@ enum SecondSource {
     private static let film = Rx("\\bm/?v\\b|music video|official video", ignoreCase: true)
     private static let gaps = Rx("[\\s\\p{P}\\p{S}]+")
 
-    /// The best one that is this song in this version and about as long.
-    static func pick(_ rows: [Candidate], title: String, artist: String, seconds: Int?) -> String? {
+    /// The best one that is this song in this version and about as long; with `exact`, of just the same length.
+    static func pick(_ rows: [Candidate], title: String, artist: String, seconds: Int?, exact: Bool = false) -> String? {
         let names = songNames(title, artist)
-        let singers = names.singers.map(squash).filter { $0.count >= 2 }
+        let singers = distinct(everyName(names.singers).map(squash).filter { $0.count >= 2 })
         let wanted = names.songs.map(squash).filter { !$0.isEmpty }
         let version = otherVersion(title), onStage = stage.found(in: title), isFilm = film.found(in: title)
         func score(_ c: Candidate) -> Int? {
@@ -169,18 +234,22 @@ enum SecondSource {
             guard wanted.contains(where: text.contains) else { return nil }
             // Songs share names: without a singer to go by, only the very same length counts.
             let allowed: Int
-            if singers.isEmpty { allowed = 5 } else if singers.contains(where: text.contains) { allowed = sameLength } else { return nil }
+            if singers.isEmpty { allowed = 5 } else if singers.contains(where: text.contains) { allowed = exact ? 4 : sameLength } else { return nil }
+            if exact && (seconds == nil || singers.isEmpty) { return nil }
             // A music video can tell a story around the song and be far longer than the song itself.
-            let shorter = isFilm && allowed == sameLength && good.found(in: c.title) && c.seconds >= 120 && c.seconds <= seconds ?? 0
+            let shorter = isFilm && !singers.isEmpty && (exact ? singers.contains(squash(c.uploader)) : good.found(in: c.title)) && c.seconds >= 120 && c.seconds <= seconds ?? 0
             guard off <= allowed || shorter else { return nil }
-            return -off + (stage.found(in: c.title) == onStage ? 30 : 0) + (good.found(in: c.title) ? 12 : 0)
+            let others = exact ? strangers(c.title, title, artist) : 0
+            // "IU - Good Day (Sungha Jung)" is played by somebody else. Chinese songs often carry translated names.
+            if others >= 2 && !wanted.contains(where: { text.contains($0) && $0.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) } }) { return nil }
+            return -off - min(others, 5) * 4 + (stage.found(in: c.title) == onStage ? 30 : 0) + (good.found(in: c.title) ? 12 : 0)
                 + (singers.contains(squash(c.uploader)) ? 20 : 0)   // the singer's own account
         }
         var best: (score: Int, id: String)?
         for c in rows { if let s = score(c), s > best?.score ?? .min { best = (s, c.id) } }
         if let best { return best.id }
         // Titles that say who sings in an unusual way: nearly all of their words and the same length will do.
-        guard let seconds else { return nil }
+        guard let seconds, !exact else { return nil }
         let words = Set(gaps.split(decoration.replacing(in: searchKey(title), with: " ")).filter { w in
             w.count >= 3 && w.unicodeScalars.allSatisfy { $0.value < 128 } && !filler.contains(w)
         })

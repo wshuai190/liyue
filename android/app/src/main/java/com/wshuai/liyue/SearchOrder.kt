@@ -11,7 +11,7 @@ private val variants = listOf(
     "现场" to Regex("演唱[会會]|[现現][场場]|音乐节|${en("live")}"),
     "合集" to Regex("合集|串[烧燒]|完整歌[单單]|\\d+\\s?首|\\d+\\s?小[时時]|循环|${en("collection|playlist|mix|loop")}"),
     // A reworked recording: not the song as released.
-    "改编" to Regex("${en("remix|dj|sped up|slowed|nightcore|8d|acoustic")}|dj版|混音|加速|降调|升调|慢速|[男女]声版|童声版|钢琴版|吉他版|古筝版|弹唱|铃声|片段|试听版"),
+    "改编" to Regex("${en("remix|dj|sped up|speed up|slowed|reverb|nightcore|8d|bass ?boosted|mashup|acoustic")}|dj版|混音|加速|降调|升调|慢速|[男女]声版|童声版|钢琴版|吉他版|古筝版|弹唱|铃声|片段|试听版"),
     "歌词" to Regex("歌[词詞]|${en("lyrics?")}"),
     "MV" to Regex("${en("mv")}|music video"),
 )
@@ -44,7 +44,8 @@ internal fun versionHint(title: String): String? {
     return variants.firstOrNull { it.second.containsMatchIn(s) }?.first
 }
 
-internal fun orderResults(query: String, result: SearchResult): SearchResult {
+/** Of songs that fit equally well, those [behind] come last. */
+internal fun orderResults(query: String, result: SearchResult, behind: (Track) -> Boolean = { false }): SearchResult {
     if (result.collection != null || query.contains("://") || query.contains("spotify:", true)
         || result.tracks.any { it.source != Source.YOUTUBE }) return result
     val q = normalize(query)
@@ -66,7 +67,7 @@ internal fun orderResults(query: String, result: SearchResult): SearchResult {
                 length in 90..480 -> 6
                 else -> 0
             }
-            score + shape + (if (title == q) 15 else 0) + when {
+            score + shape - (if (behind(track)) 20 else 0) + (if (title == q) 15 else 0) + when {
                 intent != null && hint == intent -> 25
                 intent != null -> 0
                 hint in listOf("翻唱","伴奏","现场","合集","改编") -> -12

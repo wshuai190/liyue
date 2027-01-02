@@ -54,6 +54,10 @@ fun mediaUri(mediaId: String): Uri =
     if (isStreamId(mediaId)) streamUri(streamPage(mediaId))
     else ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, mediaId.toLongOrNull() ?: -1L)
 
+/** A song on SoundCloud is a list of short parts, which the player has to know beforehand; null for everything else. */
+internal fun streamType(mediaId: String): String? =
+    if (isStreamId(mediaId) && com.wshuai.liyue.SoundCloud.owns(streamPage(mediaId))) androidx.media3.common.MimeTypes.APPLICATION_M3U8 else null
+
 /** Something to play straight from its page while (or instead of) being downloaded. */
 data class StreamItem(val title: String, val artist: String, val pageUrl: String)
 
@@ -61,6 +65,7 @@ fun StreamItem.toMediaItem(): MediaItem = MediaItem.Builder()
     .also { SecondSource.note(pageUrl, title, artist) }
     .setMediaId(streamMediaId(pageUrl))
     .setUri(streamUri(pageUrl))
+    .setMimeType(streamType(streamMediaId(pageUrl)))
     .setMediaMetadata(
         MediaMetadata.Builder()
             .setTitle(title)
@@ -76,6 +81,7 @@ fun SavedTrack.toMediaItem(): MediaItem = MediaItem.Builder()
     .also { if (isStreamId(mediaId)) SecondSource.note(streamPage(mediaId), title, artist) }
     .setMediaId(mediaId)
     .setUri(mediaUri(mediaId))
+    .setMimeType(streamType(mediaId))
     .setMediaMetadata(
         MediaMetadata.Builder()
             .setTitle(title.ifBlank { "Unknown track" })

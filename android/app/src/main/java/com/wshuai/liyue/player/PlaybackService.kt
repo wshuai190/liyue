@@ -219,7 +219,7 @@ class PlaybackService : MediaSessionService() {
                 when {
                     item.localConfiguration != null -> item
                     item.mediaId.toLongOrNull() != null || isStreamId(item.mediaId) ->
-                        item.buildUpon().setUri(mediaUri(item.mediaId)).build()
+                        item.buildUpon().setUri(mediaUri(item.mediaId)).setMimeType(streamType(item.mediaId)).build()
                     else -> null
                 }
             }.toMutableList()

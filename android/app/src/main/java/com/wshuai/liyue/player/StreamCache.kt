@@ -46,17 +46,26 @@ internal object StreamCache {
     fun factory(ctx: Context, local: DataSource.Factory, upstream: DataSource.Factory): DataSource.Factory {
         val cached = CacheDataSource.Factory().setCache(get(ctx)).setUpstreamDataSourceFactory(upstream)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
-        return DataSource.Factory { Routing(local.createDataSource(), cached.createDataSource()) }
+            // The parts of a song keep their place while the signature behind the "?" changes.
+            .setCacheKeyFactory { spec -> spec.key ?: if (isPart(spec.uri)) spec.uri.buildUpon().clearQuery().build().toString() else spec.uri.toString() }
+        return DataSource.Factory { Routing(local.createDataSource(), cached.createDataSource(), upstream.createDataSource()) }
     }
 
-    /** Sends each request to the cache or straight to the local reader, by its address. */
-    private class Routing(private val local: DataSource, private val cached: DataSource) : DataSource {
+    /** A part of a song on SoundCloud. */
+    private fun isPart(uri: Uri) = uri.scheme == "https" && uri.host.orEmpty().let { it.endsWith(".soundcloud.cloud") || it.endsWith(".sndcdn.com") }
+
+    /** Sends each request to the cache or straight to the local reader, by its address. A list of parts is only good for two hours and always asked for anew. */
+    private class Routing(private val local: DataSource, private val cached: DataSource, private val fresh: DataSource) : DataSource {
         private var active: DataSource? = null
         override fun addTransferListener(listener: TransferListener) {
-            local.addTransferListener(listener); cached.addTransferListener(listener)
+            local.addTransferListener(listener); cached.addTransferListener(listener); fresh.addTransferListener(listener)
         }
         override fun open(dataSpec: DataSpec): Long {
-            val pick = if (isStreamUri(dataSpec.uri)) cached else local
+            val pick = when {
+                isStreamUri(dataSpec.uri) -> if (pageOf(dataSpec.uri)?.let(com.wshuai.liyue.SoundCloud::owns) == true) fresh else cached
+                isPart(dataSpec.uri) -> cached
+                else -> local
+            }
             active = pick
             return pick.open(dataSpec)
         }

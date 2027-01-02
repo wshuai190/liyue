@@ -17,7 +17,7 @@ struct EqualizerView: View {
                         }.padding(.horizontal, 20).padding(.vertical, 1)
                     }.padding(.horizontal, -20).padding(.bottom, 8)
                     ForEach(Equalizer.bands.indices, id: \.self, content: band)
-                    note
+                    EqualizerNote(time: player.time)
                 }.padding(.horizontal, 20).padding(.vertical, 12)
             }
             .background(Color.base.ignoresSafeArea())
@@ -37,12 +37,15 @@ struct EqualizerView: View {
             Text(verbatim: value).frame(width: 62, alignment: .trailing)
         }.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
     }
+}
 
-    private var note: some View {
+private struct EqualizerNote: View {
+    @ObservedObject var time: PlayTime
+    var body: some View {
         Text(tr("马上生效，对所有歌曲有效。调高某个频段时，整体音量会相应降低，避免破音。", "Works at once and for every song. Raising a band lowers the overall volume a little, so that loud music does not distort."))
             .font(.caption).foregroundStyle(.secondary).padding(.top, 8).accessibilityIdentifier("eq-note")
             #if DEBUG
-            .accessibilityValue("\(String(Equalizer.filtered)) \(String(player.position))")
+            .accessibilityValue("\(String(Equalizer.filtered)) \(String(time.position))")
             #endif
     }
 }

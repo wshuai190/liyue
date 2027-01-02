@@ -33,6 +33,7 @@ data class Track(
                 source == Source.ARCHIVE -> "Internet Archive"
                 host.isEmpty() || on("youtube.com") || on("youtu.be") -> "YouTube"
                 on("bilibili.com") || on("b23.tv") -> tr("哔哩哔哩", "Bilibili")
+                on("soundcloud.com") -> "SoundCloud"
                 else -> host.removePrefix("www.")
             }
         }
@@ -64,6 +65,7 @@ data class DownloadItem(
     val batch: Boolean = false,       // gives way to downloads the user is waiting for
     val attempts: Int = 0,
     val finishedAt: Long = 0,         // wall clock, 0 while unfinished
+    val refused: Boolean = false,     // failed because YouTube refuses this network: another one may do
 ) {
     /** Nothing is happening to it any more (an interrupted one only moves when it is resumed). */
     val finished: Boolean

@@ -39,11 +39,11 @@ object Downloader {
             (names.firstNotNullOfOrNull { Storage.find(ctx, it, subfolder) } ?: findAnywhere(ctx, names, track.durationSec))?.let { return SaveResult(it, true) }
             val source = track.url ?: "ytsearch1:${track.youtubeQuery}"
             val direct = try {
-                fetch(ctx, SecondSource.first(source, track) ?: source, height, quality, tmp, jobId, cancelled, onProgress)
+                fetch(ctx, SecondSource.first(source, track, film = height != null) ?: source.also(SecondSource::rest), height, quality, tmp, jobId, cancelled, onProgress)
             } catch (e: java.io.IOException) {
                 if (!SecondSource.refused(e) || cancelled()) throw e
                 onProgress(-1f, tr("YouTube 不放行，换个来源…", "YouTube refused, trying another source…"))
-                val other = runCatching { SecondSource.find(source, track.title, track.artist, track.durationSec) }.getOrNull() ?: throw e
+                val other = runCatching { SecondSource.find(source, track.title, track.artist, track.durationSec, film = height != null) }.getOrNull() ?: throw e
                 fetch(ctx, other, height, quality, tmp, jobId, cancelled, onProgress)
             }
             var file = tmp.listFiles()?.firstOrNull { it.extension.equals(kind, true) }
