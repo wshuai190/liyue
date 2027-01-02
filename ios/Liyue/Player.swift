@@ -38,7 +38,11 @@ enum RepeatMode: String { case off, all, one }
     private var tracker = PlayTracker()
     private var uptime: Double { ProcessInfo.processInfo.systemUptime }
     private let av = AVPlayer()
-    private var fetches: [String: Task<URL, Error>] = [:]
+    /// A song on its way: `sound` is there as soon as it can be heard, `file` when all of it is.
+    private struct Fetch { let file: Task<URL, Error>; let sound: Task<AVURLAsset, Error> }
+    private var fetches: [String: Fetch] = [:]
+    /// The song that broke off while it was still on its way and was begun again.
+    private var mended: String?
     private var starting: Task<Void, Never>?
     private var lyricsTask: Task<Void, Never>?
     private var radioTask: Task<Void, Never>?
@@ -50,8 +54,6 @@ enum RepeatMode: String { case off, all, one }
 
     init(library: Library) {
         self.library = library
-        // Songs are local files by the time they play.
-        av.automaticallyWaitsToMinimizeStalling = false
         av.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] t in
             MainActor.assumeIsolated { self?.tick(t.seconds) }
         }
@@ -96,7 +98,7 @@ enum RepeatMode: String { case off, all, one }
     /// Songs removed from the library can still be in the queue; they are then streamed again.
     /// With `start`, a song left earlier goes on there, and so does its listen.
     private func begin(_ i: Int, at start: Double? = nil, play: Bool = true) {
-        if start == nil { endListen() }
+        if start == nil { endListen(); mended = nil }
         let seconds = start ?? 0
         index = i; counted = false; position = seconds
         guard let track = current else { return }
@@ -104,7 +106,7 @@ enum RepeatMode: String { case off, all, one }
         av.pause(); av.replaceCurrentItem(with: nil)
         isPlaying = play; loading = 0
         // Skipped songs must not hold up this one.
-        for (id, task) in fetches where id != track.id { task.cancel(); fetches[id] = nil }
+        for (id, fetch) in fetches where id != track.id { fetch.file.cancel(); fetches[id] = nil }
         loadLyrics(track); save(); publishNowPlaying()
         // Without sound the app may be suspended; this keeps it awake while the next song is fetched.
         let extra = ExtraTime()
@@ -112,9 +114,9 @@ enum RepeatMode: String { case off, all, one }
         starting = Task {
             defer { extra.end() }
             do {
-                let file = try await file(for: track)
+                let asset = try await mended == track.id ? AVURLAsset(url: file(for: track)) : sound(for: track)
                 guard !Task.isCancelled, current?.id == track.id else { return }
-                let asset = AVURLAsset(url: file), item = AVPlayerItem(asset: asset)
+                let item = AVPlayerItem(asset: asset)
                 item.audioTimePitchAlgorithm = .timeDomain
                 // Only when it is wanted, because a song with filters starts a third of a second later.
                 if equalizerOn {
@@ -143,29 +145,59 @@ enum RepeatMode: String { case off, all, one }
         Task { if let mix = await Equalizer.mix(for: item.asset), item.audioMix == nil { item.audioMix = mix } }
     }
 
-    /// A local file for the track: saved, cached, or fetched now.
-    private func file(for track: Track) async throws -> URL {
+    /// The track's file if it is on the device: saved or cached.
+    private func local(_ track: Track) -> URL? {
         if let saved = library.file(track.id), FileManager.default.fileExists(atPath: saved.path) { return saved }
-        if let cached = AudioCache.cached(track.id) { return cached }
-        if let running = fetches[track.id] { return try await running.value }
-        let task = Task { () throws -> URL in
+        return AudioCache.cached(track.id)
+    }
+    private func file(for track: Track) async throws -> URL {
+        if let here = local(track) { return here }
+        return try await fetch(track).file.value
+    }
+    /// What can be played of the track now; the rest may still be on its way.
+    private func sound(for track: Track) async throws -> AVURLAsset {
+        if let here = local(track) { return AVURLAsset(url: here) }
+        return try await fetch(track).sound.value
+    }
+    private func fetch(_ track: Track) -> Fetch {
+        if let running = fetches[track.id] { return running }
+        let (early, tell) = AsyncStream<AVURLAsset>.makeStream()
+        let file = Task { () throws -> URL in
+            defer { tell.finish() }
             let target = AudioCache.url(track.id)
-            try await Audio.fetch(track.id, to: target) { p in Task { @MainActor [weak self] in self?.fetched(track.id, p) } }
+            try await Audio.fetch(track, to: target, playable: { tell.yield($0); tell.finish() }) { p in Task { @MainActor [weak self] in self?.fetched(track.id, p) } }
             return target
         }
-        fetches[track.id] = task
-        defer { if fetches[track.id] == task { fetches[track.id] = nil } }
-        let url = try await task.value
-        AudioCache.trim(keeping: Set([current?.id, track.id].compactMap { $0 }))
-        return url
+        let sound = Task { () throws -> AVURLAsset in
+            for await asset in early { return asset }
+            return AVURLAsset(url: try await file.value)
+        }
+        fetches[track.id] = Fetch(file: file, sound: sound)
+        Task {
+            _ = try? await file.value
+            if fetches[track.id]?.file == file { fetches[track.id] = nil }
+            AudioCache.trim(keeping: Set([current?.id, track.id].compactMap { $0 }))
+        }
+        return Fetch(file: file, sound: sound)
+    }
+    /// The connection was lost, or the source closed, while the song was playing: on from here once all of it is there.
+    private func mend() {
+        guard let track = current else { return }
+        guard mended != track.id else { isPlaying = false; publishNowPlaying(); return }
+        mended = track.id
+        begin(index, at: position, play: isPlaying)
     }
     private func fetched(_ id: String, _ p: Double) { if loading != nil, current?.id == id { loading = p } }
 
     private func prepareNext() {
         extendRadio()
         guard index + 1 < queue.count else { return }
-        let next = queue[index + 1]
-        Task { _ = try? await file(for: next) }
+        let next = queue[index + 1], now = current?.id
+        Task {
+            // This song comes first.
+            if let now, let fetch = fetches[now] { _ = try? await fetch.file.value }
+            if current?.id == now { _ = try? await file(for: next) }
+        }
     }
 
     // MARK: Transport
@@ -176,6 +208,7 @@ enum RepeatMode: String { case off, all, one }
         guard current != nil else { return }
         isPlaying = true
         if av.currentItem == nil { if loading == nil { begin(index, at: position) }; return }
+        if av.currentItem?.status == .failed { mend(); return }
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
             try AVAudioSession.sharedInstance().setActive(true)
@@ -290,6 +323,10 @@ enum RepeatMode: String { case off, all, one }
         center.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] n in
             let item = n.object as? AVPlayerItem
             MainActor.assumeIsolated { if let self, item === self.av.currentItem { self.finished() } }
+        }
+        center.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: nil, queue: .main) { [weak self] n in
+            let item = n.object as? AVPlayerItem
+            MainActor.assumeIsolated { if let self, item === self.av.currentItem { self.mend() } }
         }
         center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
             let type = (n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)

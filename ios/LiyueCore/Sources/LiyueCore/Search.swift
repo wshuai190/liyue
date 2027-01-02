@@ -44,9 +44,12 @@ public enum Search {
         let query = text.trimmed
         guard !query.isEmpty else { throw LiyueError(tr("请输入歌名或粘贴链接", "Enter a song or paste a link")) }
         if let id = videoID(in: query) {
+            YouTubeSound.prepare(id)
             return [parse(try await ask(id)).first { $0.id == id } ?? Track(id: id, title: id, artist: "YouTube", seconds: 0)]
         }
-        return ranked(parse(try await ask(query)), for: query)
+        let found = ranked(parse(try await ask(query)), for: query)
+        if let first = found.first { YouTubeSound.prepare(first.id) }
+        return found
     }
 
     /// One page of about twenty results, unranked, and what asks for the page after it.
@@ -164,7 +167,8 @@ public enum Radio {
             var at = Double.random(in: 0..<pool.reduce(0) { $0 + $1.weight })
             let i = pool.firstIndex { at -= $0.weight; return at < 0 } ?? pool.count - 1
             let found = fresh(try await Search.songs(pool.remove(at: i).phrase), known: known, heard: heard)
-            if !found.isEmpty { return Array(found.prefix(count)) }
+            let playable = await SecondSource.playable(found, count)
+            if !playable.isEmpty { return playable }
         }
         return []
     }

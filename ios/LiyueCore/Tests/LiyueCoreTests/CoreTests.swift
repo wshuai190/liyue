@@ -131,7 +131,7 @@ final class CoreTests: XCTestCase {
         let track = try XCTUnwrap(hits.first)
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
         defer { try? FileManager.default.removeItem(at: file) }
-        try await Audio.fetch(track.id, to: file)
+        try await Audio.fetch(track, to: file)
         let length = try await AVURLAsset(url: file).load(.duration).seconds
         XCTAssertEqual(length, Double(track.seconds), accuracy: 3)
     }

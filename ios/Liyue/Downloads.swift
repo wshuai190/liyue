@@ -177,7 +177,7 @@ struct BulkRun {
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
         defer { try? FileManager.default.removeItem(at: temporary) }
         if let cached = AudioCache.cached(track.id) { try FileManager.default.copyItem(at: cached, to: temporary) } else {
-            try await Audio.fetch(track.id, to: temporary) { p in Task { @MainActor [weak self] in self?.progress(track.id, p) } }
+            try await Audio.fetch(track, to: temporary) { p in Task { @MainActor [weak self] in self?.progress(track.id, p) } }
         }
         try Task.checkCancellation()
         try library.add(track, from: temporary)

@@ -1,125 +1,172 @@
 import AVFoundation
 import Foundation
-import YouTubeKit
 
-/// Runs one piece of work at a time, in the order asked for.
-actor Gate {
-    private var last: Task<Void, Never>?
-
-    func run<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) async throws -> T {
-        let before = last
-        let task = Task { await before?.value; try Task.checkCancellation(); return try await work() }
-        last = Task { _ = try? await task.value }
-        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
-    }
-}
-
-/// Fetches the audio of a video into a file, entirely on the device.
+/// Fetches the sound of a song into a file, entirely on the device.
 public enum Audio {
-    private static let chunk = 1_048_576
-    /// YouTubeKit shares one script cache between all lookups; parallel ones break each other.
-    private static let gate = Gate()
+    private static let piece = 524_288
+    /// The first one is small: a quarter of a minute of sound, to begin with.
+    private static let start = 262_144
+    /// Pieces under way at once. They are all that is held in memory.
+    private static let together = 3
     private static let limit = 300_000_000
 
-    struct Choice { let url: URL; let bytes: Int }
-
-    /// Writes an .m4a file to `target`. `progress` runs from 0 to 1.
-    public static func fetch(_ id: String, to target: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
-        let choice = try await resolve(id)
+    /// Writes an .m4a file to `target`. `progress` runs from 0 to 1. `playable` is called once, as soon as
+    /// the song can be heard while the rest of it is on its way.
+    public static func fetch(_ track: Track, to target: URL, playable: (@Sendable (AVURLAsset) -> Void)? = nil,
+                             progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws {
         let work = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: work) }
-        let raw = work.appendingPathComponent("raw.m4a")
-        FileManager.default.createFile(atPath: raw.path, contents: nil)
-        let file = try FileHandle(forWritingTo: raw)
-        defer { try? file.close() }
-        var at = 0
-        while at < choice.bytes {
-            try Task.checkCancellation()
-            let (data, code) = try await part(choice.url, at, min(at + chunk, choice.bytes) - 1)
-            guard code == 206, !data.isEmpty else { throw LiyueError(tr("下载中断（HTTP \(code)）", "The download stopped (HTTP \(code))")) }
-            try file.write(contentsOf: data)
-            at += data.count
-            progress(Double(at) / Double(choice.bytes))
+        var early = playable
+        func save(_ url: URL, _ headers: [String: String] = [:]) async throws {
+            let raw = work.appendingPathComponent(UUID().uuidString + ".m4a")
+            try await download(url, headers, to: raw, playable: { early?($0); early = nil }, progress: progress)
+            try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
+            try FileManager.default.moveItem(at: raw, to: target)
         }
-        try await repack(raw, to: work.appendingPathComponent("song.m4a"), then: target)
-    }
-
-    /// A usable audio address. YouTube refuses some addresses (HTTP 403) at random: asking again
-    /// usually helps, and the low-bitrate stream from another client is the last resort.
-    static func resolve(_ id: String) async throws -> Choice {
-        var last: Error = LiyueError(tr("没有可播放的音频", "No playable audio"))
-        for attempt in 0..<3 {
-            try Task.checkCancellation()
-            do {
-                let streams = try await gate.run { try await YouTube(videoID: id, methods: [.local]).streams }
-                let wanted = attempt < 2 ? ["140"] : ["140", "139"]
-                for tag in wanted {
-                    guard let url = streams.first(where: { itag($0.url) == tag })?.url else { continue }
-                    if let bytes = try await size(url) { return Choice(url: url, bytes: bytes) }
-                    last = LiyueError(tr("来源拒绝了请求（HTTP 403）", "The source refused the request (HTTP 403)"))
+        func elsewhere() async throws -> Bool {
+            for url in await quickest(SecondSource.sounds(for: track), SecondSource.headers) {
+                do { try await save(url, SecondSource.headers); return true } catch {
+                    try Task.checkCancellation()
+                    await SecondSource.avoid(url)
                 }
-            } catch let e as YouTubeKitError {
-                last = LiyueError(text(e))
-                if isFinal(e) { throw last }
-            } catch is CancellationError { throw CancellationError() } catch { last = error }
+            }
+            try Task.checkCancellation()
+            return false
+        }
+
+        // While YouTube refuses this network it is only asked now and then.
+        let refusing = await SecondSource.refusing
+        if refusing, try await elsewhere() { await SecondSource.askYouTubeAgain(track.id); return }
+        do {
+            if let url = try await YouTubeSound.quick(track.id) {
+                await SecondSource.welcome()
+                try await save(url); return
+            }
+        } catch is YouTubeSound.Refused {
+            await SecondSource.refused()
+            if !refusing, try await elsewhere() { return }
+            throw LiyueError(tr("YouTube 暂时不让当前网络播放，别处也没找到同一首。换个网络（比如手机流量）或换一条结果试试。",
+                                "YouTube is refusing this network for now, and the song was not found elsewhere. Try another network, such as mobile data, or another result."))
+        } catch {
+            try Task.checkCancellation()
+            if (error as? URLError)?.code == .notConnectedToInternet { throw error }
+            await YouTubeSound.forget()
+        }
+        if !refusing, try await elsewhere() { return }
+
+        // The last resort is half the quality.
+        var last: Error = LiyueError(tr("没有可播放的音频", "No playable audio"))
+        for tag in ["140", "140", "139"] {
+            try Task.checkCancellation()
+            do { if let url = try await YouTubeSound.thorough(track.id, tag: tag) { try await save(url); return } } catch let e as YouTubeSound.Failure {
+                last = LiyueError(e.text)
+                if e.isFinal { break }
+            } catch { try Task.checkCancellation(); last = error }
         }
         throw last
     }
 
-    private static func itag(_ url: URL) -> String? {
-        URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "itag" }?.value
-    }
+    // MARK: Download
 
-    private static func isFinal(_ e: YouTubeKitError) -> Bool {
-        switch e { case .extractError, .regexMatchError, .htmlParseError, .maxRetriesExceeded: return false; default: return true }
-    }
-
-    private static func text(_ e: YouTubeKitError) -> String {
-        switch e {
-        case .videoPrivate: return tr("这是私享视频", "This video is private")
-        case .videoAgeRestricted: return tr("来源有年龄限制", "Age-restricted at the source")
-        case .videoRegionBlocked: return tr("来源在当前地区不可用", "Not available in your region")
-        case .videoUnavailable, .recordingUnavailable: return tr("来源内容已不可用", "No longer available at the source")
-        case .membersOnly: return tr("仅频道会员可听", "For channel members only")
-        case .liveStreamError: return tr("直播不能播放", "Live streams cannot be played")
-        default: return tr("暂时无法解析这首歌，请重试", "Could not read this song, try again")
+    /// Writes an ordinary .m4a to `file`.
+    static func download(_ url: URL, _ headers: [String: String], to file: URL, playable: (AVURLAsset) -> Void, progress: @escaping @Sendable (Double) -> Void) async throws {
+        // The first piece says how long the file is.
+        let (head, total) = try await part(url, headers, 0..<start)
+        guard total <= limit, head.count == min(start, total) else { throw LiyueError(tr("下载不完整", "The download is incomplete")) }
+        let plain = try await tables(url, headers, head, total).flatMap { PlainHead(head: head, tables: $0, total: total) }
+        let shift = plain.map { $0.data.count - $0.from } ?? 0
+        FileManager.default.createFile(atPath: file.path, contents: nil)
+        let out = try FileHandle(forWritingTo: file)
+        defer { try? out.close() }
+        let growing = try Growing(reading: file, total: total + shift)
+        func write(_ data: Data, _ bytes: Range<Int>) throws {
+            guard data.count == bytes.count else { throw LiyueError(tr("下载不完整", "The download is incomplete")) }
+            try out.seek(toOffset: UInt64(bytes.lowerBound)); try out.write(contentsOf: data)
+            growing.add(bytes)
         }
+        do {
+            let from = plain?.from ?? 0
+            let begin = (plain?.data ?? Data()) + head.dropFirst(from)
+            try write(begin, 0..<begin.count)
+            if plain != nil { playable(growing.asset()) }
+            var done = head.count
+            progress(Double(done) / Double(total))
+            try await withThrowingTaskGroup(of: (Range<Int>, Data).self) { group in
+                var starts = stride(from: max(start, from), to: total, by: piece).makeIterator()
+                func more() {
+                    guard let at = starts.next() else { return }
+                    let bytes = at..<min(at + piece, total)
+                    group.addTask { (bytes, try await part(url, headers, bytes).data) }
+                }
+                for _ in 0..<together { more() }
+                while let (bytes, data) = try await group.next() {
+                    try write(data, (bytes.lowerBound + shift)..<(bytes.upperBound + shift)); more()
+                    done += data.count; progress(Double(done) / Double(total))
+                }
+            }
+        } catch { growing.fail(error); throw error }
+        if plain == nil { try await repack(file) }
     }
 
-    private static func request(_ url: URL, _ from: Int, _ to: Int) -> URLRequest {
-        var r = URLRequest(url: url); r.setValue("bytes=\(from)-\(to)", forHTTPHeaderField: "Range"); return r
+    /// The tables of all fragments, most of which are far behind the first piece. Nil when the file is not made like that.
+    private static func tables(_ url: URL, _ headers: [String: String], _ head: Data, _ total: Int) async throws -> [(at: Int, data: Data)]? {
+        let starts = PlainHead.fragments(head)
+        guard let first = starts.first, starts.count <= 200, let table = PlainHead.boxes(head, first).first, table.end <= head.count else { return nil }
+        // Most are about as long as the first.
+        let size = (table.end - table.at) * 5 / 4 + 256
+        @Sendable func whole(_ at: Int) async throws -> Data {
+            let some = try await part(url, headers, at..<min(at + size, total)).data
+            guard let box = PlainHead.boxes(some).first, box.end > some.count, box.end < 1_000_000 else { return some }
+            return try await part(url, headers, at..<min(at + box.end, total)).data
+        }
+        var out = starts.prefix { at in
+            PlainHead.boxes(head, at, at + 8).first.map { $0.end <= head.count } ?? false
+        }.map { (at: $0, data: Data(head[$0..<min($0 + 1_000_000, head.count)])) }
+        try await withThrowingTaskGroup(of: (Int, Data).self) { group in
+            var rest = starts.dropFirst(out.count).makeIterator()
+            func more() { if let at = rest.next() { group.addTask { (at, try await whole(at)) } } }
+            for _ in 0..<32 { more() }
+            while let (at, data) = try await group.next() { out.append((at, data)); more() }
+        }
+        return out.sorted { $0.at < $1.at }
     }
 
-    private static func part(_ url: URL, _ from: Int, _ to: Int) async throws -> (Data, Int) {
-        for attempt in 0..<3 {
+    /// The server that answers first goes first: the site has them on several continents.
+    private static func quickest(_ urls: [URL], _ headers: [String: String]) async -> [URL] {
+        guard urls.count > 1 else { return urls }
+        let first = await withTaskGroup(of: URL?.self) { group -> URL? in
+            for url in urls.prefix(3) { group.addTask { (try? await part(url, headers, 0..<2)) == nil ? nil : url } }
+            for await url in group where url != nil { group.cancelAll(); return url }
+            return nil
+        }
+        return [first].compactMap { $0 } + urls.filter { $0 != first }
+    }
+
+    private static func part(_ url: URL, _ headers: [String: String], _ bytes: Range<Int>) async throws -> (data: Data, total: Int) {
+        var r = URLRequest(url: url)
+        for (name, value) in headers { r.setValue(value, forHTTPHeaderField: name) }
+        r.setValue("bytes=\(bytes.lowerBound)-\(bytes.upperBound - 1)", forHTTPHeaderField: "Range")
+        for attempt in 0... {
             do {
-                let (d, r) = try await Net.session.data(for: request(url, from, to))
-                return (d, (r as? HTTPURLResponse)?.statusCode ?? 0)
-            } catch let e as URLError where e.code != .cancelled && attempt < 2 { try await Task.sleep(nanoseconds: 1_000_000_000) }
+                let (data, response) = try await Net.session.data(for: r)
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                guard code == 206, let total = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last.flatMap({ Int($0) }), total > 0
+                else { throw LiyueError(tr("来源拒绝了请求（HTTP \(code)）", "The source refused the request (HTTP \(code))")) }
+                return (data, total)
+            } catch let e as URLError where e.code != .cancelled && e.code != .notConnectedToInternet && attempt < 2 { try await Task.sleep(nanoseconds: 1_000_000_000) }
         }
-        return (Data(), 0)
+        throw CancellationError()   // never reached
     }
 
-    /// The length of the file, or nil when the address is refused.
-    private static func size(_ url: URL) async throws -> Int? {
-        let (_, response) = try await Net.session.data(for: request(url, 0, 1))
-        guard let r = response as? HTTPURLResponse, r.statusCode == 206,
-              let total = r.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last.flatMap({ Int($0) }),
-              total > 0, total <= limit else { return nil }
-        return total
-    }
-
-    /// YouTube's audio is a fragmented file whose length AVFoundation reads as twice the real one.
-    /// Copying the samples into an ordinary .m4a, without re-encoding, puts that right.
-    private static func repack(_ raw: URL, to out: URL, then target: URL) async throws {
-        let bad = LiyueError(tr("音频格式无效", "Invalid audio file"))
-        guard let export = AVAssetExportSession(asset: AVURLAsset(url: raw), presetName: AVAssetExportPresetPassthrough) else { throw bad }
+    /// For a file that `PlainHead` cannot make sense of: copies the samples into an ordinary .m4a, without re-encoding.
+    private static func repack(_ file: URL) async throws {
+        let bad = LiyueError(tr("音频格式无效", "Invalid audio file")), out = file.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".m4a")
+        guard let export = AVAssetExportSession(asset: AVURLAsset(url: file), presetName: AVAssetExportPresetPassthrough) else { throw bad }
         export.outputURL = out; export.outputFileType = .m4a
         await export.export()
         guard export.status == .completed else { throw export.error ?? bad }
-        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if FileManager.default.fileExists(atPath: target.path) { try FileManager.default.removeItem(at: target) }
-        try FileManager.default.moveItem(at: out, to: target)
+        _ = try FileManager.default.replaceItemAt(file, withItemAt: out)
     }
 }
