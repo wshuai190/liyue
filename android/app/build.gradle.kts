@@ -12,7 +12,7 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val ciVersionCode = (System.getenv("VERSION_CODE") ?: "18").toInt()
+val ciVersionCode = (System.getenv("VERSION_CODE") ?: "22").toInt()
 /** The kind of processor to build for: what [packEngine] packs fits only one. An emulator on a PC needs `-Pabi=x86_64`. */
 val processor = providers.gradleProperty("abi").getOrElse("arm64-v8a")
 val keystoreFile: String? = System.getenv("KEYSTORE_FILE")
@@ -28,7 +28,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = ciVersionCode
-        versionName = "1.1.${ciVersionCode - 18}"
+        versionName = "1.2.${ciVersionCode - 22}"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

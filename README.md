@@ -46,7 +46,8 @@ The apps are not signed with a paid developer certificate, so each system asks f
 - **Search that understands songs.** Results are ranked by relevance. Full episodes, compilations and talk clips move down; live, karaoke and cover versions are labelled.
 - **Instant playback.** Results play at once, without downloading first. What you have heard is kept in a cache and plays again offline.
 - **Radio.** An endless stream of new songs, chosen from the artists and shows you listen to, without repeats for 30 days.
-- **A second source.** When YouTube refuses your network, Liyue uses the same recording from Bilibili instead.
+- **Several sources.** YouTube, Bilibili and SoundCloud are searched together. When YouTube refuses your network, Liyue uses the same recording from one of the others.
+- **A menu for every song.** Press and hold a song anywhere to play it next, queue it, save it, share it or find more by the same artist.
 
 ### Keep
 
