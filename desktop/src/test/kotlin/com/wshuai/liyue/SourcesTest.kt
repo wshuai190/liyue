@@ -178,6 +178,8 @@ class SourcesTest {
             assertEquals("a few of the others are enough", 8, both[0].tracks.count { it.artist == "b" })
             assertEquals("what comes late goes to the end", both[0].tracks + both[1].tracks.last(), both[1].tracks)
             assertEquals("s", both[1].tracks.last().artist)
+            Sources.sites = listOf({ emptyList() }, { listOf(t("b", 1), Track("Something else", "b", 200, "https://b.example/2")) }, { emptyList() })
+            assertEquals("a site's own search is not strict", listOf("Singer Song 1"), results().single().tracks.map { it.title })
             Sources.sites = listOf({ throw IOException("no") }, { listOf(t("b", 1)) }, { throw IOException("no") })
             assertEquals(1, results().single().tracks.size)
             Sources.sites = listOf({ throw IOException("no network") }, { throw IOException("x") }, { throw IOException("y") })

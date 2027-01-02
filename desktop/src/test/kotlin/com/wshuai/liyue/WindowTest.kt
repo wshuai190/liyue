@@ -258,8 +258,10 @@ class WindowTest {
             delay(1_000); mainClock.advanceTimeBy(200)
             println("VIDEO sound at ${PlayerConnection.positionMs()} ms")
             shot("video")
-            ui { PlayerConnection.seekTo(9_000) }
-            until("it follows a jump") { state.isPlaying && state.positionMs > 9_800 }
+            ui { PlayerConnection.seekTo(6_000) }
+            until("it follows a jump") { state.isPlaying && state.positionMs > 6_300 }
+            // On a busy computer the short clip would be over before its picture is taken.
+            ui { PlayerConnection.pause() }
             println("VIDEO sound at ${PlayerConnection.positionMs()} ms")
             shot("video-later")
             onNodeWithContentDescription("Close video").performClick()

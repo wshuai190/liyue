@@ -44,6 +44,14 @@ internal fun versionHint(title: String): String? {
     return variants.firstOrNull { it.second.containsMatchIn(s) }?.first
 }
 
+/** Whether a track has at least half of the words asked for; a site's own search also returns what has none of them. */
+internal fun fits(query: String, track: Track): Boolean {
+    val words = normalize(query).split(' ').filter { it.isNotBlank() && variants.none { v -> v.second.matches(it) } }
+    val text = (normalize(track.title) + normalize(track.artist)).replace(" ", "")
+    // Chinese is often written without spaces: one word may be singer and song at once, in either order.
+    return words.size < 2 || words.count { it in text } * 2 >= words.size
+}
+
 /** Of songs that fit equally well, those [behind] come last. */
 internal fun orderResults(query: String, result: SearchResult, behind: (Track) -> Boolean = { false }): SearchResult {
     if (result.collection != null || query.contains("://") || query.contains("spotify:", true)

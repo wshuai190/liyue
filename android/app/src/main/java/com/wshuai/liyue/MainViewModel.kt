@@ -141,6 +141,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var activeQuery = ""
 
     fun editQuery(text: String) {
+        SoundCloud.prepare()
         query.value = text
         if (text.trim() != activeQuery) {
             searchJob?.cancel()

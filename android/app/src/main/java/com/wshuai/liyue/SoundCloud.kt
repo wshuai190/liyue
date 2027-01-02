@@ -59,6 +59,13 @@ internal object SoundCloud {
         found
     }
 
+    /** Fetches that number ahead of the first search, which would otherwise wait a second for it. */
+    fun prepare() {
+        if (notes().contains("visitor") || !preparing.compareAndSet(false, true)) return
+        kotlin.concurrent.thread(isDaemon = true) { try { visitor(null) } catch (e: IOException) { preparing.set(false) } }
+    }
+    private val preparing = java.util.concurrent.atomic.AtomicBoolean()
+
     private fun text(url: String) = http.newCall(Request.Builder().url(url).header("User-Agent", BROWSER).build()).execute().use { r ->
         if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
         r.body!!.string()

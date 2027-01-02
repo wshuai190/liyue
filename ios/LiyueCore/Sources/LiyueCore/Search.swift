@@ -66,7 +66,7 @@ public enum Search {
             late.cancel()
             try Task.checkCancellation()
             let meant = SecondSource.isTalk(query)
-            for i in 1..<lists.count { lists[i] = Array(ranked(lists[i].filter { (45...1_800).contains($0.seconds) && (meant || !SecondSource.isTalk($0.title)) }, for: query).prefix(8)) }
+            for i in 1..<lists.count { lists[i] = Array(ranked(lists[i].filter { (45...1_800).contains($0.seconds) && fits(query, $0) && (meant || !SecondSource.isTalk($0.title)) }, for: query).prefix(8)) }
             let all = mixed(lists, refusing ? [1, 2, 1] : [2, 1, 1])
             if all.isEmpty, let failure { throw failure }
             // Anyone puts up anything on SoundCloud; and what YouTube does not play now is no use at the top.

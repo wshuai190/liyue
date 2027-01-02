@@ -231,6 +231,14 @@ public func sameSong(title: String, artist: String, known: [SongID]) -> Bool {
 private let wordBreaks = Rx("[\\s\\p{P}]+")
 private func normal(_ s: String) -> String { wordBreaks.replacing(in: searchKey(s), with: " ").trimmed }
 
+/// Whether a track has at least half of the words asked for; a site's own search also returns what has none of them.
+func fits(_ query: String, _ track: Track) -> Bool {
+    let words = normal(query).split(separator: " ").map(String.init).filter { t in !versions.contains { $0.1.matchesAll(t) } }
+    let text = (normal(track.title) + normal(track.artist)).replacingOccurrences(of: " ", with: "")
+    // Chinese is often written without spaces: one word may be singer and song at once, in either order.
+    return words.count < 2 || words.filter(text.contains).count * 2 >= words.count
+}
+
 /// Search results with the likely songs first: matching words up, episodes, covers and long videos down. Of songs that
 /// fit equally well, those `behind` come last.
 public func ranked(_ tracks: [Track], for query: String, behind: (Track) -> Bool = { _ in false }) -> [Track] {

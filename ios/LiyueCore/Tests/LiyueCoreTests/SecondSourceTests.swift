@@ -142,6 +142,8 @@ final class SecondSourceTests: XCTestCase {
         let began = Date(), without = try await Search.everywhere("Singer Song", refusing: false, grace: 0.2, sites: [y, b, slow])
         XCTAssertLessThan(-began.timeIntervalSinceNow, 3); XCTAssertEqual(without.count, 12)
         let some = try await Search.everywhere("Singer Song", refusing: false, sites: [down, b, down]); XCTAssertEqual(some.count, 8)
+        let other: Site = { _ in [t("b", 1), Track(id: "BV0000000002", title: "Something else", artist: "", seconds: 200)] }
+        let strict = try await Search.everywhere("Singer Song", refusing: false, sites: [y, other, down]); XCTAssertEqual(strict.count, 5, "a site's own search is not strict")
         do { _ = try await Search.everywhere("Singer Song", refusing: false, sites: [down, down, down]); XCTFail("nothing answered") } catch { XCTAssertEqual(error.localizedDescription, "down") }
     }
 

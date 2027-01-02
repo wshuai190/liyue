@@ -68,7 +68,7 @@ object Sources {
         val early = asked.map { a -> a.takeIf { it.isCompleted }?.getCompleted()?.getOrNull() }
         val meant = SecondSource.isTalk(words)
         fun best(n: Int, list: List<Track>?) = list.orEmpty().let { all ->
-            if (n == 0) all else orderResults(words, SearchResult("", all.filter { (it.durationSec ?: 0) in 45..1_800 && (meant || !SecondSource.isTalk(it.title)) })).tracks.take(FROM_OTHERS)
+            if (n == 0) all else orderResults(words, SearchResult("", all.filter { (it.durationSec ?: 0) in 45..1_800 && fits(words, it) && (meant || !SecondSource.isTalk(it.title)) })).tracks.take(FROM_OTHERS)
         }
         val mixed = mix(early.mapIndexed(::best), if (refused) listOf(1, 2, 1) else listOf(2, 1, 1))
         if (mixed.isEmpty()) asked.firstNotNullOfOrNull { it.getCompleted().exceptionOrNull() }?.let { throw it }
