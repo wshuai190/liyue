@@ -1,5 +1,6 @@
 package com.wshuai.liyue.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,17 +22,13 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,10 +45,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.wshuai.liyue.DiscoveryLinks
-import com.wshuai.liyue.formatDuration
+import com.wshuai.liyue.Source
+import com.wshuai.liyue.Track
 import com.wshuai.liyue.player.LocalTrack
 import com.wshuai.liyue.player.SongRole
 import com.wshuai.liyue.player.WorkSong
@@ -66,6 +61,8 @@ import com.wshuai.liyue.player.workSearch
 import com.wshuai.liyue.tr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -89,32 +86,22 @@ fun WorksScreen(library: List<LocalTrack>, onPlay: (List<LocalTrack>, Int) -> Un
     }
     val current = shelves?.firstOrNull { it.name == open }
 
-    Dialog(
-        onDismissRequest = { if (current != null) open = "" else onClose() },
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
-                if (current != null) key(current.name) {
-                    WorkDetail(current, { open = "" }, onPlay) { onSearch(it); onClose() }
-                } else WorksOverview(shelves, onClose) { open = it }
-            }
-        }
+    BackHandler { if (current != null) open = "" else onClose() }
+    InnerPage {
+        if (current != null) key(current.name) { WorkDetail(current, { open = "" }, onPlay, onSearch) }
+        else WorksOverview(shelves, onClose) { open = it }
     }
 }
 
 @Composable
 private fun WorksOverview(shelves: List<WorkShelf>?, onClose: () -> Unit, onOpen: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, tr("关闭", "Close")) }
-        Text(tr("作品", "Works"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
-    }
+    InnerHeader(tr("作品", "Works"), null, onClose)
     when {
         shelves == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
         shelves.isEmpty() -> Text(tr("曲库里还没有认得出作品的歌。标题、专辑或文件夹里有剧名的歌会自动归到这里。", "No songs from a recognised show yet. Songs with a show's name in the title, album or folder are grouped here automatically."),
             color = Muted, modifier = Modifier.padding(vertical = 24.dp))
         else -> LazyVerticalGrid(
-            GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+            GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = LocalDockSpace.current + 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             gridItems(shelves, key = { it.name }) { shelf ->
@@ -135,6 +122,8 @@ private fun WorksOverview(shelves: List<WorkShelf>?, onClose: () -> Unit, onOpen
 @Composable
 private fun WorkDetail(shelf: WorkShelf, onBack: () -> Unit, onPlay: (List<LocalTrack>, Int) -> Unit, onSearch: (String) -> Unit) {
     val scope = rememberCoroutineScope()
+    val desk = LocalSongDesk.current
+    val playing = rememberPlayingId()
     // What the catalogue lists for this show; null until it was asked.
     var listed by remember { mutableStateOf<List<WorkSong>?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -158,13 +147,7 @@ private fun WorkDetail(shelf: WorkShelf, onBack: () -> Unit, onPlay: (List<Local
         }
     }
 
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("返回", "Back")) }
-        Column(Modifier.weight(1f).padding(start = 4.dp)) {
-            Text(shelf.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(shelf.detail, color = Muted, style = MaterialTheme.typography.bodySmall)
-        }
-    }
+    InnerHeader(shelf.name, shelf.detail, onBack)
     Row(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Button(onClick = { onPlay(shelf.tracks, 0) }) {
             Icon(Icons.Filled.PlayArrow, null)
@@ -177,13 +160,14 @@ private fun WorkDetail(shelf: WorkShelf, onBack: () -> Unit, onPlay: (List<Local
             Text(tr("随机播放", "Shuffle"))
         }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalDockSpace.current + 12.dp)) {
         SongRole.entries.forEach { role ->
             val positions = shelf.roles.indices.filter { shelf.roles[it] == role }
             if (positions.isEmpty()) return@forEach
             item(key = "role:${role.name}") { WorkHeading(role.label) }
             items(positions, key = { shelf.tracks[it].id }) { i ->
-                WorkTrackRow(shelf.tracks[i]) { onPlay(shelf.tracks, i) }
+                val t = shelf.tracks[i]
+                LocalSongLine(t, onLong = { desk.open(t) }, playing = t.id.toString() == playing) { onPlay(shelf.tracks, i) }
             }
         }
         item(key = "missing") {
@@ -202,7 +186,12 @@ private fun WorkDetail(shelf: WorkShelf, onBack: () -> Unit, onPlay: (List<Local
                 modifier = Modifier.padding(start = 4.dp))
         }
         items(missing.orEmpty(), key = { "missing:${it.title}" }) { song ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).songTap(onLong = {
+                    desk.open(MenuSong(song.title, song.artist, online = Track(song.title, song.artist, album = song.album, source = Source.SPOTIFY)))
+                }) { onSearch(workSearch(shelf.name, song.title)) }.heightIn(min = 56.dp).padding(start = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Column(Modifier.weight(1f)) {
                     Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
                     Text(listOf(song.artist, song.album).filter { it.isNotBlank() }.joinToString(" · "), color = Muted,
@@ -217,22 +206,6 @@ private fun WorkDetail(shelf: WorkShelf, onBack: () -> Unit, onPlay: (List<Local
 @Composable
 private fun WorkHeading(text: String) =
     Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 6.dp))
-
-@Composable
-private fun WorkTrackRow(track: LocalTrack, onPlay: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onPlay).padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TrackArt(track.uri, 48.dp, 14.dp, maxPx = 144)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-            Text(listOf(track.artist, formatDuration((track.durationMs / 1000).toInt())).filter { it.isNotBlank() }.joinToString(" · "),
-                color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
 
 /** Songs the keyless catalogue lists for a show, or null when every request failed. */
 private suspend fun catalogueOf(work: String): List<WorkSong>? = withContext(Dispatchers.IO) {

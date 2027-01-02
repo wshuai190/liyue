@@ -4,12 +4,12 @@ import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -17,7 +17,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,6 +46,7 @@ import com.wshuai.liyue.player.TagWriter
 import com.wshuai.liyue.player.tagProblem
 import com.wshuai.liyue.player.tagSuggestions
 import com.wshuai.liyue.tr
+import kotlin.concurrent.read
 import kotlinx.coroutines.launch
 
 /** Edits the title, artist and album stored in a song. [onDone] runs after a successful save. */
@@ -208,7 +208,7 @@ private fun SuggestionRow(suggestions: List<TagSuggestion>, enabled: Boolean, on
 
 @Composable
 private fun TagInput(field: TagField, value: String, enabled: Boolean, onChange: (String) -> Unit) {
-    OutlinedTextField(
+    InputField(
         value = value,
         onValueChange = onChange,
         modifier = Modifier.fillMaxWidth(),

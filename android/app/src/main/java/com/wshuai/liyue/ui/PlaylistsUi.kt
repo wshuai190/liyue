@@ -3,6 +3,7 @@ package com.wshuai.liyue.ui
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -68,15 +67,14 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wshuai.liyue.BackupData
+import com.wshuai.liyue.Source
+import com.wshuai.liyue.Track
 import com.wshuai.liyue.collectBackup
 import com.wshuai.liyue.decodeBackup
 import com.wshuai.liyue.encodeBackup
 import com.wshuai.liyue.matchFavourites
-import com.wshuai.liyue.player.LakeTime
 import com.wshuai.liyue.player.LocalLibrary
 import com.wshuai.liyue.player.LocalTrack
 import com.wshuai.liyue.player.PlayStats
@@ -96,11 +94,14 @@ import com.wshuai.liyue.player.smartLists
 import com.wshuai.liyue.player.toRef
 import com.wshuai.liyue.restoreBackup
 import com.wshuai.liyue.tr
+import java.io.File
 import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -122,23 +123,15 @@ fun PlaylistsScreen(library: List<LocalTrack>, onPlay: (List<LocalTrack>, Int) -
         }
     }
 
-    Dialog(
-        onDismissRequest = {
-            // A playlist deleted while open already shows the overview.
-            if (open.startsWith("smart:") || lists.any { it.id == open }) open = "" else onClose()
-        },
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
-                val kind = SmartKind.entries.firstOrNull { "smart:${it.name}" == open }
-                val mine = lists.firstOrNull { it.id == open }
-                when {
-                    kind != null -> SmartDetail(kind, smart?.get(kind), { open = "" }, onPlay)
-                    mine != null -> key(mine.id) { PlaylistDetail(mine, library, { open = "" }, onPlay) }
-                    else -> Overview(lists, smart, onClose, { naming = true }) { open = it }
-                }
-            }
+    val kind = SmartKind.entries.firstOrNull { "smart:${it.name}" == open }
+    // A playlist deleted while open already shows the overview.
+    val mine = lists.firstOrNull { it.id == open }
+    BackHandler { if (kind != null || mine != null) open = "" else onClose() }
+    InnerPage {
+        when {
+            kind != null -> SmartDetail(kind, smart?.get(kind), { open = "" }, onPlay)
+            mine != null -> key(mine.id) { PlaylistDetail(mine, library, { open = "" }, onPlay) }
+            else -> Overview(lists, smart, onClose, { naming = true }) { open = it }
         }
         if (naming) NameDialog(tr("新建歌单", "New playlist"), "", tr("创建", "Create"), { naming = false }) { name ->
             naming = false
@@ -154,12 +147,10 @@ private fun Overview(
     lists: List<Playlist>, smart: Map<SmartKind, List<LocalTrack>>?,
     onClose: () -> Unit, onNew: () -> Unit, onOpen: (String) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, tr("关闭", "Close")) }
-        Text(tr("歌单", "Playlists"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
+    InnerHeader(tr("歌单", "Playlists"), null, onClose) {
         IconButton(onClick = onNew) { Icon(Icons.Filled.Add, tr("新建歌单", "New playlist"), tint = Accent) }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalDockSpace.current + 12.dp)) {
         items(SmartKind.entries, key = { "smart:${it.name}" }) { kind ->
             ListRow(smartIcon(kind), kind.label, smart?.get(kind)?.let { songsText(it.size) } ?: "…") { onOpen("smart:${kind.name}") }
         }
@@ -240,7 +231,7 @@ private fun NameDialog(title: String, initial: String, action: String, onDismiss
         onDismissRequest = onDismiss, shape = DialogShape, title = { Text(title) },
         text = {
             OutlinedTextField(name, { name = it }, singleLine = true, placeholder = { Text(tr("歌单名称", "Playlist name")) },
-                shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth())
+                shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(), colors = fieldColors())
         },
         confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onDone(name) }) { Text(action) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(tr("取消", "Cancel")) } },
@@ -249,14 +240,7 @@ private fun NameDialog(title: String, initial: String, action: String, onDismiss
 
 @Composable
 private fun DetailHead(name: String, detail: String, onBack: () -> Unit, onPlayAll: (() -> Unit)?, menu: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, tr("返回", "Back")) }
-        Column(Modifier.weight(1f).padding(start = 4.dp)) {
-            Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(detail, color = Muted, style = MaterialTheme.typography.bodySmall)
-        }
-        menu()
-    }
+    InnerHeader(name, detail, onBack) { menu() }
     if (onPlayAll != null) Button(onClick = onPlayAll, modifier = Modifier.padding(vertical = 8.dp)) {
         Icon(Icons.Filled.PlayArrow, null)
         Spacer(Modifier.width(6.dp))
@@ -270,6 +254,8 @@ private fun Loading() =
 
 @Composable
 private fun SmartDetail(kind: SmartKind, tracks: List<LocalTrack>?, onBack: () -> Unit, onPlay: (List<LocalTrack>, Int) -> Unit) {
+    val desk = LocalSongDesk.current
+    val playing = rememberPlayingId()
     DetailHead(kind.label, if (tracks == null) "" else songsText(tracks.size), onBack,
         if (tracks.isNullOrEmpty()) null else ({ onPlay(tracks, 0) }))
     if (tracks == null) Loading()
@@ -277,8 +263,10 @@ private fun SmartDetail(kind: SmartKind, tracks: List<LocalTrack>?, onBack: () -
         if (kind == SmartKind.FORGOTTEN) tr("听过但超过 30 天没再听的歌会出现在这里", "Songs you haven't played for over 30 days appear here") else tr("这里还没有歌曲", "No songs here yet"),
         color = Muted, modifier = Modifier.padding(vertical = 24.dp),
     )
-    else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-        itemsIndexed(tracks, key = { _, t -> t.id }) { i, t -> SongRow(t.toRef(), t) { onPlay(tracks, i) } }
+    else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalDockSpace.current + 12.dp)) {
+        itemsIndexed(tracks, key = { _, t -> t.id }) { i, t ->
+            LocalSongLine(t, onLong = { desk.open(t) }, playing = t.id.toString() == playing) { onPlay(tracks, i) }
+        }
     }
 }
 
@@ -295,49 +283,34 @@ private fun PlaylistDetail(p: Playlist, library: List<LocalTrack>, onBack: () ->
         index?.let { (refs, tracks) -> p.entries.map { ref -> ResolvedEntry(ref, refs.find(ref)?.let { tracks[it] }) } }
     }
     val playable = rows.orEmpty().mapNotNull { it.track }
+    val desk = LocalSongDesk.current
+    val playing = rememberPlayingId()
     DetailHead(p.name,
         if (rows == null || playable.size == rows.size) songsText(p.entries.size)
         else songsText(p.entries.size) + (p.entries.size - playable.size).let { tr(" · $it 首不在手机上", " · $it not on this phone") },
         onBack, if (playable.isEmpty()) null else ({ onPlay(playable, 0) }),
     ) { PlaylistMenu(p) }
     if (rows == null) Loading()
-    else if (rows.isEmpty()) Text(tr("歌单还是空的，在歌曲的菜单里选「加入歌单」", "This playlist is empty. Choose “Add to playlist” in a song's menu"), color = Muted, modifier = Modifier.padding(vertical = 24.dp))
-    else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+    else if (rows.isEmpty()) Text(tr("歌单还是空的，长按一首歌选「加入歌单」", "This playlist is empty. Press and hold a song and choose “Add to playlist”"), color = Muted, modifier = Modifier.padding(vertical = 24.dp))
+    else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalDockSpace.current + 12.dp)) {
         itemsIndexed(rows) { i, row ->
-            SongRow(row.ref, row.track, trailing = {
-                IconButton(enabled = i > 0, onClick = {
-                    PlaylistStore.update(ctx) { moveInPlaylist(it, p.id, i, -1, row.ref) }
-                }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.KeyboardArrowUp, tr("上移", "Move up")) }
-                IconButton(enabled = i < rows.lastIndex, onClick = {
-                    PlaylistStore.update(ctx) { moveInPlaylist(it, p.id, i, 1, row.ref) }
-                }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.KeyboardArrowDown, tr("下移", "Move down")) }
-                IconButton(onClick = {
-                    PlaylistStore.update(ctx) { removeFromPlaylist(it, p.id, i, row.ref) }
-                }, modifier = Modifier.size(40.dp)) { Icon(Icons.Filled.Close, tr("移出歌单", "Remove from playlist"), tint = Muted) }
-            }) { onPlay(playable, rows.take(i).count { it.track != null }) }
-        }
-    }
-}
-
-/** [track] is null when the file is gone; the row is then greyed and cannot be played. */
-@Composable
-private fun SongRow(ref: TrackRef, track: LocalTrack?, trailing: @Composable () -> Unit = {}, onPlay: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(enabled = track != null, onClick = onPlay).padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(Modifier.weight(1f).alpha(if (track == null) 0.45f else 1f), verticalAlignment = Alignment.CenterVertically) {
-            TrackArt(track?.uri, 48.dp, 14.dp, maxPx = 144)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(track?.title ?: ref.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
-                val meta = if (track == null) listOf(tr("文件不在手机上", "File not on this phone"), ref.artist)
-                    else listOf(track.artist, LakeTime.formatTime(track.durationMs))
-                Text(meta.filter { it.isNotBlank() }.joinToString(" · "), color = Muted, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+            val track = row.track
+            fun move(by: Int) = PlaylistStore.update(ctx) { moveInPlaylist(it, p.id, i, by, row.ref) }
+            // What only a playlist can do with its songs comes first in their menu.
+            val own = listOfNotNull(
+                if (i > 0) MenuExtra(Icons.Filled.KeyboardArrowUp, tr("上移", "Move up")) { move(-1) } else null,
+                if (i < rows.lastIndex) MenuExtra(Icons.Filled.KeyboardArrowDown, tr("下移", "Move down")) { move(1) } else null,
+                MenuExtra(Icons.Filled.Close, tr("移出歌单", "Remove from playlist")) { PlaylistStore.update(ctx) { removeFromPlaylist(it, p.id, i, row.ref) } },
+            )
+            if (track != null) LocalSongLine(track, onLong = { desk.open(menuOf(track, extra = own)) }, playing = track.id.toString() == playing) {
+                onPlay(playable, rows.take(i).count { it.track != null })
+            } else {
+                // The file is gone: it can only be looked for again.
+                val menu = { desk.open(MenuSong(row.ref.title, row.ref.artist, online = Track(row.ref.title, row.ref.artist, source = Source.SPOTIFY), extra = own)) }
+                SongLine(row.ref.title, listOf(tr("文件不在手机上", "File not on this phone"), row.ref.artist).filter { it.isNotBlank() }.joinToString(" · "),
+                    { TrackArt(null, 48.dp, 10.dp) }, onClick = menu, onLong = menu, modifier = Modifier.alpha(0.5f))
             }
         }
-        trailing()
     }
 }
 

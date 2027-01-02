@@ -256,6 +256,8 @@ object PlayerConnection {
 
     fun next() = controller?.let { notice = null; it.seekToNext() }
     fun previous() = controller?.let { notice = null; it.seekToPrevious() }
+    /** The song before this one, also when this one has been playing for a while. */
+    fun previousSong() = controller?.let { notice = null; if (it.hasPreviousMediaItem()) it.seekToPreviousMediaItem() else it.seekTo(0) }
     fun seekTo(ms: Long) = controller?.seekTo(ms)
     fun seekBy(deltaMs: Long) = controller?.let {
         it.seekTo((it.currentPosition + deltaMs).coerceIn(0L, it.duration.coerceAtLeast(0L)))
@@ -279,20 +281,24 @@ object PlayerConnection {
     }
 
     /** Queues [track] right after the current one; plays it when the queue is empty or finished. */
-    fun playNext(ctx: Context, track: LocalTrack) = enqueue(ctx, track) { it.currentMediaItemIndex + 1 }
+    fun playNext(ctx: Context, track: LocalTrack) = enqueue(ctx, track.toMediaItem()) { it.currentMediaItemIndex + 1 }
+    fun playNext(ctx: Context, song: StreamItem) = enqueue(ctx, song.toMediaItem()) { it.currentMediaItemIndex + 1 }
 
     /** Queues [track] last; plays it when the queue is empty or finished. */
-    fun addToQueue(ctx: Context, track: LocalTrack) = enqueue(ctx, track) { it.mediaItemCount }
+    fun addToQueue(ctx: Context, track: LocalTrack) = enqueue(ctx, track.toMediaItem()) { it.mediaItemCount }
+    fun addToQueue(ctx: Context, song: StreamItem) = enqueue(ctx, song.toMediaItem()) { it.mediaItemCount }
 
-    private fun enqueue(ctx: Context, track: LocalTrack, position: (Player) -> Int) = run(ctx) { c ->
+    private fun enqueue(ctx: Context, item: MediaItem, position: (Player) -> Int) = run(ctx) { c ->
+        notice = null
         if (c.mediaItemCount == 0) {
-            play(ctx, listOf(track))
+            c.setMediaItem(item)
+            c.prepare()
+            c.play()
             return@run
         }
-        notice = null
         keepShuffledOrder(c)
         val at = position(c)
-        c.addMediaItem(at, track.toMediaItem())
+        c.addMediaItem(at, item)
         if (c.playbackState == Player.STATE_ENDED) {
             c.seekToDefaultPosition(at)
             c.play()

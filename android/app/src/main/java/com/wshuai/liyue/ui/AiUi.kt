@@ -1,5 +1,6 @@
 package com.wshuai.liyue.ui
 
+import android.app.Service
 import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -38,10 +40,11 @@ import com.wshuai.liyue.ai.LibraryFilterSpec
 import com.wshuai.liyue.ai.TrackInfo
 import com.wshuai.liyue.ai.applyFilter
 import com.wshuai.liyue.ai.requestFilter
-import com.wshuai.liyue.player.LocalTrack
 import com.wshuai.liyue.label
+import com.wshuai.liyue.player.LocalTrack
 import com.wshuai.liyue.tr
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -76,20 +79,20 @@ fun AiSettingsSection() {
             "AI features send only song or file names, artist or uploader names, the sentences or searches you type, " +
             "and lyrics to translate to the service below. Audio files are never sent. Providers of free models may keep this text."),
             color = Muted, style = MaterialTheme.typography.bodySmall)
-        OutlinedTextField(
+        InputField(
             value = key, onValueChange = { key = it; deleting = false; notice = "" }, singleLine = true, enabled = !busy,
             label = { Text(if (configured) tr("粘贴新 Key", "Paste new key") else tr("粘贴 API Key", "Paste API key")) },
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
             modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
         )
-        OutlinedTextField(
+        InputField(
             value = base, onValueChange = { base = it; notice = "" }, singleLine = true, enabled = !busy,
             label = { Text(tr("服务地址（兼容 OpenAI 接口）", "Service URL (OpenAI-compatible)")) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
             modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
         )
-        OutlinedTextField(
+        InputField(
             value = model, onValueChange = { model = it; notice = "" }, singleLine = true, enabled = !busy,
             label = { Text(tr("模型", "Model")) },
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
@@ -196,8 +199,7 @@ fun AskLibraryDialog(tracks: List<LocalTrack>, onPlay: (List<LocalTrack>) -> Uni
                         placeholder = { Text(tr("来点适合睡前的古风，不要翻唱", "Calm traditional songs for bedtime, no covers")) },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { ask() }),
-                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-                    )
+                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = fieldColors())
                     if (busy) CircularProgressIndicator(Modifier.size(24.dp), color = Accent, strokeWidth = 2.dp)
                     if (message.isNotEmpty()) Text(message)
                     if (conditions.isNotEmpty()) Text(conditions, color = Muted, style = MaterialTheme.typography.bodySmall)

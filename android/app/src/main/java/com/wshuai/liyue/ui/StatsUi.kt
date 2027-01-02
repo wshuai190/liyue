@@ -1,7 +1,7 @@
 package com.wshuai.liyue.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -15,19 +15,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -54,9 +50,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.wshuai.liyue.I18n
+import com.wshuai.liyue.Source
+import com.wshuai.liyue.Track
 import com.wshuai.liyue.player.LocalTrack
 import com.wshuai.liyue.player.MAX_EVENTS
 import com.wshuai.liyue.player.PlayEvent
@@ -77,6 +73,7 @@ import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /** The history with everything needed to look its songs up in the library. */
@@ -121,35 +118,26 @@ fun StatsScreen(library: List<LocalTrack>, onPlay: (List<LocalTrack>, Int) -> Un
         }
     }
 
-    Dialog(
-        onDismissRequest = onClose,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onClose) { Icon(Icons.Filled.Close, tr("关闭", "Close")) }
-                    Text(tr("听歌回顾", "Listening stats"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(start = 4.dp))
-                }
-                val h = history
-                val shown = page
-                when {
-                    h != null && h.empty -> Column(Modifier.padding(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(tr("还没有足够的数据", "Not enough data yet"), style = MaterialTheme.typography.titleMedium)
-                        Text(tr("播放记录从安装这个版本后才开始累计。听满 30 秒或听完一首歌，就会记到这里。", "Plays are counted from when this version was installed. A song counts once you hear 30 seconds of it or finish it."), color = Muted)
-                    }
-                    h == null || shown == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = Accent)
-                    }
-                    else -> {
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            StatsPeriod.entries.forEach { p ->
-                                FilterChip(selected = p == period, onClick = { period = p }, label = { Text(p.label) })
-                            }
-                        }
-                        StatsBody(shown, h.since, onPlay)
+    BackHandler(onBack = onClose)
+    InnerPage {
+        InnerHeader(tr("听歌回顾", "Listening stats"), null, onClose)
+        val h = history
+        val shown = page
+        when {
+            h != null && h.empty -> Column(Modifier.padding(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(tr("还没有足够的数据", "Not enough data yet"), style = MaterialTheme.typography.titleMedium)
+                Text(tr("播放记录从安装这个版本后才开始累计。听满 30 秒或听完一首歌，就会记到这里。", "Plays are counted from when this version was installed. A song counts once you hear 30 seconds of it or finish it."), color = Muted)
+            }
+            h == null || shown == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Accent)
+            }
+            else -> {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatsPeriod.entries.forEach { p ->
+                        FilterChip(selected = p == period, onClick = { period = p }, label = { Text(p.label) })
                     }
                 }
+                StatsBody(shown, h.since, onPlay)
             }
         }
     }
@@ -158,7 +146,8 @@ fun StatsScreen(library: List<LocalTrack>, onPlay: (List<LocalTrack>, Int) -> Un
 @Composable
 private fun StatsBody(page: StatsPage, since: LocalDate?, onPlay: (List<LocalTrack>, Int) -> Unit) {
     val s = page.summary
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
+    val desk = LocalSongDesk.current
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = LocalDockSpace.current + 12.dp)) {
         item(key = "numbers") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -181,7 +170,7 @@ private fun StatsBody(page: StatsPage, since: LocalDate?, onPlay: (List<LocalTra
         if (s.plays == 0) item(key = "none") {
             Text(tr("${page.period.label}还没有完整的播放记录。", "No full plays in this period yet."), color = Muted, modifier = Modifier.padding(start = 4.dp, top = 20.dp))
         }
-        topSongs(s.topSongs, page.files, onPlay)
+        topSongs(s.topSongs, page.files, desk, onPlay)
         topNames("singer", tr("常听的歌手", "Top artists"), s.topSingers)
         topNames("work", tr("常听的作品", "Top works"), s.topWorks)
         item(key = "note") {
@@ -259,7 +248,7 @@ private fun StatsHeading(text: String) =
     Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 6.dp))
 
 /** Tapping a song plays the list from there, without the songs that are no longer on the phone. */
-private fun LazyListScope.topSongs(songs: List<RankedSong>, files: List<LocalTrack?>, onPlay: (List<LocalTrack>, Int) -> Unit) {
+private fun LazyListScope.topSongs(songs: List<RankedSong>, files: List<LocalTrack?>, desk: SongDesk, onPlay: (List<LocalTrack>, Int) -> Unit) {
     if (songs.isEmpty()) return
     item(key = "songs") { StatsHeading(tr("最常听的歌", "Top songs")) }
     itemsIndexed(songs, key = { _, song -> "song:${song.track.nameKey}" }) { i, song ->
@@ -270,6 +259,9 @@ private fun LazyListScope.topSongs(songs: List<RankedSong>, files: List<LocalTra
             listOf(file?.artist ?: song.track.artist, counted, lengthOf(song.listenedMs), if (file == null) tr("不在曲库里", "not in library") else "")
                 .filter { it.isNotBlank() }.joinToString(" · "),
             art = { TrackArt(file?.uri, 48.dp, 14.dp, maxPx = 144) },
+            onLong = {
+                desk.open(if (file != null) menuOf(file) else MenuSong(song.track.title, song.track.artist, online = Track(song.track.title, song.track.artist, source = Source.SPOTIFY)))
+            },
             onClick = file?.let { { onPlay(files.filterNotNull(), files.take(i).count { f -> f != null }) } },
         )
     }
@@ -284,10 +276,9 @@ private fun LazyListScope.topNames(kind: String, title: String, names: List<Rank
 }
 
 @Composable
-private fun RankRow(rank: Int, title: String, detail: String, art: (@Composable () -> Unit)? = null, onClick: (() -> Unit)? = null) {
+private fun RankRow(rank: Int, title: String, detail: String, art: (@Composable () -> Unit)? = null, onLong: (() -> Unit)? = null, onClick: (() -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).songTap(onLong, onClick = onClick).heightIn(min = 56.dp).padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("$rank", color = Muted, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall, modifier = Modifier.width(32.dp))

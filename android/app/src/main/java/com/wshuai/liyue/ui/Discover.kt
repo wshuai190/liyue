@@ -1,38 +1,93 @@
 package com.wshuai.liyue.ui
 
 import android.content.Intent
-import androidx.compose.foundation.horizontalScroll
-import com.wshuai.liyue.*
-import kotlinx.coroutines.*
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.*
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.wshuai.liyue.DiscoveryVM
-import com.wshuai.liyue.titleMatches
+import com.wshuai.liyue.*
+import com.wshuai.liyue.DiscoveryLinks
 import com.wshuai.liyue.DiscoveryMode
+import com.wshuai.liyue.DiscoveryVM
+import com.wshuai.liyue.DlState
+import com.wshuai.liyue.DownloadQueue
+import com.wshuai.liyue.I18n
+import com.wshuai.liyue.Source
+import com.wshuai.liyue.Track
+import com.wshuai.liyue.label
+import com.wshuai.liyue.player.libraryTerms
+import com.wshuai.liyue.player.localSearchKey
+import com.wshuai.liyue.titleMatches
+import com.wshuai.liyue.tr
+import kotlinx.coroutines.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private fun visit(ctx:android.content.Context,url:String){
     try {ctx.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url)))}
@@ -62,7 +117,7 @@ fun KeyDialog(vm:DiscoveryVM,close:()->Unit){
             Text((if(configured)tr("个人 Key 已保存", "Personal key saved") else tr("公开搜索 · 免 Key", "Public search · no key"))+tr("  ·  本机共尝试 $calls 次请求", "  ·  $calls request${if (calls == 1) "" else "s"} from this device"))
             Text(tr("搜索和「随便听听」会发送关键词；随便听听播放期间会自动再找歌，这部分不计入上面的次数。缓存命中不计次。个人 Key 费用以控制台为准。", "Search and Radio send your keywords. While Radio plays it keeps looking for more songs; those requests are not counted above, and neither are cached results. See the console for what your personal key costs."),color=Muted)
             TextButton(onClick={visit(ctx,"https://app.keenable.ai/console/api-keys")}){Text(tr("登录官网，创建专用 Key ↗", "Sign in and create a key ↗"))}
-            OutlinedTextField(value=key,onValueChange={key=it;deleting=false},singleLine=true,
+            InputField(value=key,onValueChange={key=it;deleting=false},singleLine=true,
                 label={Text(if(configured)tr("粘贴新 Key", "Paste new key") else tr("粘贴 API Key", "Paste API key"))},
                 visualTransformation=PasswordVisualTransformation(),
                 keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,autoCorrectEnabled=false))
@@ -111,7 +166,7 @@ private fun RadioCard(line:String?,active:Boolean,stop:()->Unit){
 }
 
 @Composable
-fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openSettings:()->Unit){
+internal fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openAccount:()->Unit,openSettings:()->Unit){
     val ctx=LocalContext.current
     val focus=LocalFocusManager.current
     val configured by vm.configured.collectAsStateWithLifecycle()
@@ -167,7 +222,7 @@ fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openSettings:()-
             title={Text(tr("批量下载", "Bulk download"))},
             text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
                 Text(tr("每行一个关键词：歌手、作品名或歌名。每个词自动挑最匹配的几首单曲，跳过整集、合集、翻唱和手机上已有的歌。", "One keyword per line: an artist, a show or a song. The best matching single tracks are picked for each, skipping full episodes, compilations, covers and songs already on your phone."),color=Muted,style=MaterialTheme.typography.bodySmall)
-                OutlinedTextField(words,{words=it.take(2000)},modifier=Modifier.fillMaxWidth().heightIn(min=160.dp),shape=RoundedCornerShape(18.dp))
+                OutlinedTextField(words,{words=it.take(2000)},modifier=Modifier.fillMaxWidth().heightIn(min=160.dp),shape=RoundedCornerShape(18.dp), colors = fieldColors())
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                     Text(tr("每个词", "Songs each"))
                     for(n in listOf(3,5,8,12)) FilterChip(selected=each==n,onClick={each=n},label={Text(tr("$n 首", "$n"))})
@@ -196,10 +251,25 @@ fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openSettings:()-
             terms.all{it in text}
         }
     }
-    Column(Modifier.fillMaxSize().padding(horizontal=16.dp)){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+    val desk=LocalSongDesk.current
+    val hour=java.time.LocalTime.now().hour
+    val greeting=when(hour){in 5..11->tr("早上好", "Good morning");in 12..17->tr("下午好", "Good afternoon");else->tr("晚上好", "Good evening")}
+    Column(Modifier.fillMaxSize()){
+        PageHeader(tr("发现", "Discover"),greeting+" · "+todayText(),openSettings){
+            Box{
+                var more by remember{mutableStateOf(false)}
+                IconButton(onClick={more=true}){Icon(Icons.Filled.MoreVert,tr("更多", "More"))}
+                DropdownMenu(expanded=more,onDismissRequest={more=false}){
+                    DropdownMenuItem(text={Text(tr("导入歌单", "Import playlist"))},onClick={more=false;shelf=true})
+                    DropdownMenuItem(text={Text(if(configured)tr("Keenable 账号 · 个人 Key", "Keenable account · personal key") else tr("Keenable 账号 · 公开搜索", "Keenable account · public search"))},onClick={more=false;openAccount()})
+                }
+            }
+        }
+        Column(Modifier.weight(1f).padding(horizontal=16.dp)){
+        SearchField(input,{input=it.take(200);vm.clear()},tr("歌手、动画名，或描述一个场景", "Artist, show, or describe a mood"),ready=!busy,onSearch={submit()})
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top=4.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
             // The page's main action: a solid accent button that is easy to read on the dark background.
-            Button(enabled=!busy,colors=ButtonDefaults.buttonColors(containerColor=Accent,contentColor=MaterialTheme.colorScheme.onPrimary),onClick={
+            Button(enabled=!busy,contentPadding=ButtonDefaults.ButtonWithIconContentPadding,onClick={
                 // Something new in the spirit of the library: search, then play and keep going.
                 input=""
                 pendingPlay=null
@@ -219,42 +289,21 @@ fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openSettings:()-
             }){
                 Icon(Icons.Filled.PlayArrow,null,modifier=Modifier.size(20.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(tr("随便听听", "Radio"),style=MaterialTheme.typography.labelLarge)
+                Text(tr("随便听听", "Radio"),maxLines=1)
             }
-            Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick={bulk=true}){Text(tr("批量下载", "Bulk download"),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)}
-            Spacer(Modifier.weight(1f))
-            Box{
-                var more by remember{mutableStateOf(false)}
-                IconButton(onClick={more=true}){Icon(Icons.Filled.MoreVert,tr("更多", "More"))}
-                DropdownMenu(expanded=more,onDismissRequest={more=false}){
-                    DropdownMenuItem(text={Text(tr("导入歌单", "Import playlist"))},onClick={more=false;shelf=true})
-                    DropdownMenuItem(text={Text(if(configured)tr("Keenable 账号 · 个人 Key", "Keenable account · personal key") else tr("Keenable 账号 · 公开搜索", "Keenable account · public search"))},onClick={more=false;openSettings()})
-                }
-            }
-        }
-        OutlinedTextField(input,{input=it.take(200);vm.clear()},singleLine=true,modifier=Modifier.fillMaxWidth(),
-            placeholder={Text(tr("歌手、动画名，或描述一个场景", "Artist, show, or describe a mood"),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)},
-            shape=RoundedCornerShape(24.dp),
-            keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),
-            keyboardActions=KeyboardActions(onSearch={submit()}),
-            trailingIcon={IconButton(enabled=input.isNotBlank() && !busy,onClick={submit()}){
-                Icon(Icons.Filled.Search,tr("搜索发行平台", "Search music services"))
-            }})
-        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+            AssistChip(onClick={bulk=true},label={Text(tr("批量下载", "Bulk download"))},leadingIcon={Icon(Icons.Filled.Download,null,Modifier.size(18.dp))})
             FilterChip(selected=openOnly,onClick={
                 openOnly=!openOnly
                 filters.edit().putBoolean("open_only",openOnly).apply()
                 pendingPlay=null
                 vm.clear()
-            },label={Text(if(openOnly)tr("✓ 只搜可下载", "✓ Downloadable only") else tr("只搜可下载", "Downloadable only"))})
-            if(openOnly) Text(tr("  只列出能直接下载的结果", "  Hides everything else"),color=Muted,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,style=MaterialTheme.typography.bodySmall)
+            },label={Text(tr("只搜可下载", "Downloadable only"))},leadingIcon=if(openOnly)({Icon(Icons.Filled.Check,null,Modifier.size(18.dp))}) else null)
         }
         if(configured && !openOnly){
             Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 DiscoveryMode.entries.forEach{m->FilterChip(selected=mode==m,onClick={mode=m;vm.clear()},label={Text(m.label)})}
             }
-            if(mode==DiscoveryMode.PAST) OutlinedTextField(date,{date=it.take(10);vm.clear()},singleLine=true,
+            if(mode==DiscoveryMode.PAST) InputField(date,{date=it.take(10);vm.clear()},singleLine=true,
                 label={Text(tr("查看截至该日的网页 · YYYY-MM-DD (UTC)", "Web as of this date · YYYY-MM-DD (UTC)"))},modifier=Modifier.fillMaxWidth())
         }
         if(busy && !lucky) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -270,10 +319,10 @@ fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openSettings:()-
             }
         }
         if(radioOn || radio!=null) RadioCard(radio,radioOn){if(lucky) vm.clear();ListenRadio.stop()}
-        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(vertical=12.dp)){
+        LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(top=12.dp,bottom=LocalDockSpace.current+12.dp)){
             val res=result
-            if(local.isNotEmpty()) item{
-                TextButton(onClick={main.play(local)}){Text(tr("▶  本地播放 · ", "▶  Play from device · ")+local.first().title+if(local.size>1)tr(" 等 ${local.size} 首", " and ${local.size-1} more") else "")}
+            items(local.take(3),key={"here:${it.id}"}){t->
+                LocalSongLine(t,onLong={desk.open(t)},trailing={DownloadedChip()}){main.play(local,local.indexOf(t))}
             }
             if(res==null && !busy && catalog.isEmpty() && radio==null){
                 item(key="home-page"){
@@ -286,17 +335,18 @@ fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openSettings:()-
             if(fileInfo.isNotBlank() && radio==null) item{Text(fileInfo,color=Muted,style=MaterialTheme.typography.bodySmall)}
             items(files,key={requireNotNull(it.url)}){track->
                 val existing=jobs.firstOrNull{it.track.source==Source.ARCHIVE && it.track.url==track.url}
-                Surface(color=Surface2,shape=RoundedCornerShape(14.dp)){
+                fun get(){
+                    if(existing?.uri!=null) main.playDownloaded(android.net.Uri.parse(existing.uri)){Toast.makeText(ctx,tr("请在曲库刷新", "Please refresh the library"),Toast.LENGTH_SHORT).show()}
+                    else if(existing?.finished!=false) pendingPlay=DownloadQueue.enqueue(ctx,listOf(track),"","Open")
+                }
+                Surface(color=Surface1,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).songTap(onLong={desk.open(MenuSong(track.title,track.artist,online=track,onPlay=::get))}){get()}){
                     Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                         Column(Modifier.weight(1f)){
                             Text(track.title,maxLines=2)
                             if(track.artist.isNotBlank()||track.album!=null) Text(listOfNotNull(track.artist.ifBlank{null},track.album).joinToString(" · "),color=Muted,maxLines=1,style=MaterialTheme.typography.bodySmall)
                             Text("Internet Archive · "+(track.license?.let{label(it)}?:tr("开放许可", "Open licence"))+" · MP3",color=Accent,style=MaterialTheme.typography.bodySmall)
                         }
-                        TextButton(enabled=existing?.finished!=false,onClick={
-                            if(existing?.uri!=null) main.playDownloaded(android.net.Uri.parse(existing.uri)){Toast.makeText(ctx,tr("请在曲库刷新", "Please refresh the library"),Toast.LENGTH_SHORT).show()}
-                            else pendingPlay=DownloadQueue.enqueue(ctx,listOf(track),"","Open")
-                        }){Text(when{existing?.uri!=null->tr("播放", "Play");existing?.finished==false->if(existing.progress>=0)"${existing.progress.toInt()}%" else tr("下载中", "Downloading");else->tr("下载并播放", "Download & play")})}
+                        TextButton(enabled=existing?.finished!=false,onClick=::get){Text(when{existing?.uri!=null->tr("播放", "Play");existing?.finished==false->if(existing.progress>=0)"${existing.progress.toInt()}%" else tr("下载中", "Downloading");else->tr("下载并播放", "Download & play")})}
                     }
                 }
             }
@@ -310,7 +360,13 @@ fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openSettings:()-
             items(if(fold && !expanded) ordered.take(matched.size) else ordered,key={it.first().identity}){group->
                 val row=group.first()
                 var show by remember{mutableStateOf(false)}
-                Surface(color=Surface1,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth().clickable{visit(ctx,row.link)}){
+                // The first address that can be played stands for the song.
+                val playable=group.firstOrNull{it.media}
+                Surface(color=Surface1,shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).songTap(onLong={
+                    val name=row.song?.title?:row.title.take(120)
+                    val by=row.song?.artist.orEmpty()
+                    desk.open(MenuSong(name,by,online=if(playable!=null)Track(name,by,url=playable.link) else Track(name,by,source=Source.SPOTIFY)))
+                }){visit(ctx,row.link)}){
                     Column(Modifier.padding(horizontal=16.dp,vertical=10.dp)){
                         Text(row.song?.title?:row.title,maxLines=3,style=MaterialTheme.typography.titleMedium)
                         row.song?.let{Text(it.artist+" · "+row.album,color=Muted,maxLines=2,style=MaterialTheme.typography.bodySmall)}
@@ -346,4 +402,10 @@ fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openSettings:()-
             }
         }
     }
+    }
 }
+
+/** "1月2日 星期六" or "Saturday, January 2". */
+private fun todayText(): String =
+    (if (I18n.english) java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d", java.util.Locale.ENGLISH)
+    else java.time.format.DateTimeFormatter.ofPattern("M月d日 EEEE", java.util.Locale.CHINA)).format(java.time.LocalDate.now())
