@@ -11,7 +11,7 @@ object YouTubeCookies {
         val raw = e.message ?: e.javaClass.simpleName
         mediaError(raw)?.let { return it }
         if (isBotCheck(raw)) return tr("YouTube 暂时不让当前网络播放，别处也没找到同一首。换个网络（比如手机流量）会自动再试，也可以换一条结果。",
-            "YouTube is refusing this network for now, and the song was not found elsewhere. It is tried again on another network, such as mobile data; or pick another result.")
+            "YouTube refuses this network for now, and the song was not found elsewhere. On another network, such as mobile data, it is tried again.")
         return raw.lineSequence().firstOrNull { it.contains("ERROR") }?.removePrefix("ERROR: ")
             ?: raw
     }
