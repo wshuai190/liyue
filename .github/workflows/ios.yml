@@ -5,6 +5,9 @@ on:
     branches: [main, ios]
     paths: ["ios/**", ".github/workflows/ios.yml"]
   workflow_dispatch:
+    inputs:
+      test: { description: "Only this interface test, for example testLongPressOnSongs", required: false, default: "" }
+      times: { description: "How many times", required: false, default: "1" }
 
 permissions:
   contents: read
@@ -45,10 +48,12 @@ jobs:
       - uses: actions/checkout@v4
       - run: brew install xcodegen && xcodegen generate
       - name: Test on a simulator
+        env: { TEST: "${{ inputs.test }}", TIMES: "${{ inputs.times }}" }
         run: |
           set -o pipefail
           ID=$(xcrun simctl list devices available | grep -E "^ +iPhone" | head -1 | grep -oE "[0-9A-F-]{36}")
-          xcodebuild -project Liyue.xcodeproj -scheme Liyue -destination "id=$ID" -resultBundlePath result.xcresult test \
+          xcodebuild -project Liyue.xcodeproj -scheme Liyue -destination "id=$ID" -resultBundlePath result.xcresult \
+            ${TEST:+-only-testing:LiyueUITests/LiyueUITests/$TEST -test-iterations $TIMES} test \
             | grep -E "error:|Test Case|BUILD|TEST|XCTAssert|skipped"
       - name: Collect screenshots
         if: always()

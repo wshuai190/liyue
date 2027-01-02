@@ -204,7 +204,9 @@ final class LiyueUITests: XCTestCase {
         // A busy simulator takes its time to close the menu.
         let removed = expectation(for: NSPredicate { _, _ in rows.count == 1 }, evaluatedWith: nil)
         wait(for: [removed], timeout: 15)
-        app.buttons["close"].tap()
+        XCTAssertFalse(app.buttons["Pause"].exists, "a long press is not a tap: nothing began to play")
+        app.buttons["queue-edit"].tap(); sleep(1); shot("23b-queue-edit")
+        app.buttons["queue-edit"].tap(); app.buttons["close"].tap()
 
         menu(song, "Search for “里乐”"); app.buttons["Search for “里乐”"].tap()
         screen("Search"); XCTAssertEqual(app.textFields["query"].value as? String, "里乐")

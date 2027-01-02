@@ -11,6 +11,8 @@ struct PlayerView: View {
     @State private var page = Page.cover
     @State private var moved: CGFloat = 0
     @State private var showEqualizer = false
+    /// While the queue is put in another order. A list that is always ready for that takes the long press away from the menus.
+    @State private var sorting = false
 
     var body: some View {
         VStack(spacing: 18) {
@@ -124,6 +126,16 @@ struct PlayerView: View {
     }
 
     private var queue: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(tr("\(player.queue.count) 首", player.queue.count == 1 ? "1 song" : "\(player.queue.count) songs")).font(.subheadline).foregroundStyle(.secondary)
+                Spacer()
+                Button(sorting ? tr("完成", "Done") : tr("编辑", "Edit")) { withAnimation { sorting.toggle() } }.font(.subheadline.weight(.semibold)).accessibilityIdentifier("queue-edit")
+            }.frame(height: 32)
+            songsQueued
+        }.onDisappear { sorting = false }
+    }
+    private var songsQueued: some View {
         List {
             ForEach(Array(player.queue.enumerated()), id: \.offset) { i, t in
                 Button { player.jump(to: i) } label: {
@@ -131,9 +143,9 @@ struct PlayerView: View {
                         Artwork(url: t.artwork, size: 40)
                         VStack(alignment: .leading) { Text(t.title).font(.subheadline).lineLimit(1); Text(t.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                     }.foregroundStyle(i == player.index ? Color.accent : .primary)
-                }.listRowBackground(Color.clear).songMenu(t, play: { player.jump(to: i) }, place: i, corner: 10)
-            }.onMove(perform: player.move).onDelete(perform: player.remove)
-        }.listStyle(.plain).scrollContentBackground(.hidden).environment(\.editMode, .constant(.active)).accessibilityIdentifier("songs-queued")
+                }.listRowBackground(Color.clear).songMenu(sorting ? nil : t, play: { player.jump(to: i) }, place: i, corner: 10)
+            }.onMove(perform: sorting ? player.move : nil).onDelete(perform: player.remove)
+        }.listStyle(.plain).scrollContentBackground(.hidden).environment(\.editMode, .constant(sorting ? .active : .inactive)).accessibilityIdentifier("songs-queued")
     }
 }
 
