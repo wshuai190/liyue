@@ -3,14 +3,14 @@ name: Android
 on:
   push:
     branches: [main, android]
-    paths: ["android/**", ".github/workflows/android.yml", ".github/android-start.sh"]
+    paths: ["android/**", "engine/box.gradle.kts", ".github/workflows/android.yml", ".github/android-start.sh"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
-  VERSION_CODE: "19"
+  VERSION_CODE: "20"
 
 jobs:
   build:
@@ -40,7 +40,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Build
-        run: ./gradlew --console plain assembleDebug assembleDebugAndroidTest assembleRelease
+        run: ./gradlew --console plain -Pabi=x86_64 assembleDebug assembleDebugAndroidTest assembleRelease
       - name: Use the app in an emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -50,7 +50,7 @@ jobs:
           disable-animations: true
           working-directory: android
           script: |
-            ./gradlew --console plain connectedDebugAndroidTest
+            ./gradlew --console plain -Pabi=x86_64 connectedDebugAndroidTest
             ../.github/android-start.sh
       - uses: actions/upload-artifact@v4
         if: always()

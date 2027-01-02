@@ -156,6 +156,7 @@ internal fun SettingsScreen(main: MainViewModel, web: DiscoveryVM, onLanguage: (
             Text(tr("音频格式", "Audio format"))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(quality == ORIGINAL, { main.setQuality(ORIGINAL) }, { Text(tr("原始音质 M4A", "Original sound, M4A")) })
+                FilterChip(quality == SMALL, { main.setQuality(SMALL) }, { Text(tr("省空间 M4A", "Space saver, M4A")) })
                 listOf("128", "192", "256", "320").forEach { q -> FilterChip(quality == q, { main.setQuality(q) }, { Text("MP3 $q") }) }
             }
             Note(tr("原始音质不转码，音质最好、文件也小。MP3 会再压缩一次，只适合不支持 M4A 的老设备。", "Original sound is not converted: best quality and small files. An MP3 is compressed a second time; only for old devices that cannot play M4A."))

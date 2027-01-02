@@ -1,5 +1,6 @@
 package com.wshuai.liyue
 
+import com.wshuai.liyue.player.SPACES
 import com.wshuai.liyue.player.localSearchKey
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.*
@@ -9,7 +10,7 @@ data class SongRef(val title:String,val artist:String,val origin:String,val dura
     val key get() = songKey(title,artist)
 }
 internal fun songKey(title:String, artist:String) =
-    listOf(title,artist).joinToString("|"){localSearchKey(it).trim().replace(Regex("\\s+")," ")}
+    listOf(title,artist).joinToString("|"){localSearchKey(it).trim().replace(SPACES," ")}
 
 // Apple's public iTunes Search API (no key): song metadata for a free-text query.
 internal fun catalogUrl(query:String) = "https://itunes.apple.com/search".toHttpUrl().newBuilder()
@@ -84,10 +85,11 @@ internal fun SongRef.matchesLocal(localTitle:String,localArtist:String,ms:Long):
     recordingKey(title,artist)==recordingKey(localTitle,localArtist) &&
         (durationMs<=0 || ms<=0 || kotlin.math.abs(durationMs-ms)<=10000)
 
+private val joints=Regex("[\\s\\p{P}·]+")
 internal fun aggregate(catalog:List<MusicPage>,web:List<MusicPage>):List<List<MusicPage>>{
     val groups=linkedMapOf<String,MutableList<MusicPage>>()
     val lookup=mutableMapOf<String,MutableSet<String>>()
-    fun norm(s:String)=localSearchKey(s).replace("電視劇","电视剧").replace(Regex("[\\s\\p{P}·]+"),"")
+    fun norm(s:String)=localSearchKey(s).replace("電視劇","电视剧").replace(joints,"")
     for(row in (catalog+web).distinctBy{it.identity}){
         val song=row.song
         val id=if(song!=null){

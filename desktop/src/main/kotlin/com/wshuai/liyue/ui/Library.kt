@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -65,19 +66,14 @@ internal fun LibraryScreen(main: MainViewModel) {
     var deleting by remember { mutableStateOf<List<LocalTrack>>(emptyList()) }
     var selected by remember { mutableStateOf(emptySet<Long>()) }
     val all = library ?: return Hint(tr("正在读取曲库…", "Reading your library…"))
-    val groups = remember(all, I18n.english) { libraryGroups(all) }
-    val shown = produceState(emptyList<LocalTrack>(), all, filter, group, spec, sort, stars) {
-        value = withContext(Dispatchers.Default) {
-            val terms = libraryTerms(filter)
-            val base = spec?.let { s -> applyFilter(s, all.map { TrackInfo(it.title, it.artist, it.album, it.folder, it.durationMs) }).map(all::get) } ?: all
-            val rows = base.filter { t ->
-                (group == null || (if (group == STARRED) t.uri.toString() in stars else inGroup(t, group!!))) &&
-                    (spec != null || localSearchKey("${t.title} ${t.artist} ${t.album.orEmpty()} ${t.fileName}").let { key -> terms.all { it in key } })
-            }
-            val plays = if (sort == LibrarySort.PLAYS) playCounts(rows.map { it.toRef() }, PlayStats.load(app)) else emptyList()
-            sortedPositions(rows.map { it.toSortRow() }, sort, Collator.getInstance(Locale.CHINA)::compare, plays).map(rows::get)
-        }
-    }.value
+    val groups = rememberLibraryWork(all, "groups ${I18n.english}") { libraryGroups(all) }.orEmpty()
+    val choice = listOf(filter, group, spec, sort)
+    val found = produceState(LibraryWork.ready<List<LocalTrack>>(all, "by $sort")?.takeIf { filter.isBlank() && group == null && spec == null }?.let { choice to it },
+        all, choice, if (group == STARRED) stars else null) { value = choice to librarySongs(all, filter, group, spec, sort, stars) }.value
+    val shown = found?.second.orEmpty()
+    val list = rememberLazyListState()
+    // A list stays with the song at its top when others come in above it; another choice begins at the beginning.
+    remember(found?.first) { list.requestScrollToItem(0) }
     Column(Modifier.fillMaxSize().padding(start = 20.dp, end = 8.dp)) {
         Heading(tr("曲库", "Library")) {
             Text(tr("${all.size} 首 · ", "${all.size} songs · ") + formatBytes(all.sumOf { it.sizeBytes }), color = Muted, style = MaterialTheme.typography.bodySmall)
@@ -118,8 +114,8 @@ internal fun LibraryScreen(main: MainViewModel) {
             TextButton({ selected = emptySet() }) { Text(tr("取消", "Cancel")) }
         }
         if (all.isEmpty()) Hint(tr("还没有歌。去「发现」下载，或把音乐文件放进音乐文件夹。", "No songs yet. Download some in Discover, or put music files in the music folder."))
-        else if (shown.isEmpty()) Hint(tr("没有符合的歌", "No matching songs"))
-        ScrollList(Modifier.fillMaxSize()) {
+        else if (found != null && shown.isEmpty()) Hint(tr("没有符合的歌", "No matching songs"))
+        ScrollList(Modifier.fillMaxSize(), list) {
             itemsIndexed(shown, key = { _, t -> t.id }) { i, t ->
                 val star = t.uri.toString() in stars
                 SongRow(t.title, listOfNotNull(t.artist.ifBlank { null }, t.album, if (t.isVideo) tr("视频", "Video") else null).joinToString(" · "), t.id.toString(), length(t.durationMs),
@@ -134,15 +130,29 @@ internal fun LibraryScreen(main: MainViewModel) {
     if (deleting.isNotEmpty()) AlertDialog({ deleting = emptyList() }, title = { Text(tr("移到废纸篓？", "Move to trash?")) },
         text = { Text(if (deleting.size == 1) deleting[0].title else tr("共 ${deleting.size} 首，可以从系统废纸篓恢复。", "${deleting.size} songs. You can restore them from the system trash.")) },
         confirmButton = { TextButton({
-            val list = deleting
+            val doomed = deleting
             deleting = emptyList(); selected = emptySet()
             scope.launch {
-                val n = withContext(Dispatchers.IO) { LocalLibrary.trash(list) }
-                Notices.show(if (n == list.size) tr("已移到废纸篓", "Moved to trash") else tr("${list.size - n} 首没能移动", "${list.size - n} could not be moved"))
+                val n = withContext(Dispatchers.IO) { LocalLibrary.trash(doomed) }
+                Notices.show(if (n == doomed.size) tr("已移到废纸篓", "Moved to trash") else tr("${doomed.size - n} 首没能移动", "${doomed.size - n} could not be moved"))
                 main.refreshLibrary()
             }
         }) { Text(tr("移到废纸篓", "Move to trash"), color = Danger) } },
         dismissButton = { TextButton({ deleting = emptyList() }) { Text(tr("取消", "Cancel")) } })
+}
+
+/** The library in the order of [sort], of which only what fits the other choices. */
+private suspend fun librarySongs(all: List<LocalTrack>, filter: String, group: String?, spec: LibraryFilterSpec?, sort: LibrarySort, stars: Set<String>): List<LocalTrack> = withContext(Dispatchers.Default) {
+    fun ordered(plays: List<Int> = emptyList()) = sortedPositions(all.map { it.toSortRow() }, sort, Collator.getInstance(Locale.CHINA)::compare, plays).map(all::get)
+    // How often songs were played changes while the library does not.
+    val rows = if (sort == LibrarySort.PLAYS) ordered(playCounts(all.map { it.toRef() }, PlayStats.load(App.instance))) else LibraryWork.get(all, "by $sort") { ordered() }
+    val terms = libraryTerms(filter)
+    val asked = spec?.let { s -> applyFilter(s, all.map { TrackInfo(it.title, it.artist, it.album, it.folder, it.durationMs) }).mapTo(HashSet()) { all[it].id } }
+    val keys = if (terms.isEmpty() || asked != null) emptyMap() else LibraryWork.get(all, "keys") { all.associate { it.id to localSearchKey("${it.title} ${it.artist} ${it.album.orEmpty()} ${it.fileName}") } }
+    if (asked == null && group == null && terms.isEmpty()) rows else rows.filter { t ->
+        (asked == null || t.id in asked) && (group == null || (if (group == STARRED) t.uri.toString() in stars else inGroup(t, group))) &&
+            (asked != null || terms.all { it in keys.getValue(t.id) })
+    }
 }
 
 private fun Set<Long>.flip(id: Long) = if (id in this) this - id else this + id

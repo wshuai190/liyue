@@ -211,11 +211,10 @@ private fun Start(main: MainViewModel, web: DiscoveryVM, history: List<String>, 
 private fun startRadio(main: MainViewModel, web: DiscoveryVM) {
     val app = App.instance
     val library = main.library.value.orEmpty()
-    val known = library.map { songIdOf(it.title, it.artist) }
     val have = main.downloaded.value
     ListenRadio.open(app, library) { seed, ticket ->
         web.searchRadio(seed, DiscoveryMode.PRO, LISTEN_OBJECTIVE) { found ->
-            ListenRadio.offer(ticket, app, found.rows, have, known, main.quality.value) {
+            ListenRadio.offer(ticket, app, found.rows, have, library, main.quality.value) {
                 Notices.show(found.info.takeIf { found.rows.isEmpty() && it.isNotBlank() } ?: tr("这次没找到新歌，再点一次换个方向", "No new songs this time. Try again for something else"))
             }
         }
@@ -236,7 +235,7 @@ private fun BulkDialog(main: MainViewModel, onClose: () -> Unit) {
         }
     }, confirmButton = {
         Button({
-            BulkDownload.start(App.instance, list, each, main.quality.value, main.downloaded.value, main.library.value.orEmpty().map { songIdOf(it.title, it.artist) })
+            BulkDownload.start(App.instance, list, each, main.quality.value, main.downloaded.value, main.library.value.orEmpty())
             onClose()
         }, enabled = list.isNotEmpty() && !BulkDownload.running) { Text(tr("开始下载", "Download")) }
     }, dismissButton = { TextButton(onClose) { Text(tr("取消", "Cancel")) } })

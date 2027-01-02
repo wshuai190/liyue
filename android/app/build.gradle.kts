@@ -1,4 +1,8 @@
 import java.security.MessageDigest
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile as PlainZipFile
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream
 import org.apache.commons.compress.archivers.zip.ZipFile
 
@@ -9,6 +13,8 @@ plugins {
 }
 
 val ciVersionCode = (System.getenv("VERSION_CODE") ?: "18").toInt()
+/** The kind of processor to build for: what [packEngine] packs fits only one. An emulator on a PC needs `-Pabi=x86_64`. */
+val processor = providers.gradleProperty("abi").getOrElse("arm64-v8a")
 val keystoreFile: String? = System.getenv("KEYSTORE_FILE")
 
 android {
@@ -16,6 +22,8 @@ android {
     compileSdk = 35
 
     defaultConfig {
+        // The languages of the app itself; its libraries bring eighty others along.
+        resourceConfigurations += listOf("en", "zh", "zh-rCN", "zh-rTW", "zh-rHK")
         applicationId = "com.wshuai.liyue"
         minSdk = 26
         targetSdk = 35
@@ -52,7 +60,7 @@ android {
         abi {
             isEnable = true
             reset()
-            include("arm64-v8a", "x86_64")
+            include(processor)
             isUniversalApk = false
         }
     }
@@ -68,10 +76,11 @@ android {
         compose = true
     }
     sourceSets["main"].jniLibs.srcDirs(layout.buildDirectory.dir("ffmpeg"), layout.buildDirectory.dir("python"))
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("engine"))
+    androidResources { noCompress += "xz" }
     packaging {
-        // yt-dlp / python / ffmpeg are shipped as native libs and must be extracted on install
-        // Python comes twice: as the library has it, and the smaller one of slimPython, which is found first.
-        jniLibs { useLegacyPackaging = true; pickFirsts += "**/libpython.zip.so" }
+        // Programs can only be started as files, so Android has to unpack them when it installs the app.
+        jniLibs { useLegacyPackaging = true }
         resources { excludes += setOf("META-INF/*.kotlin_module", "META-INF/DEPENDENCIES") }
     }
 }
@@ -99,29 +108,63 @@ val fetchFfmpeg by tasks.registering {
     }
 }
 
-val pythonLibrary by configurations.creating { isTransitive = false }
-/** Python without what yt-dlp never uses on a phone: a compiler's library, databases and everything for a command line. */
-val slimPython by tasks.registering {
-    val library = files(pythonLibrary)
-    val out = layout.buildDirectory.dir("python").get().asFile
-    inputs.files(library)
-    outputs.dir(out)
-    val needless = Regex(
-        "usr/lib/(quickjs/|lib(sqlite3|readline|history|n?curses|form|panel|menu|gdbm|tic|tinfo|termcap)[w_.].*)|" +
-            "usr/lib/python3\\.\\d+/(lib2to3|sqlite3|curses|venv|dbm)/.*|.*/lib-dynload/(_test|_sqlite3|_curses|readline|_gdbm|_dbm|xx).*|usr/lib/quickjs/.*",
-    )
+// ---- What downloads from sites: yt-dlp and the Python it runs on. ----
+/** The youtubedl-android project builds Python and QuickJS for Android; only these programs are taken from it. */
+val pythonBuild by configurations.creating { isTransitive = false }
+apply(from = "../../engine/box.gradle.kts")
+val packEngine by tasks.registering {
+    val library = files(pythonBuild)
+    val programs = layout.buildDirectory.dir("python").get().asFile
+    val box = layout.buildDirectory.dir("engine").get().asFile
+    val kept = rootProject.file(".gradle/yt-dlp")
+    val (version, sha) = "2026.12.12" to "64dc23fcd1838b1c085d20b4e60c63add7d8847f93348f58f28dc91ddf9a07cf"
+    @Suppress("UNCHECKED_CAST")
+    val packBox = project.extra["packBox"] as (Map<String, Any>, File, Boolean) -> Unit
+    inputs.files(library, "../../engine/box.gradle.kts")
+    inputs.property("what", listOf(processor, version, sha, needless.pattern))
+    outputs.dirs(programs, box)
     doLast {
-        out.deleteRecursively()
-        listOf("arm64-v8a", "x86_64").forEach { abi ->
-            val whole = zipTree(library.singleFile).matching { include("jni/$abi/libpython.zip.so") }.singleFile
-            val small = File(out, "$abi/libpython.zip.so").apply { parentFile.mkdirs() }
-            // Copied as they are, with the links between files, which Java's own classes would lose.
-            ZipFile(whole).use { from -> ZipArchiveOutputStream(small).use { to -> from.copyRawEntries(to) { !needless.matches(it.name) } } }
-            check(small.length() < whole.length() * 9 / 10) { "nothing was left out of ${whole.name}" }
+        programs.deleteRecursively()
+        val parts = zipTree(library.singleFile)
+        copy { from(parts.matching { include("jni/$processor/libpython.so", "jni/$processor/libqjs.so") }) { eachFile { relativePath = RelativePath(true, processor, name) } }; into(programs); includeEmptyDirs = false }
+        val files = LinkedHashMap<String, Any>()
+        ZipFile(parts.matching { include("jni/$processor/libpython.zip.so") }.singleFile).use { python ->
+            for (e in python.entries) if (!e.isDirectory && !needless.matches(e.name)) {
+                files["python/" + e.name] = if (e.isUnixSymlink) python.getUnixSymlink(e) else python.getInputStream(e).use { it.readBytes() }
+            }
         }
+        check(files.size > 400) { "only ${files.size} files of Python" }
+        fun hash(f: File) = MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
+        val ytDlp = File(kept.apply { mkdirs() }, version)
+        if (!ytDlp.exists() || hash(ytDlp) != sha) uri("https://github.com/yt-dlp/yt-dlp/releases/download/$version/yt-dlp").toURL().openStream().use { i -> ytDlp.outputStream().use { i.copyTo(it) } }
+        check(hash(ytDlp) == sha) { "Checksum of yt-dlp does not match" }
+        // Not compressed inside, or it could not be packed any better.
+        val loose = File(temporaryDir, "yt-dlp.zip")
+        // Java's own reader: the file begins with a line of text, which the other one takes for an empty archive.
+        PlainZipFile(ytDlp).use { from -> ZipArchiveOutputStream(loose).use { to ->
+            check(from.size() > 1_000) { "only ${from.size()} files in yt-dlp" }
+            for (e in from.entries()) if (!e.isDirectory) {
+                val bytes = from.getInputStream(e).use { it.readBytes() }
+                to.putArchiveEntry(ZipArchiveEntry(e.name).apply { method = ZipEntry.STORED; size = bytes.size.toLong(); crc = CRC32().apply { update(bytes) }.value; time = e.time })
+                to.write(bytes)
+                to.closeArchiveEntry()
+            }
+        } }
+        files["yt-dlp/$version"] = loose.readBytes()
+        packBox(files, File(box, "engine"), processor.startsWith("arm"))
     }
 }
-tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach { dependsOn(fetchFfmpeg, slimPython) }
+/** Parts of Python that yt-dlp never uses on a phone: databases, a compiler's library, testing and everything for a command line. */
+val needless get() = Regex(
+    "usr/(bin|include|share)/.*|usr/lib/(quickjs/|pkgconfig/|lib(sqlite3|readline|history|n?curses|form|panel|menu|gdbm|tic|tinfo|termcap)[w_.].*).*|" +
+        "usr/lib/python3\\.\\d+/(lib2to3|sqlite3|curses|venv|dbm|unittest|pydoc_data|idlelib|tkinter|turtledemo|ensurepip|wsgiref|config-[^/]*)/.*|" +
+        "usr/lib/python3\\.\\d+/(pydoc|doctest|pdb|turtle|pickletools|_pyio|_pydecimal|_pydatetime)\\.py|" +
+        ".*/lib-dynload/(_test|_sqlite3|_curses|readline|_gdbm|_dbm|xx).*|" +
+        // The kinds of keys no site uses for its sound, and hints for programmers.
+        ".*/Cryptodome/(SelfTest/.*|PublicKey/(ECC|DSA|ElGamal|_ec_ws|_ed25519|_ed448|_curve25519|_curve448|_edwards|_montgomery|_nist_ecc|_point)\\..*|.*\\.pyi|py\\.typed)",
+)
+tasks.matching { it.name.startsWith("merge") && (it.name.endsWith("JniLibFolders") || it.name.endsWith("Assets")) || it.name.startsWith("generate") && it.name.endsWith("Assets") || "lint" in it.name.lowercase() }
+    .configureEach { dependsOn(fetchFfmpeg, packEngine) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
@@ -136,9 +179,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
-    // yt-dlp + python for Android; FFmpeg is our own small build, see fetchFfmpeg
-    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
-    pythonLibrary("io.github.junkfood02.youtubedl-android:library:0.18.1@aar")
+    implementation("org.tukaani:xz:1.13")
+    pythonBuild("io.github.junkfood02.youtubedl-android:library:0.18.1@aar")
 
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

@@ -19,11 +19,12 @@ fun formatBytes(bytes: Long): String {
  */
 fun libraryKey(text: String): String =
     localSearchKey(text.replace(audioExtension, ""))
-        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+        .replace(otherSigns, " ")
         .trim()
 
 // Letters and digits of every script count: with ASCII only, every Chinese title had the same
 // empty key and all of them looked "already downloaded".
+private val otherSigns = Regex("[^\\p{L}\\p{N}]+")
 private val audioExtension = Regex("(?i)\\.(mp3|m4a|flac|ogg|opus|wav|aac)$")
 
 /**

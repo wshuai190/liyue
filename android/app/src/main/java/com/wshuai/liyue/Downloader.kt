@@ -8,7 +8,6 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import com.mpatric.mp3agic.Mp3File
-import com.yausername.youtubedl_android.YoutubeDL
 import kotlin.concurrent.read
 import java.io.File
 import kotlin.math.abs
@@ -26,7 +25,7 @@ object Downloader {
 
     /** Ends the yt-dlp process of a job, if it is running. Blocking. */
     internal fun kill(jobId: Long) {
-        runCatching { YoutubeDL.getInstance().destroyProcessById(processId(jobId)) }
+        YtDlp.cancel(processId(jobId))
     }
 
     /** Removes work files of an earlier process that was killed. Blocking. */
@@ -74,7 +73,7 @@ object Downloader {
                             return@apply
                         }
                         if (kind == "m4a") {
-                            addOption("-f", ORIGINAL_FORMAT).addOption("-x").addOption("--audio-format", "m4a")
+                            addOption("-f", soundFormat(quality)).addOption("-x").addOption("--audio-format", "m4a")
                             return@apply
                         }
                         // YouTube and Bilibili both serve sound on its own. Only if a page has no such
@@ -97,7 +96,7 @@ object Downloader {
 
                 if (cancelled()) throw CancellationException()
                 onProgress(-1f, if (track.url == null) tr("正在找音源…", "Finding a source…") else tr("开始…", "Starting…"))
-                engineInUse.read { YoutubeDL.getInstance().execute(req, processId(jobId)) { progress, _, line ->
+                engineInUse.read { YtDlp.run(req, processId(jobId)) { progress, line ->
                     when {
                         // Cancelled just before the process existed.
                         cancelled() -> kill(jobId)
@@ -112,7 +111,7 @@ object Downloader {
             }
             try {
                 fetch(SecondSource.first(wanted, track) ?: wanted)
-            } catch (e: YoutubeDL.CanceledException) {
+            } catch (e: YtDlp.Cancelled) {
                 throw e
             } catch (e: Exception) {
                 if (!SecondSource.refused(e) || cancelled()) throw e

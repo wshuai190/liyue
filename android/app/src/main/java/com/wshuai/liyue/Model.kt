@@ -74,10 +74,11 @@ data class DownloadItem(
         get() = state == DlState.DONE || state == DlState.EXISTED
 }
 
+private val notInFileNames = Regex("[<>:\"/\\\\|?*\\x00-\\x1f]")
 fun safeFileName(name: String, maxLen: Int = 150): String {
     val cleaned = name
-        .replace(Regex("[<>:\"/\\\\|?*\\x00-\\x1f]"), "")
-        .replace(Regex("\\s+"), " ")
+        .replace(notInFileNames, "")
+        .replace(com.wshuai.liyue.player.SPACES, " ")
         .trim(' ', '.')
     return cleaned.take(maxLen).trimEnd(' ', '.').ifEmpty { "track" }
 }

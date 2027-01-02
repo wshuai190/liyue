@@ -313,11 +313,12 @@ internal fun cleanTitle(raw:String):String = raw.substringBefore("-千万正版�
     .removeSuffix(" - Apple Music").removeSuffix(" | Spotify").removeSuffix(" on Apple Music")
     .removeSuffix(" - QQ音乐").removeSuffix("-QQ音乐").removePrefix("Listen to ").trim()
 
+private val blanksAndMarks=Regex("[\\s\\p{P}]+")
 internal fun titleMatches(query:String,rows:List<MusicPage>):List<MusicPage>{
     fun norm(text:String)=com.wshuai.liyue.player.localSearchKey(text)
         .replace("歸期","归期").replace("轉","转").replace("電視劇","电视剧")
-        .replace(Regex("[\\s\\p{P}]+"),"")
-    val words=query.trim().split(Regex("\\s+")).map(::norm).filter{it.length>=2}
+        .replace(blanksAndMarks,"")
+    val words=query.trim().split(com.wshuai.liyue.player.SPACES).map(::norm).filter{it.length>=2}
     if(words.isEmpty()) return emptyList()
     val titles=rows.map{norm(it.title)}
     val found=words.filter{word->titles.any{word in it}}

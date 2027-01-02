@@ -133,7 +133,7 @@ sudo apt install libpulse0 libxcb-shm0 ./Liyue-Desktop-1.2.1-Linux-x64.deb
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
 | 语言 | 跟随系统 | 中文或英文 |
-| 音频格式（Android、电脑版） | 原始音质 M4A | 可改为 128–320 kbps 的 MP3，适合不支持 M4A 的设备 |
+| 音频格式（Android、电脑版） | 原始音质 M4A | 可选“省空间”，同为 M4A，约一半大小；也可改为 128–320 kbps 的 MP3，适合不支持 M4A 的设备 |
 | MP4 视频（Android、电脑版） | 1080p | 来源提供时最高 4K |
 | 音乐文件夹（电脑版） | `Music/Liyue` | 放进去的音乐会自动进入曲库 |
 | 统一响度 | 关闭 | 下载时按 EBU R128 归一化 |

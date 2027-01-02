@@ -27,6 +27,10 @@ class VideoQualityTest {
     @Test fun oneTextSaysWhatADownloadBecomes() {
         assertEquals(listOf("m4a", "m4a", "mp3", "mp4"), listOf(DEFAULT_QUALITY, "", "320", "mp4-720").map(::fileKind))
         assertEquals("MP3 320 kbps", qualityName("320"))
+        assertEquals("m4a", fileKind(SMALL))
+        assertTrue(qualityName(SMALL) != qualityName(ORIGINAL))
+        assertEquals(ORIGINAL_FORMAT, soundFormat(ORIGINAL))
+        assertTrue("what the site has comes before anything larger", soundFormat(SMALL).startsWith("ba[ext=m4a][abr<=135]/") && soundFormat(SMALL).endsWith(ORIGINAL_FORMAT))
     }
 
     @Test fun aSongSavedInTheOtherFormatIsNotDownloadedAgain() {

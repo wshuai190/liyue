@@ -1,7 +1,6 @@
 package com.wshuai.liyue
 
 import android.content.Context
-import com.yausername.youtubedl_android.YoutubeDL
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
@@ -223,7 +222,7 @@ object DownloadQueue {
                 // Cancelled while the file was being saved: cancelling wins.
                 if (!kept && !r.existed) Downloader.discard(app, r.uri)
                 return
-            } catch (e: YoutubeDL.CanceledException) {
+            } catch (e: YtDlp.Cancelled) {
                 settle(id, DlState.CANCELLED, tr("已取消", "Cancelled"))
                 return
             } catch (e: CancellationException) {

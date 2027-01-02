@@ -12,8 +12,13 @@ import android.content.Context
  */
 internal const val ORIGINAL = "m4a"
 
+/** The same, but of the sounds a site offers the best one up to [SMALL_KBPS]: about half the size, still not converted. */
+internal const val SMALL = "m4a-small"
+internal const val SMALL_KBPS = 135
+
 /** AAC goes into the file untouched; only where a page has none is the sound encoded, once. */
 internal const val ORIGINAL_FORMAT = "ba[ext=m4a]/ba[acodec^=mp4a]/ba/b[height<=480]/b"
+internal fun soundFormat(quality: String) = (if (quality == SMALL) "ba[ext=m4a][abr<=$SMALL_KBPS]/ba[acodec^=mp4a][abr<=$SMALL_KBPS]/" else "") + ORIGINAL_FORMAT
 
 internal fun fileKind(quality: String): String = when {
     videoHeight(quality) != null -> "mp4"
@@ -23,12 +28,12 @@ internal fun fileKind(quality: String): String = when {
 internal fun qualityName(quality: String): String = when (fileKind(quality)) {
     "mp4" -> "MP4 " + heightName(videoHeight(quality)!!)
     "mp3" -> "MP3 $quality kbps"
-    else -> tr("原始音质（M4A）", "original sound (M4A)")
+    else -> if (quality == SMALL) tr("省空间的原声（M4A）", "space-saving sound (M4A)") else tr("原始音质（M4A）", "original sound (M4A)")
 }
 internal fun savedText(quality: String): String = when (fileKind(quality)) {
     "mp4" -> tr("已保存为 MP4 视频 ✓", "Saved as MP4 video ✓")
     "mp3" -> tr("已保存为 MP3 ✓", "Saved as MP3 ✓")
-    else -> tr("已保存，原始音质 ✓", "Saved in original quality ✓")
+    else -> if (quality == SMALL) tr("已保存，省空间 ✓", "Saved, space-saving ✓") else tr("已保存，原始音质 ✓", "Saved in original quality ✓")
 }
 
 /** Names under which a song may already be saved as sound, the wanted kind first. */

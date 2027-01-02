@@ -3,7 +3,6 @@ package com.wshuai.liyue
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,10 +26,10 @@ class App : Application() {
         createNotificationChannel()
 
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            // Versions up to 1.0.17 unpacked another FFmpeg here; its libraries would be loaded instead of the app's own.
+            // Versions up to 1.0.17 unpacked another FFmpeg here.
             java.io.File(noBackupFilesDir, "youtubedl-android/packages/ffmpeg").deleteRecursively()
             try {
-                YoutubeDL.getInstance().init(this@App)
+                Engine.prepare()
             } catch (e: Exception) {
                 prepStatus.value = tr("初始化失败：${e.message}", "Could not start: ${e.message}")
                 ready.completeExceptionally(e)
@@ -46,32 +45,28 @@ class App : Application() {
             update.join()
             Thread {
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
-                EnginePack.packIfDue(this@App)
+                EnginePack.packIfDue()
             }.start()
         }
     }
 
     /**
-     * The bundled yt-dlp dates from the library release and sources reject old versions (HTTP 403),
-     * so fetch the official stable release at most once a day. A failed attempt is retried after
-     * an hour; the installed engine keeps working meanwhile.
+     * Sites reject old versions of yt-dlp (HTTP 403), so its official release is looked up once a day. A failed
+     * attempt is repeated after an hour; the installed engine keeps working meanwhile.
      */
     private fun updateEngineIfDue() {
         val prefs = getSharedPreferences("app", MODE_PRIVATE)
         if (System.currentTimeMillis() < prefs.getLong("engine_next", 0)) return
         prepStatus.value = tr("正在更新下载引擎…", "Updating the download engine…")
         val ok = try {
-            YoutubeDL.getInstance().updateYoutubeDL(this, YoutubeDL.UpdateChannel.STABLE)
+            if (Engine.update()) android.util.Log.i("Liyue", "engine updated to ${Engine.version}")
             true
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            android.util.Log.w("Liyue", "Could not update the engine", e)
             false
         }
-        engineVersion.value = runCatching { YoutubeDL.getInstance().version(this) }.getOrNull()
         prefs.edit().putLong("engine_next", System.currentTimeMillis() + (if (ok) 24 else 1) * 3600_000L).apply()
     }
-
-    /** yt-dlp version in use, for the UI and for diagnosing refused requests. */
-    val engineVersion = MutableStateFlow<String?>(null)
 
     private fun createNotificationChannel() {
         val nm = getSystemService(NotificationManager::class.java)

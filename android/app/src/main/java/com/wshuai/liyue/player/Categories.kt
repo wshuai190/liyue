@@ -40,15 +40,18 @@ private val knownSingers = listOf(
     "邓丽君", "费玉清", "罗大佑", "李宗盛", "齐秦", "于文文", "黄霄云", "张申骋", "等什么君", "李玉刚", "萨顶顶",
 )
 private val bookTitle = Regex("《([^《》]{2,12})》")
+private val showFollows = Regex("\\s*(的)?(电视剧|电影|动画|动漫|国漫|主题曲|片尾曲|片头曲|插曲|推广曲|原声|ost|游戏)")
+private val showPrecedes = Regex("(电视剧|电影|动画|动漫|国漫|游戏|网剧)\\s*$")
 
 /** The show, game or drama a track belongs to, from a known name or a 《》 title that names one. */
 internal fun workOf(title: String, album: String? = null): String? {
     val text = localSearchKey(title + " " + album.orEmpty())
     knownWorks.firstOrNull { it in text }?.let { return it }
     // 《X》 followed by words such as 主题曲 names the show; a bare 《X》 is usually the song itself.
-    return bookTitle.findAll(text).map { it.groupValues[1].trim() }
-        .firstOrNull { name -> Regex("《" + Regex.escape(name) + "》\\s*(的)?(电视剧|电影|动画|动漫|国漫|主题曲|片尾曲|片头曲|插曲|推广曲|原声|ost|游戏)").containsMatchIn(text) ||
-            Regex("(电视剧|电影|动画|动漫|国漫|游戏|网剧)\\s*《" + Regex.escape(name) + "》").containsMatchIn(text) }
+    if ('《' !in text) return null
+    val all = bookTitle.findAll(text).toList()
+    fun namesShow(m: MatchResult) = showFollows.matchesAt(text, m.range.last + 1) || showPrecedes.containsMatchIn(text.substring(0, m.range.first))
+    return all.map { it.groupValues[1].trim() }.firstOrNull { name -> all.any { it.groupValues[1] == name && namesShow(it) } }
 }
 
 /** The singer of a track: a known name in its title or tags, else null. */

@@ -84,7 +84,7 @@ object BulkDownload {
     }
 
     fun start(ctx: android.content.Context, keywords: List<String>, perKeyword: Int, quality: String, onPhone: Set<String>,
-              library: List<com.wshuai.liyue.player.SongId> = emptyList()) {
+              library: List<com.wshuai.liyue.player.LocalTrack> = emptyList()) {
         if (running || keywords.isEmpty()) return
         val app = ctx.applicationContext
         searching.value = true
@@ -99,8 +99,9 @@ object BulkDownload {
             // Failed, cancelled and interrupted ones do not: this batch may fetch them.
             val failed = mutableListOf<String>()
             try {
+                val songs = com.wshuai.liyue.player.LibraryWork.songs(library)
                 val known = withContext(Dispatchers.Default) {
-                    (library + DownloadQueue.items.value.filter { !it.finished || it.succeeded }
+                    (songs + DownloadQueue.items.value.filter { !it.finished || it.succeeded }
                         .map { com.wshuai.liyue.player.songIdOf(it.track.title, it.track.artist) }).toMutableList()
                 }
                 keywords.forEachIndexed { i, word ->

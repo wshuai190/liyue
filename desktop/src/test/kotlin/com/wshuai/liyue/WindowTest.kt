@@ -291,17 +291,6 @@ class WindowTest {
             javax.imageio.ImageIO.write(image, "png", file)
         }
 
-        private fun tone(file: File, hertz: Int, seconds: Int) {
-            val rate = 44_100
-            val bytes = ByteArray(rate * seconds * 2)
-            for (n in 0 until rate * seconds) {
-                val v = (kotlin.math.sin(2 * Math.PI * hertz * n / rate) * 4_000).toInt()
-                bytes[2 * n] = v.toByte(); bytes[2 * n + 1] = (v shr 8).toByte()
-            }
-            val format = javax.sound.sampled.AudioFormat(rate.toFloat(), 16, 1, true, false)
-            javax.sound.sampled.AudioSystem.write(javax.sound.sampled.AudioInputStream(bytes.inputStream(), format, (rate * seconds).toLong()), javax.sound.sampled.AudioFileFormat.Type.WAVE, file)
-        }
-
         @BeforeClass @JvmStatic fun music() {
             val root = Storage.root(App.instance)
             check("liyue-test" in root.path) { "refusing to write test music to $root" }
@@ -327,4 +316,16 @@ class WindowTest {
             runBlocking { withContext(Dispatchers.Main) { PlayerConnection.restore(App.instance); PlayerConnection.setVolume(0f); models; Notices.current.value = null } }
         }
     }
+}
+
+/** A sine wave as a WAV file. */
+internal fun tone(file: File, hertz: Int, seconds: Int) {
+    val rate = 44_100
+    val bytes = ByteArray(rate * seconds * 2)
+    for (n in 0 until rate * seconds) {
+        val v = (kotlin.math.sin(2 * Math.PI * hertz * n / rate) * 4_000).toInt()
+        bytes[2 * n] = v.toByte(); bytes[2 * n + 1] = (v shr 8).toByte()
+    }
+    val format = javax.sound.sampled.AudioFormat(rate.toFloat(), 16, 1, true, false)
+    javax.sound.sampled.AudioSystem.write(javax.sound.sampled.AudioInputStream(bytes.inputStream(), format, (rate * seconds).toLong()), javax.sound.sampled.AudioFileFormat.Type.WAVE, file)
 }

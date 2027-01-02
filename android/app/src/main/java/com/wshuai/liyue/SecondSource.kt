@@ -1,9 +1,9 @@
 package com.wshuai.liyue
 
 import android.util.Log
+import com.wshuai.liyue.player.SEPARATORS
 import com.wshuai.liyue.player.localSearchKey
 import com.wshuai.liyue.player.lyricQuery
-import com.yausername.youtubedl_android.YoutubeDL
 import kotlin.concurrent.read
 import java.io.File
 import java.io.IOException
@@ -31,7 +31,8 @@ private val dash = Regex("\\s[-–—~～]\\s|\\s*[|｜]\\s*")
 private val colon = Regex(":\\s+|：\\s*")
 private val guests = Regex("(?i)\\s(feat\\.?|ft\\.?|prod\\.?)\\s.*$")
 
-private fun squash(s: String) = localSearchKey(s).replace(Regex("[\\s\\p{P}\\p{S}]+"), "")
+private val topic = Regex("(?i)\\s+-\\s+topic$")
+private fun squash(s: String) = localSearchKey(s).replace(SEPARATORS, "")
 
 /** "체포하겠어 (You’re Under Arrest)" is two names of one song, unless the brackets only hold decoration. */
 private fun spellings(text: String): List<String> =
@@ -40,7 +41,7 @@ private fun spellings(text: String): List<String> =
         .filter { it.isNotBlank() && (squash(it).length >= 2 || it.any { c -> c.code > 0x2E80 }) }
 
 internal fun songNames(title: String, artist: String): SongNames {
-    val channel = listOf(artist.replace(Regex("(?i)\\s+-\\s+topic$"), "")).filter { it.isNotBlank() && !label.containsMatchIn(it) }
+    val channel = listOf(artist.replace(topic, "")).filter { it.isNotBlank() && !label.containsMatchIn(it) }
     quoted.find(title)?.let { q ->
         val song = spellings(q.groupValues.drop(1).first { it.isNotEmpty() })
         val before = title.substring(0, q.range.first).split(dash).last()
@@ -118,14 +119,21 @@ internal object SecondSource {
                 ?.also { com.wshuai.liyue.player.StreamResolver.tryAgain(page) }
         } else null
 
+    /** Whether the song of a page is here; asks once, without the slow way round. Blocking. */
+    fun has(page: String, title: String): Boolean {
+        note(page, title, "")
+        return runCatching { find(page, title, "", null, slowly = false) }.getOrNull() != null
+    }
+
     /** Blocking. Null when nothing there is clearly the same song. */
-    fun find(page: String, title: String, artist: String, seconds: Int?): String? {
+    fun find(page: String, title: String, artist: String, seconds: Int?, slowly: Boolean = true): String? {
         found[page]?.let { return it }
         if (System.currentTimeMillis() - (missed[page] ?: 0) < 5 * 60_000L) return null
         for (words in searches(songNames(title, artist), title)) {
             val rows = try {
                 searcher(words)
             } catch (e: IOException) {
+                if (!slowly) throw e
                 Log.w("SecondSource", "Search failed, asking yt-dlp", e)
                 searchSlowly(words)
             }
@@ -185,16 +193,19 @@ internal object SecondSource {
         throw IOException("unreadable answer", e)
     }
 
+    private val tag = Regex("<[^>]*>")
+    private val entity = Regex("&#(x[0-9a-fA-F]{1,6}|[0-9]{1,7});")
     /** Takes the marks of the matched words and the HTML entities out of a title. */
-    private fun plain(html: String) = html.replace(Regex("<[^>]*>"), "")
-        .replace(Regex("&#(x[0-9a-fA-F]{1,6}|[0-9]{1,7});")) { m ->
+    private fun plain(html: String) = html.replace(tag, "")
+        .replace(entity) { m ->
             val code = m.groupValues[1].let { if (it[0] == 'x') it.drop(1).toInt(16) else it.toInt() }
             if (Character.isValidCodePoint(code)) String(Character.toChars(code)) else ""
         }.replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 
     /** What the site's own player is told about a page, without signing in. */
     internal class Details(val title: String, val uploader: String, val picture: String?, private val answer: String) {
-        val sounds get() = parseSounds(answer)
+        /** Addresses of the best sound, or of the best one up to so many kbps. */
+        fun sounds(most: Int? = null) = parseSounds(answer, most)
         fun video(height: Int) = parseVideo(answer, height)
     }
     val headers = mapOf("User-Agent" to BROWSER, "Referer" to HOME)
@@ -209,7 +220,7 @@ internal object SecondSource {
      */
     fun sounds(page: String): List<String> = asked(page) { id, part ->
         val parts = JSONObject(ask("player/pagelist", "bvid" to id)).optJSONArray("data")
-        played(id, parts?.optJSONObject(part - 1))?.let(::parseSounds)
+        played(id, parts?.optJSONObject(part - 1))?.let { parseSounds(it) }
     }.orEmpty()
 
     /** The same with title, uploader and picture, for a file of its own. */
@@ -271,8 +282,10 @@ internal object SecondSource {
     }
 
     /** The addresses of the best sound in the player's answer, regular servers first. */
-    internal fun parseSounds(json: String): List<String> =
-        addresses(streams(json, "audio").filter { it.str("codecs").startsWith("mp4a") }.maxByOrNull { it.optLong("bandwidth") })
+    internal fun parseSounds(json: String, most: Int? = null): List<String> {
+        val all = streams(json, "audio").filter { it.str("codecs").startsWith("mp4a") }.sortedBy { it.optLong("bandwidth") }
+        return addresses(if (most == null) all.lastOrNull() else all.lastOrNull { it.optLong("bandwidth") <= most * 1_000L } ?: all.firstOrNull())
+    }
 
     /** The same for the largest picture up to [height]: H.264, which every device shows, before HEVC. */
     internal fun parseVideo(json: String, height: Int): List<String> {
@@ -326,8 +339,9 @@ internal object SecondSource {
 
     private fun searchSlowly(words: String): List<Candidate> {
         kotlinx.coroutines.runBlocking { App.instance.ready.await() }
-        return parse(engineInUse.read { YoutubeDL.getInstance().execute(
-            engineRequest("bilisearch4:$words").addOption("--dump-json").addOption("--ignore-errors").addOption("--no-warnings").addOption("-f", "ba/b")) }.out)
+        return parse(engineInUse.read {
+            YtDlp.run(engineRequest("bilisearch4:$words").addOption("--dump-json").addOption("--ignore-errors").addOption("--no-warnings").addOption("-f", "ba/b"))
+        })
     }
 
     /** yt-dlp's answer, one JSON object a line; results that cannot be read are simply missing. */
@@ -338,6 +352,7 @@ internal object SecondSource {
 
     private val different = setOf("伴奏", "翻唱", "改编", "合集")
     private val stage = Regex("(?i)直拍|翻跳|练习室|镜面|舞蹈|编舞|打歌|舞台|人气歌谣|音银|音乐中心|现场|演唱会|fan\\s?cam|dance|choreo|mirror|practice|encore|\\bstage\\b|music ?(bank|core)|inkigayo|countdown|choom|fitness|\\blive\\b")
+    private val musicVideo = Regex("(?i)\\bm/?v\\b|music video|official video")
     private val talk = Regex("(?i)reaction|反应|教学|教程|解析|盘点|混剪|吉他谱|钢琴谱|铃声|片段|试听|预告|teaser|联名|开箱|挑战|challenge|倍速|sped ?up|slowed|8d")
     private val filler = setOf("the", "and", "background", "music", "song", "copyright", "free", "best", "new")
     private val good = Regex("(?i)无损|hi-?res|flac|官方|official|完整|\\bmv\\b|音源")
@@ -349,7 +364,7 @@ internal object SecondSource {
         val wanted = names.songs.map(::squash).filter { it.isNotEmpty() }
         val version = versionHint(title).takeIf { it in different }
         val onStage = stage.containsMatchIn(title)
-        val film = Regex("(?i)\\bm/?v\\b|music video|official video").containsMatchIn(title)
+        val film = musicVideo.containsMatchIn(title)
         val strict = rows.mapNotNull { c ->
             val off = if (seconds != null && seconds > 0) abs(c.seconds - seconds) else if (c.seconds in 60..600) 10 else return@mapNotNull null
             if (versionHint(c.title).takeIf { it in different } != version || talk.containsMatchIn(c.title)) return@mapNotNull null
@@ -365,7 +380,7 @@ internal object SecondSource {
             score to c
         }.maxByOrNull { it.first }?.second
         // Titles that say who sings in an unusual way: nearly all of their words and the same length will do.
-        val words = localSearchKey(title).replace(decoration, " ").split(Regex("[\\s\\p{P}\\p{S}]+")).filter { it.length >= 3 && it.all { c -> c.code < 128 } && it !in filler }.distinct()
+        val words = localSearchKey(title).replace(decoration, " ").split(SEPARATORS).filter { it.length >= 3 && it.all { c -> c.code < 128 } && it !in filler }.distinct()
         val loose = if (strict != null || seconds == null || words.size < 3) null else rows.filter { c ->
             val text = squash(c.title + " " + c.uploader)
             abs(c.seconds - seconds) <= 2 && versionHint(c.title).takeIf { it in different } == version && !talk.containsMatchIn(c.title) &&

@@ -81,11 +81,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         libraryJob = viewModelScope.launch { setLibrary(LocalLibrary.load(getApplication())) }
     }
 
-    private fun setLibrary(list: List<LocalTrack>) {
+    /** Most scans find nothing new; the library then stays the same object, and nothing is worked out again. */
+    private suspend fun setLibrary(list: List<LocalTrack>) {
+        if (withContext(Dispatchers.Default) { list == _library.value }) return
         _library.value = list
         // The file name is the video title a search result is compared with; the title tag may
         // have been cleaned to just the song name.
-        _downloaded.value = list.flatMap { libraryKeys(it.title, it.artist) + libraryKey(it.fileName) }.filter { it.isNotEmpty() }.toSet()
+        _downloaded.value = withContext(Dispatchers.Default) {
+            list.flatMap { libraryKeys(it.title, it.artist) + libraryKey(it.fileName) }.filter { it.isNotEmpty() }.toSet()
+        }
     }
 
     fun play(tracks: List<LocalTrack>, start: Int = 0, shuffle: Boolean = false) =
@@ -95,7 +99,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun playDownloaded(uri: Uri, onMissing: () -> Unit) {
         viewModelScope.launch {
             val app = getApplication<Application>()
-            val all = LocalLibrary.load(app).also(::setLibrary)
+            val all = LocalLibrary.load(app).also { setLibrary(it) }
             val id = runCatching { ContentUris.parseId(uri) }.getOrNull()
             val start = if (id == null) -1 else all.indexOfFirst { it.id == id }
             if (start >= 0) {
@@ -122,7 +126,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 play(cached, quick)
                 return@launch
             }
-            val all = LocalLibrary.load(app).also(::setLibrary)
+            val all = LocalLibrary.load(app).also { setLibrary(it) }
             val start = startIn(all)
             if (start >= 0) play(all, start)
             else Toast.makeText(app, tr("还没下载，先下载再播放", "Not downloaded yet, download it first"), Toast.LENGTH_SHORT).show()
@@ -261,4 +265,4 @@ internal const val DEFAULT_QUALITY = ORIGINAL
 
 /** Rough size of [songs] downloads at [quality] kbps, assuming four-minute songs. */
 internal fun estimateMb(songs: Int, quality: String): Int =
-    (songs * 240L * (quality.toIntOrNull() ?: 128) / 8 / 1000).toInt()
+    (songs * 240L * (quality.toIntOrNull() ?: if (quality == SMALL) 96 else 128) / 8 / 1000).toInt()

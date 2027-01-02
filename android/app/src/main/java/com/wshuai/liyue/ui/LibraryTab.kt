@@ -123,6 +123,7 @@ import com.wshuai.liyue.player.libraryTerms
 import com.wshuai.liyue.player.localSearchKey
 import com.wshuai.liyue.player.playCounts
 import com.wshuai.liyue.player.rankMix
+import com.wshuai.liyue.player.rememberLibraryWork
 import com.wshuai.liyue.player.sortedPositions
 import com.wshuai.liyue.player.toRef
 import com.wshuai.liyue.player.toSortRow
@@ -297,12 +298,12 @@ private fun LibraryContent(
     var sort by remember { mutableStateOf(LibrarySort.of(prefs.getString("sort", null))) }
 
     // Regex-heavy work over the whole library; the chips appear when it is done.
-    val groups = rememberAsync(all) { libraryGroups(all) }
+    val groups = rememberLibraryWork(all, "groups") { libraryGroups(all) }
     // Extra copies of songs that are on the phone more than once (the largest file is kept).
-    val dupes = rememberAsync(all) {
+    val dupes = rememberLibraryWork(all, "copies") {
         duplicateIndexes(all.map { Triple(it.title, it.artist, it.sizeBytes) }).map { all[it].id }.toSet()
     }
-    val searchKeys = rememberAsync(all) { all.associate { it.id to searchKey(it) } }
+    val searchKeys = rememberLibraryWork(all, "keys") { all.associate { it.id to searchKey(it) } }
     val groupIds = rememberAsync(all, group) {
         if (group.isEmpty()) emptySet() else all.filter { inGroup(it, group) }.map { it.id }.toSet()
     }

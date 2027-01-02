@@ -4,7 +4,6 @@ import com.wshuai.liyue.tr
 import android.net.Uri
 import com.wshuai.liyue.App
 import com.wshuai.liyue.SecondSource
-import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import java.io.IOException
@@ -32,11 +31,13 @@ internal fun streamUri(pageUrl: String): Uri =
 internal fun isStreamUri(uri: Uri) = uri.scheme == STREAM_SCHEME
 internal fun pageOf(uri: Uri): String? = uri.getQueryParameter("u")
 
-internal fun isYouTube(pageUrl: String) = Regex("^https://([a-z]+\\.)?(youtube\\.com|youtu\\.be)/").containsMatchIn(pageUrl)
+private val youTube = Regex("^https://([a-z]+\\.)?(youtube\\.com|youtu\\.be)/")
+private val videoId = Regex("[?&]v=([A-Za-z0-9_-]{11})")
+internal fun isYouTube(pageUrl: String) = youTube.containsMatchIn(pageUrl)
 
 /** Cover picture address for a streamed page, when the site has a predictable one. */
 internal fun streamThumbnail(pageUrl: String): String? =
-    Regex("[?&]v=([A-Za-z0-9_-]{11})").find(pageUrl)?.let { "https://i.ytimg.com/vi/${it.groupValues[1]}/hqdefault.jpg" }
+    videoId.find(pageUrl)?.let { "https://i.ytimg.com/vi/${it.groupValues[1]}/hqdefault.jpg" }
 
 /**
  * When a resolved address stops working: stream addresses carry their own expiry in an
@@ -86,14 +87,13 @@ internal object StreamResolver {
     fun resolve(pageUrl: String): StreamAddress = lookUp(pageUrl)
 
     /** The same song elsewhere, while YouTube refuses this network or has not answered yet; null to ask the page itself. Blocking. */
-    fun instead(pageUrl: String): String? = SecondSource.known(pageUrl)
-        ?: if (isYouTube(pageUrl) && (SecondSource.refusing() || SecondSource.unsure()))
-            runCatching { SecondSource.find(pageUrl) }.getOrNull()?.also { tryAgain(pageUrl) }
-        else null
+    fun instead(pageUrl: String): String? = (SecondSource.known(pageUrl)
+        ?: if (isYouTube(pageUrl) && (SecondSource.refusing() || SecondSource.unsure())) runCatching { SecondSource.find(pageUrl) }.getOrNull() else null)
+        ?.also { tryAgain(pageUrl) }
 
     /** Asks YouTube in the background now and then while it refuses, so that it is used again once it answers. */
     fun tryAgain(pageUrl: String) {
-        if (isYouTube(pageUrl) && SecondSource.timeToTry())
+        if (isYouTube(pageUrl) && (SecondSource.refusing() || SecondSource.unsure()) && SecondSource.timeToTry())
             thread(isDaemon = true) { try { lookUp(pageUrl) } catch (e: Exception) { SecondSource.refused(e) } }
     }
 
@@ -126,7 +126,7 @@ internal object StreamResolver {
                         .addOption("--no-warnings")
                         .addOption("-J")
                     extra.toList().chunked(2).forEach { request.addOption(it[0], it[1]) }
-                    return parseStream(com.wshuai.liyue.engineInUse.read { YoutubeDL.getInstance().execute(request) }.out, System.currentTimeMillis())
+                    return parseStream(com.wshuai.liyue.engineInUse.read { com.wshuai.liyue.YtDlp.run(request) }, System.currentTimeMillis())
                 }
                 // Measured on 2026-12-30 against yt-dlp 2026.12.12: only YouTube's default route returns
                 // a playable audio-only address. The android_vr client answers faster but with a

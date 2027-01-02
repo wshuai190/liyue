@@ -154,7 +154,6 @@ fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openSettings:()-
     var shelf by rememberSaveable{mutableStateOf(false)}
     val lucky by vm.radioSearching.collectAsStateWithLifecycle()
     val onPhone by main.downloaded.collectAsStateWithLifecycle()
-    val songs=remember(library){library.orEmpty().map{com.wshuai.liyue.player.songIdOf(it.title,it.artist)}}
     val radio by ListenRadio.status.collectAsStateWithLifecycle()
     val radioOn by ListenRadio.active.collectAsStateWithLifecycle()
     val bulkStatus by BulkDownload.status.collectAsStateWithLifecycle()
@@ -178,7 +177,7 @@ fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openSettings:()-
             }},
             confirmButton={TextButton(enabled=list.isNotEmpty() && !BulkDownload.running,onClick={
                 saved.edit().putString("bulk_words",words).putInt("bulk_each2",each).apply()
-                BulkDownload.start(ctx,list,each,main.quality.value,onPhone,songs)
+                BulkDownload.start(ctx,list,each,main.quality.value,onPhone,library.orEmpty())
                 bulk=false
             }){Text(tr("开始下载", "Download"))}},
             dismissButton={TextButton(onClick={bulk=false}){Text(tr("取消", "Cancel"))}})
@@ -208,7 +207,7 @@ fun Discover(vm:DiscoveryVM,main:com.wshuai.liyue.MainViewModel,openSettings:()-
                 val app=ctx.applicationContext
                 val quality=main.quality.value
                 val have=onPhone
-                val known=songs
+                val known=library.orEmpty()
                 ListenRadio.open(app,library.orEmpty()){ seed,ticket->
                     // The view model owns this search, so leaving the page does not strand it.
                     vm.searchRadio(seed,mode,LISTEN_OBJECTIVE){ res->

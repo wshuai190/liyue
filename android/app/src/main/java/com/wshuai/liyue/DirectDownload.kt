@@ -35,7 +35,7 @@ internal object DirectDownload {
             }
         }
         val video = if (height == null) null else get(info.video(height), "direct.video", 0f, 85f) ?: return null
-        val sound = get(info.sounds, "direct.sound", if (video != null) 85f else 0f, 99f) ?: return null
+        val sound = get(info.sounds(if (quality == SMALL) SMALL_KBPS else null), "direct.sound", if (video != null) 85f else 0f, 99f) ?: return null
         val picture = info.picture?.let { url -> File(dir, "direct.picture").takeIf { runCatching { SecondSource.save(url, it, cancelled) {} }.isSuccess } }
         if (cancelled()) throw CancellationException()
         onProgress(-1f, when (fileKind(quality)) {

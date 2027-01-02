@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import com.mpatric.mp3agic.Mp3File
 import com.wshuai.liyue.player.LocalLibrary
-import com.yausername.youtubedl_android.YoutubeDL
 import java.io.File
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
@@ -18,7 +17,7 @@ object Downloader {
     private fun processId(jobId: Long) = "job-$jobId"
 
     /** Ends the yt-dlp process of a job, if it is running. */
-    internal fun kill(jobId: Long) { YoutubeDL.getInstance().destroyProcessById(processId(jobId)) }
+    internal fun kill(jobId: Long) { YtDlp.cancel(processId(jobId)) }
 
     /** Removes work files of an earlier run that was killed. Blocking. */
     internal fun clearLeftovers(ctx: Context) {
@@ -77,14 +76,14 @@ object Downloader {
             .addOption("--socket-timeout", "20").addOption("--retries", "3").addOption("--concurrent-fragments", "4")
             .addOption("-o", "${tmp.absolutePath}/audio.%(ext)s")
         if (height != null) request.addOption("-f", videoFormat(height)).addOption("--merge-output-format", "mp4").addOption("--remux-video", "mp4")
-        else if (fileKind(quality) == "m4a") request.addOption("-f", ORIGINAL_FORMAT).addOption("-x").addOption("--audio-format", "m4a")
+        else if (fileKind(quality) == "m4a") request.addOption("-f", soundFormat(quality)).addOption("-x").addOption("--audio-format", "m4a")
         else {
             request.addOption("-f", "bestaudio/best[height<=480]/best").addOption("-x").addOption("--audio-format", "mp3").addOption("--audio-quality", "${quality}K")
             if (evenOut(ctx)) request.addOption("--postprocessor-args", MP3_LOUDNESS)
         }
         if (cancelled()) throw CancellationException()
         onProgress(-1f, if (source.startsWith("ytsearch")) tr("正在找音源…", "Finding a source…") else tr("开始…", "Starting…"))
-        YoutubeDL.getInstance().execute(request, processId(jobId)) { progress, _, line ->
+        YtDlp.run(request, processId(jobId)) { progress, line ->
             when {
                 cancelled() -> kill(jobId)
                 "[ExtractAudio]" in line -> onProgress(-1f, if (fileKind(quality) == "mp3") tr("转成 MP3…", "Converting to MP3…") else tr("整理音频…", "Packing the sound…"))

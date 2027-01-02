@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Context
 import android.os.Bundle
 import android.util.Log
+import com.wshuai.liyue.player.LibraryWork
 import com.wshuai.liyue.player.LocalLibrary
 import com.wshuai.liyue.player.LocalTrack
 import com.wshuai.liyue.player.PlayEvent
@@ -13,6 +14,8 @@ import com.wshuai.liyue.player.PlayerConnection
 import com.wshuai.liyue.player.PlayerState
 import com.wshuai.liyue.player.SongId
 import com.wshuai.liyue.player.StreamItem
+import com.wshuai.liyue.player.StreamResolver
+import com.wshuai.liyue.player.isYouTube
 import com.wshuai.liyue.player.libraryKey
 import com.wshuai.liyue.player.libraryKeys
 import com.wshuai.liyue.player.sameSong
@@ -30,7 +33,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -143,6 +149,25 @@ internal fun radioPages(json: String): List<MusicPage> {
     return (0 until rows.length()).mapNotNull { i ->
         rows.optJSONObject(i)?.let { mediaPage(it.optString("title"), it.optString("url")) }
     }.distinctBy { it.identity }.sortedBy { looksEpisode(it.title) }
+}
+
+/**
+ * Up to [count] of [picks], in their order. While YouTube refuses this network only songs the other source has can
+ * be heard, so they are looked up before they are queued: the listener would otherwise wait through the others.
+ */
+internal suspend fun playable(picks: List<MusicPage>, count: Int): List<MusicPage> {
+    if (!SecondSource.refusing() && !SecondSource.unsure()) return picks.take(count)
+    val found = mutableListOf<MusicPage>()
+    for (some in picks.chunked(count)) {
+        found += coroutineScope {
+            some.map { p -> async(Dispatchers.IO) { p.takeIf { !isYouTube(p.link) || SecondSource.has(p.link, p.title) } } }.awaitAll().filterNotNull()
+        }
+        if (found.size >= count) break
+    }
+    Log.i("LiyueStream", "${found.size} of ${picks.size} picks can be played")
+    picks.firstOrNull { isYouTube(it.link) }?.let { StreamResolver.tryAgain(it.link) }
+    // With nothing found it is left to YouTube, which may have changed its mind.
+    return found.take(count).ifEmpty { picks.take(count) }
 }
 
 /** The radio's own songs still to come after position [index] of the queue. */
@@ -300,13 +325,13 @@ object ListenRadio {
      * was heard before, one more search is made. [onNone] is called if there is nothing to play.
      */
     internal fun offer(
-        ticket: Long, ctx: Context, rows: List<MusicPage>, onPhone: Set<String>, library: List<SongId>,
+        ticket: Long, ctx: Context, rows: List<MusicPage>, onPhone: Set<String>, library: List<LocalTrack>,
         quality: String, onNone: () -> Unit,
     ) {
         if (ticket != this.ticket) return
         val app = ctx.applicationContext
         begin(app, quality, onNone) {
-            val picks = withContext(Dispatchers.IO) { choose(rows, onPhone, library, RadioStore.load(app)) }
+            val picks = withContext(Dispatchers.IO) { choose(rows, onPhone, LibraryWork.songs(library), RadioStore.load(app)) }
             if (picks.isEmpty() && rows.isNotEmpty()) nextBatch(app) else picks
         }
     }
@@ -561,8 +586,8 @@ object ListenRadio {
         seed
     }
 
-    private fun choose(rows: List<MusicPage>, onPhone: Set<String>, library: List<SongId>, memory: RadioMemory) =
-        freshPicks(rows, onPhone, library, memory).take(10).shuffled().take(BATCH)
+    private suspend fun choose(rows: List<MusicPage>, onPhone: Set<String>, library: List<SongId>, memory: RadioMemory) =
+        playable(freshPicks(rows, onPhone, library, memory).take(10).shuffled(), BATCH)
 
     /** New songs for the next phrase; empty when nothing was found or the search failed. */
     private suspend fun nextBatch(app: Context): List<MusicPage> = withContext(Dispatchers.IO) {

@@ -143,7 +143,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.ui.platform.LocalContext
 
 private val QUALITIES get() = listOf(
-    com.wshuai.liyue.ORIGINAL to tr("原始音质 M4A · 推荐，不转码，每首约 4 MB", "Original sound, M4A · recommended, not converted, about 4 MB per song"),
+    com.wshuai.liyue.ORIGINAL to tr("原始音质 M4A · 推荐，不转码，每首 4–6 MB", "Original sound, M4A · recommended, not converted, 4 to 6 MB per song"),
+    com.wshuai.liyue.SMALL to tr("省空间 M4A · 同样不转码，音质略低，每首约 3 MB", "Space saver, M4A · not converted either, slightly lower quality, about 3 MB per song"),
     "320" to tr("MP3 320 kbps · 每首约 10 MB", "MP3 320 kbps · about 10 MB per song"),
     "192" to tr("MP3 192 kbps · 每首约 6 MB", "MP3 192 kbps · about 6 MB per song"),
     "128" to tr("MP3 128 kbps · 每首约 4 MB", "MP3 128 kbps · about 4 MB per song"),

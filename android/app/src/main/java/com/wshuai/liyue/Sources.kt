@@ -1,6 +1,5 @@
 package com.wshuai.liyue
 
-import com.yausername.youtubedl_android.YoutubeDL
 import kotlin.concurrent.read
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -46,8 +45,7 @@ object Sources {
                 .addOption("--flat-playlist")
                 .addOption("-J")
                 .addOption("--no-warnings")
-            val res = engineInUse.read { YoutubeDL.getInstance().execute(req) }
-            return JSONObject(res.out)
+            return JSONObject(engineInUse.read { YtDlp.run(req) })
         } finally {
             work.deleteRecursively()
         }
@@ -262,7 +260,7 @@ object Sources {
         return null
     }
 
-    private fun clean(s: String) = s.replace(' ', ' ').replace(Regex("\\s+"), " ").trim()
+    private fun clean(s: String) = s.replace(' ', ' ').replace(com.wshuai.liyue.player.SPACES, " ").trim()
 }
 
 /** optString that returns "" instead of "null" for JSON null. */

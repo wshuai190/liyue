@@ -3,7 +3,7 @@ name: Desktop
 on:
   push:
     branches: [main, desktop]
-    paths: ["desktop/**", "android/app/src/main/java/**", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "engine/box.gradle.kts", "android/app/src/main/java/**", ".github/workflows/desktop.yml"]
   workflow_dispatch:
 
 permissions:

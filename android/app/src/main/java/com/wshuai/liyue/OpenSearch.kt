@@ -213,6 +213,7 @@ internal fun looksCommercial(creator: String, titles: List<String>, songs: List<
 }
 
 private val bracketed = Regex("[\\[(（【][^\\])）】]{0,80}[\\])）】]")
+private val wordBreaks = Regex("[\\s\\-–—_:：|/]+")
 private val numeric = Regex("^[\\p{N}\\p{P}]+$")
 
 /** Catalogue search text for an item: creator and title without tags such as [192kHz] or disc numbers. */
@@ -220,7 +221,7 @@ internal fun catalogTerm(creator: String, title: String): String {
     val who = creator.trim()
     var name = title.replace(bracketed, " ")
     if (who.isNotEmpty()) name = name.replace(who, " ", ignoreCase = true)
-    val words = name.split(Regex("[\\s\\-–—_:：|/]+")).filter { it.isNotBlank() && !numeric.matches(it) }
+    val words = name.split(wordBreaks).filter { it.isNotBlank() && !numeric.matches(it) }
     return (who + " " + words.joinToString(" ")).trim().take(100)
 }
 

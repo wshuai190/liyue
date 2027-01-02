@@ -126,6 +126,10 @@ class DesktopTest {
         val odd = "https://x.mcdn.bilivideo.cn:4483/b.m4s"
         val abroad = "https://upos-hz-mirrorakam.akamaized.net/b.m4s"
         assertEquals(listOf(good, abroad, odd), SecondSource.parseSounds(answer(row(67, "https://upos-sz-mirror.bilivideo.com/a.m4s"), row(255, odd, "\"$abroad\",\"$good\""), row(900, "https://a/c.m4s", codec = "fLaC"))))
+        val three = answer(row(66_000, "https://a.example/66"), row(222_000, "https://a.example/222"), row(114_000, "https://a.example/114"))
+        assertEquals(listOf("https://a.example/222"), SecondSource.parseSounds(three))
+        assertEquals("the best up to a limit", listOf("https://a.example/114"), SecondSource.parseSounds(three, 135))
+        assertEquals("or the smallest", listOf("https://a.example/66"), SecondSource.parseSounds(three, 50))
         assertEquals(emptyList<String>(), SecondSource.parseSounds("""{"code":-404,"message":"gone"}"""))
         assertEquals(emptyList<String>(), SecondSource.parseSounds(answer(row(1, "http://plain.example/a.m4s"))))
         assertEquals("other sites are left to yt-dlp", emptyList<String>(), SecondSource.sounds("https://www.youtube.com/watch?v=abcdefghijk"))
@@ -211,6 +215,61 @@ class DesktopTest {
         }
     }
 
+    /** While YouTube refuses, the radio must not queue songs that cannot be heard. */
+    @Test fun theRadioQueuesWhatCanBeHeard() {
+        fun page(n: Int) = mediaPage("歌手$n《歌曲$n》MV", "https://www.youtube.com/watch?v=radiosong%02d".format(n))!!
+        val picks = (1..8).map(::page) + mediaPage("歌手9《歌曲9》MV", "https://www.bilibili.com/video/BV1xx411c7mD")!!
+        fun links(list: List<MusicPage>) = list.map { it.title.filter(Char::isDigit).take(1).toInt() }
+        fun playable(picks: List<MusicPage>) = kotlinx.coroutines.runBlocking { links(playable(picks, 4)) }
+        val before = SecondSource.searcher
+        var asked = 0
+        SecondSource.searcher = { words ->
+            synchronized(this) { asked++ }
+            val n = words.filter(Char::isDigit).take(1)
+            if (n.toInt() % 2 == 1) listOf(SecondSource.Candidate("歌手$n 歌曲$n 官方MV", "x", 200, "https://www.bilibili.com/video/BV1xx411c7m$n")) else emptyList()
+        }
+        try {
+            SecondSource.welcome()
+            assertEquals("YouTube works: nothing is looked up", listOf(1, 2, 3, 4), playable(picks))
+            assertEquals(0, asked)
+            assertTrue(SecondSource.refused(java.io.IOException("Sign in to confirm you're not a bot")))
+            assertEquals("in their order, without those found nowhere", listOf(1, 3, 5, 7), playable(picks))
+            assertEquals("the last four were asked for as well, each once", 8, asked)
+            assertEquals("a page of the other source itself needs no look-up", listOf(9), playable(picks.takeLast(1)))
+            assertEquals("nothing found: left to YouTube", listOf(2, 4), playable(listOf(picks[1], picks[3])))
+            SecondSource.searcher = { throw java.io.IOException("connection lost") }
+            assertEquals("no answer is no reason to wait", listOf(6), playable(listOf(page(6))))
+        } finally {
+            SecondSource.searcher = before
+            SecondSource.welcome()
+        }
+    }
+
+    @Test fun showsAreReadFromTitles() {
+        assertEquals("甲剧", com.wshuai.liyue.player.workOf("《歌名》 歌手 电视剧《甲剧》 插曲"))
+        assertEquals("甲剧", com.wshuai.liyue.player.workOf("《歌名》（《甲剧》 的主题曲）"))
+        assertEquals("the first one that names a show", "甲剧", com.wshuai.liyue.player.workOf("《甲剧》主题曲 游戏《乙剧》"))
+        assertEquals("the same name twice", "甲剧", com.wshuai.liyue.player.workOf("《甲剧》好听 《甲剧》片尾曲"))
+        assertNull(com.wshuai.liyue.player.workOf("《歌名》 歌手"))
+        assertNull(com.wshuai.liyue.player.workOf("电视剧 歌手《歌名》"))
+        assertNull(com.wshuai.liyue.player.workOf("没有书名号"))
+    }
+
+    @Test fun workOnTheLibraryIsDoneOnce() = kotlinx.coroutines.runBlocking {
+        val one = emptyList<com.wshuai.liyue.player.LocalTrack>().toMutableList()
+        val other = emptyList<com.wshuai.liyue.player.LocalTrack>().toMutableList()
+        var ran = 0
+        val work = com.wshuai.liyue.player.LibraryWork
+        assertNull(work.ready<String>(one, "a"))
+        repeat(2) { assertEquals("a", work.get(one, "a") { ran++; "a" }) }
+        assertEquals("a", work.ready<String>(one, "a"))
+        assertEquals(1, ran)
+        assertNull("another library, even one that is equal", work.ready<String>(other, "a"))
+        assertEquals("b", work.get(other, "a") { ran++; "b" })
+        assertEquals(2, ran)
+        assertEquals("a", work.get(one, "a") { ran++; "a" })
+    }
+
     @Test fun theChartIsAskedForAgainAfterALostConnection() {
         val before = Charts.source
         val file = File(App.instance.cacheDir, "chart_tw.json").apply { delete() }
@@ -288,8 +347,38 @@ class DesktopTest {
 
     @Test fun readsChecksums() {
         val sums = "aa  yt-dlp\nbb  yt-dlp_macos.zip\ncc  yt-dlp_macos\n"
-        assertEquals("bb", Engine.checksum(sums, "yt-dlp_macos.zip"))
-        assertNull(Engine.checksum(sums, "yt-dlp.exe"))
+        assertEquals("bb", EngineRelease.checksum(sums, "yt-dlp_macos.zip"))
+        assertNull(EngineRelease.checksum(sums, "yt-dlp.exe"))
+    }
+
+    /** What engine/box.gradle.kts writes, read as both apps do on their first start. */
+    @Test fun theEngineFileIsUnpacked() {
+        fun box(vararg files: Triple<String, String, ByteArray?>): ByteArray = java.io.ByteArrayOutputStream().also { bytes ->
+            java.io.DataOutputStream(org.tukaani.xz.XZOutputStream(bytes, org.tukaani.xz.LZMA2Options(1))).use { out ->
+                files.forEach { (path, link, content) -> out.writeUTF(path); out.writeUTF(link); content?.let { out.writeInt(it.size); out.write(it) } }
+                out.writeUTF("")
+            }
+        }.toByteArray()
+        val dir = Files.createTempDirectory("box").toFile()
+        try {
+            val large = ByteArray(200_000) { (it * 31 % 251).toByte() }
+            val packed = box(Triple("a/b.txt", "", "hello".toByteArray()), Triple("a/empty", "", ByteArray(0)), Triple("large", "", large))
+            EngineBox.unpack(packed.inputStream(), File(dir, "one"))
+            assertEquals("hello", File(dir, "one/a/b.txt").readText())
+            assertEquals(0, File(dir, "one/a/empty").length())
+            assertArrayEquals(large, File(dir, "one/large").readBytes())
+            if (Engine.os != Engine.Os.WINDOWS) {
+                EngineBox.unpack(box(Triple("lib.so.1", "", "x".toByteArray()), Triple("lib.so", "lib.so.1", null)).inputStream(), File(dir, "two"))
+                assertEquals("x", File(dir, "two/lib.so").readText())
+                assertTrue(Files.isSymbolicLink(File(dir, "two/lib.so").toPath()))
+            }
+            assertThrows("cut off", java.io.IOException::class.java) { EngineBox.unpack(packed.copyOf(packed.size / 2).inputStream(), File(dir, "three")) }
+            val damaged = packed.copyOf().also { it[it.size / 2] = (it[it.size / 2] + 1).toByte() }
+            assertThrows("damaged", java.io.IOException::class.java) { EngineBox.unpack(damaged.inputStream(), File(dir, "four")) }
+            assertThrows("outside", java.io.IOException::class.java) { EngineBox.unpack(box(Triple("../x", "", ByteArray(1))).inputStream(), File(dir, "five")) }
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test fun unzipRefusesToLeaveItsFolder() {

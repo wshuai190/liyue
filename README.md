@@ -133,7 +133,7 @@ Liyue works without any setup. Everything here is optional and found in Settings
 | Setting | Default | Notes |
 |---|---|---|
 | Language | System | English or Chinese |
-| Audio format (Android, desktop) | Original, M4A | Or MP3 at 128 to 320 kbps, for devices that cannot play M4A |
+| Audio format (Android, desktop) | Original, M4A | Space saver: M4A at about half the size. Or MP3 at 128 to 320 kbps, for devices that cannot play M4A |
 | MP4 video (Android, desktop) | 1080p | Up to 4K, when the source offers it |
 | Music folder (desktop) | `Music/Liyue` | Any music you put there joins the library |
 | Even out loudness | Off | EBU R128 normalisation while downloading |

@@ -8,16 +8,16 @@ plugins {
     id("org.jetbrains.compose") version "1.10.3"
 }
 
-val appVersion = "1.2.1"
+val appVersion = "1.2.2"
 
 // ---- Code shared with the Android app: these files are compiled from its source folder as they are. ----
 val androidSources = "../android/app/src/main/java"
 val sharedFiles = listOf(
-    "BulkDownload", "Backup", "Catalog", "Charts", "CleanTags", "DirectDownload", "DiscoveryLinks", "DownloadQueue", "DownloadStore", "EngineRun", "Http",
+    "BulkDownload", "Backup", "Catalog", "Charts", "CleanTags", "DirectDownload", "DiscoveryLinks", "DownloadQueue", "DownloadStore", "EngineBox", "EngineRelease", "EngineRun", "Http",
     "I18n", "Keenable", "MainViewModel", "MediaError", "Model", "OpenSearch", "OpenTransfer", "RadioHistory", "Recommend",
-    "SearchHistory", "SearchOrder", "SecondSource", "Sources", "VideoQuality", "YouTubeCookies", "ai/AiEngine", "ai/AiFeatures",
+    "SearchHistory", "SearchOrder", "SecondSource", "Sources", "VideoQuality", "YouTubeCookies", "YtDlp", "ai/AiEngine", "ai/AiFeatures",
     "player/Browse", "player/Categories", "player/Favourites", "player/Format", "player/Hanzi", "player/LakeTime",
-    "player/LibraryFilter", "player/LibrarySort", "player/Lyrics", "player/Mix", "player/PlayStats",
+    "player/LibraryFilter", "player/LibrarySort", "player/LibraryWork", "player/Lyrics", "player/Mix", "player/PlayStats",
     "player/PlaybackFailureGuard", "player/PlayerPrefs", "player/Playlists", "player/SmartLists", "player/SongIdentity",
     "player/StatsSummary", "player/StreamResolver", "player/TagText", "player/Works",
 )
@@ -107,6 +107,7 @@ dependencies {
     runtimeOnly(files(slimIcons))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("org.tukaani:xz:1.13")
     implementation("com.mpatric:mp3agic:0.9.1")
     implementation("org.json:json:20240303")
     // Media keys and the system's player panel: native calls on macOS and Windows, D-Bus on Linux.
@@ -199,11 +200,22 @@ val fetchEngine by tasks.registering {
 }
 // Shipped as one archive that the app unpacks on its first start: installers neither keep the
 // permission to run on every system nor can they sign the programs inside.
-val packEngine by tasks.registering(Zip::class) {
+apply(from = "../engine/box.gradle.kts")
+val packEngine by tasks.registering {
     dependsOn(fetchEngine)
-    from(layout.projectDirectory.dir("engine/unpacked"), layout.projectDirectory.file("THIRD_PARTY.md"))
-    archiveFileName = "engine.zip"
-    destinationDirectory = layout.projectDirectory.dir("engine/packed/common")
+    val unpacked = layout.projectDirectory.dir("engine/unpacked").asFile
+    val licences = layout.projectDirectory.file("THIRD_PARTY.md").asFile
+    val packed = layout.projectDirectory.dir("engine/packed/common").asFile
+    @Suppress("UNCHECKED_CAST")
+    val packBox = project.extra["packBox"] as (Map<String, Any>, File, Boolean) -> Unit
+    inputs.dir(unpacked)
+    inputs.files(licences, "../engine/box.gradle.kts")
+    outputs.dir(packed)
+    doLast {
+        val files = unpacked.walk().filter { it.isFile }.associateTo(LinkedHashMap<String, Any>()) { it.relativeTo(unpacked).invariantSeparatorsPath to it.readBytes() }
+        files[licences.name] = licences.readBytes()
+        packBox(files, packed, platform.endsWith("arm64"))
+    }
 }
 tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(packEngine) }
 
@@ -228,6 +240,8 @@ tasks.test {
     systemProperty("liyue.silent", (!providers.gradleProperty("speakers").isPresent).toString())
     systemProperty("liyue.online", providers.gradleProperty("online").isPresent.toString())
     systemProperty("liyue.query", providers.gradleProperty("online").getOrElse(""))
+    // -Pspeed measures every click with a large library, on the same Java settings as the installed app.
+    if (providers.gradleProperty("speed").isPresent) { systemProperty("liyue.speed", "true"); jvmArgs("-Xmx384m", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1") }
     systemProperty("java.awt.headless", "true")
     // Tests expect Chinese texts unless they choose a language themselves.
     systemProperty("user.language", "zh")

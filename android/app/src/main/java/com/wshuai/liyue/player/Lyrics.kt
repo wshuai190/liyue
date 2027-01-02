@@ -31,6 +31,7 @@ data class LyricLine(val timeMs: Long, val text: String, val translation: String
 
 private val stamp = Regex("\\[(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?]")
 private val wordStamp = Regex("<\\d{1,3}:\\d{1,2}(?:[.:]\\d{1,3})?>")
+private val manyBlanks = Regex(" {2,}")
 private val offsetTag = Regex("(?im)^\\s*\\[offset:\\s*([+-]?\\d{1,6})\\s*]")
 
 /**
@@ -45,7 +46,7 @@ internal fun parseLrc(raw: String): List<LyricLine> {
     for (line in raw.removePrefix("\uFEFF").lineSequence()) {
         val stamps = stamp.findAll(line).toList()
         var text = line.replace(stamp, "")
-        if (wordStamp.containsMatchIn(text)) text = text.replace(wordStamp, "").replace(Regex(" {2,}"), " ")
+        if (wordStamp.containsMatchIn(text)) text = text.replace(wordStamp, "").replace(manyBlanks, " ")
         text = text.trim()
         if (stamps.isEmpty()) {
             if (text.isNotEmpty() && !text.startsWith("[")) plain += LyricLine(-1, text)
@@ -202,14 +203,14 @@ internal fun lyricQuery(title: String, artist: String): Pair<String, String> {
             if (singer.isNotEmpty()) t = t.replace(singer, " ")
             if (work != null) t = t.replace(work, " ")
             t = t.replace(styleWords, " ").replace(hashTags, " ")
-            val parts = t.split(Regex("\\s[-–—]+\\s|[-–—]{2,}|[|｜/]")).map { it.replace(edges, "") }.filter { it.isNotBlank() }
+            val parts = t.split(segments).map { it.replace(edges, "") }.filter { it.isNotBlank() }
             // "X - Y" with a singer this app does not know: X is the singer and Y the song, unless
             // the file's artist tag says it is the other way round. Taking X as the song would
             // make every track by that singer look like the same song.
-            val dashed = Regex("^(.{1,40}?)\\s[-–—]+\\s(.{1,60})$").find(t.trim())
+            val dashed = singerDashSong.find(t.trim())
             val plain = if (singer.isEmpty() && dashed != null && parts.size >= 2) {
-                val tag = localSearchKey(artist).replace(Regex("[\\s\\p{P}\\p{S}]+"), "")
-                fun flat(x: String) = x.replace(Regex("[\\s\\p{P}\\p{S}]+"), "")
+                val tag = localSearchKey(artist).replace(SEPARATORS, "")
+                fun flat(x: String) = x.replace(SEPARATORS, "")
                 val swapped = tag.length >= 2 && flat(parts[1]).let { it == tag || it in tag || tag in it } &&
                     !flat(parts[0]).let { it == tag || it in tag || tag in it }
                 singer = (if (swapped) parts[1] else parts[0]).take(30)
@@ -221,7 +222,7 @@ internal fun lyricQuery(title: String, artist: String): Pair<String, String> {
             }
             when {
                 // A Chinese name inside an otherwise English title ("… Opening Theme 天外的天 The Sky …").
-                han.containsMatchIn(plain) && Regex("[a-z]{3,}").containsMatchIn(plain) ->
+                han.containsMatchIn(plain) && latinWord.containsMatchIn(plain) ->
                     hanRun.findAll(plain).map { it.value }.firstOrNull(::usable) ?: plain
                 han.containsMatchIn(plain) -> plain
                 // A Chinese name in round brackets after a romanised title, e.g. "Qing Tian (晴天)".
@@ -241,6 +242,10 @@ internal fun lyricQuery(title: String, artist: String): Pair<String, String> {
     return song to singer
 }
 
+private val segments = Regex("\\s[-–—]+\\s|[-–—]{2,}|[|｜/]")
+private val singerDashSong = Regex("^(.{1,40}?)\\s[-–—]+\\s(.{1,60})$")
+private val latinWord = Regex("[a-z]{3,}")
+private val clauseEnd = Regex("[。，,！!？?｜|丨•·】」』\\])）]")
 private val cleanTitle = Regex("[^《》【】\\[\\]()（）|｜#/]{1,30}")
 private val showAfter = Regex("^\\s*(的)?(情感|电视剧|影视剧|动画|电影|网剧)?(主题曲|片尾曲|片头曲|插曲|推广曲|原声|ost)")
 private val showBefore = Regex("(电视剧|电影|动画|动漫|国漫|网剧|影视剧|游戏)\\s*$")
@@ -258,7 +263,7 @@ private fun guessSinger(key: String, song: String, work: String?): String? {
         !styleWords.containsMatchIn(n) && !noise.containsMatchIn(n)
     val at = titled.findAll(key).firstOrNull { chinesePart(it.groupValues[1]) == song }
     if (at != null) {
-        val before = key.substring(0, at.range.first).split(Regex("[。，,！!？?｜|丨•·】」』\\])）]")).last()
+        val before = key.substring(0, at.range.first).split(clauseEnd).last()
         before.replace(notHan, "").takeIf(::ok)?.let { return it }
     }
     return corner.findAll(key).map { it.groupValues[1].replace(notHan, "") }.firstOrNull(::ok)
@@ -651,5 +656,6 @@ internal fun pickNetease(rows: List<NeteaseHit>, song: String, singer: String, d
 }
 
 /** A catalogue name without its bracketed suffix, spaces or punctuation: "讓酒 (電視劇…插曲)" -> "让酒". */
-internal fun flatName(s: String) = localSearchKey(s).replace(Regex("[(（\\[【].*$"), "").replace(Regex("[\\s\\p{P}\\p{S}]+"), "")
+private val suffix = Regex("[(（\\[【].*$")
+internal fun flatName(s: String) = localSearchKey(s).replace(suffix, "").replace(SEPARATORS, "")
 private fun sameName(name: String, want: String) = want.isNotEmpty() && name == want

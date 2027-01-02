@@ -2,11 +2,8 @@ package com.wshuai.liyue
 
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
-import okhttp3.Request
-import org.json.JSONObject
 
 /**
  * The programs that fetch and decode audio: yt-dlp, FFmpeg and QuickJS (which yt-dlp needs for
@@ -20,13 +17,13 @@ internal object Engine {
     /** The folder with the programs. Installed apps carry them in one archive, unpacked on the first start. */
     private val bundled: File by lazy {
         val dir = File(System.getProperty("compose.application.resources.dir") ?: error(tr("找不到播放引擎", "The playback engine is missing")))
-        val archive = File(dir, "engine.zip")
-        if (!archive.isFile) return@lazy dir
-        val target = File(App.instance.filesDir, "engine-${App.version}-${archive.length()}")
+        val packed = dir.listFiles()?.firstOrNull { it.extension == "xz" } ?: return@lazy dir
+        val target = File(App.instance.filesDir, "engine-${packed.nameWithoutExtension}")
         if (!target.isDirectory) {
             App.instance.filesDir.listFiles().orEmpty().filter { it.name.startsWith("engine-") }.forEach { it.deleteRecursively() }
             val temp = File(App.instance.filesDir, "engine-new").apply { deleteRecursively() }
-            unzip(archive, temp)
+            EngineBox.unpack(packed.inputStream(), temp)
+            temp.walk().filter { it.isFile }.forEach { it.setExecutable(true) }
             if (!temp.renameTo(target)) throw IOException("could not unpack the engine")
         }
         target
@@ -45,6 +42,9 @@ internal object Engine {
         return process(listOf(ytDlpFile().path, "--ignore-config", "--ffmpeg-location", ffmpegDir.path,
             "--js-runtimes", "quickjs:${qjs.path}") + arguments)
     }
+
+    /** yt-dlp starts FFmpeg itself; both have to go. */
+    fun end(process: Process) { process.descendants().forEach { it.destroyForcibly() }; process.destroyForcibly() }
 
     fun ffmpeg(arguments: List<String>) = process(listOf(File(ffmpegDir, "ffmpeg$exe").path, "-hide_banner", "-nostdin") + arguments)
     fun ffprobe(arguments: List<String>) = process(listOf(File(ffmpegDir, "ffprobe$exe").path, "-hide_banner") + arguments)
@@ -66,28 +66,15 @@ internal object Engine {
 
     // ------------------------------------------------------------------ update
 
-    private val http = Http.base.newBuilder().callTimeout(10, TimeUnit.MINUTES).build()
-    private const val LATEST = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
     private val asset = when (os) { Os.MAC -> "yt-dlp_macos.zip"; Os.WINDOWS -> "yt-dlp_win.zip"; Os.LINUX -> "yt-dlp_linux.zip" }
-
-    private fun <T> get(url: String, read: (java.io.InputStream) -> T): T =
-        http.newCall(Request.Builder().url(url).build()).execute().use {
-            if (!it.isSuccessful) throw IOException("HTTP ${it.code}")
-            read(it.body!!.byteStream())
-        }
 
     /** Installs the official release when it is newer than [current]; returns its version, or null when there is none. */
     fun update(current: String): String? {
-        val tag = JSONObject(get(LATEST) { it.reader().readText() }).getString("tag_name")
-        if (!tag.matches(Regex("""\d{4}\.\d{2}\.\d{2}(\.\d+)?""")) || tag <= current) return null
-        val base = "https://github.com/yt-dlp/yt-dlp/releases/download/$tag"
-        val expected = checksum(get("$base/SHA2-256SUMS") { it.reader().readText() }, asset) ?: throw IOException("no checksum for $asset")
+        val tag = EngineRelease.newer(current) ?: return null
         val fresh = File(App.instance.filesDir, "yt-dlp-$tag")
         val zip = File(App.instance.cacheDir, asset)
         try {
-            get("$base/$asset") { input -> zip.outputStream().use { input.copyTo(it) } }
-            val actual = MessageDigest.getInstance("SHA-256").digest(zip.readBytes()).joinToString("") { "%02x".format(it) }
-            if (actual != expected) throw IOException("checksum mismatch")
+            EngineRelease.fetch(tag, asset, zip)
             fresh.deleteRecursively()
             unzip(zip, fresh)
             val file = program(fresh) ?: throw IOException("no program in $asset")
@@ -108,10 +95,6 @@ internal object Engine {
             fresh.deleteRecursively()
         }
     }
-
-    /** The hash of [name] in a `SHA2-256SUMS` file. */
-    internal fun checksum(sums: String, name: String): String? =
-        sums.lineSequence().map { it.trim().split(Regex("\\s+")) }.firstOrNull { it.size == 2 && it[1] == name }?.get(0)
 
     internal fun unzip(zip: File, into: File) {
         val root = into.canonicalFile

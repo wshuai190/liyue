@@ -6,14 +6,14 @@ package com.wshuai.liyue.player
  */
 data class SongId(val song: String, val singer: String, val work: String?, val full: String = "", val variant: String? = null)
 
-private val filler = Regex("[\\s\\p{P}\\p{S}]+")
-private fun squash(s: String) = localSearchKey(s).replace(filler, "")
+private val otherVersions = setOf("现场", "伴奏", "翻唱", "改编", "合集")
+private fun squash(s: String) = localSearchKey(s).replace(SEPARATORS, "")
 
 /** Identity of a track from its (often messy, video-style) title and artist tag. */
 internal fun songIdOf(title: String, artist: String): SongId {
     val (song, singer) = lyricQuery(title, artist)
     // Lyric videos and MVs are the song itself; live, backing, cover and reworked cuts are not.
-    val variant = com.wshuai.liyue.versionHint(title)?.takeIf { it in setOf("现场", "伴奏", "翻唱", "改编", "合集") }
+    val variant = com.wshuai.liyue.versionHint(title)?.takeIf { it in otherVersions }
     return SongId(squash(song), squash(singer), workOf(title), squash(title), variant)
 }
 
@@ -28,8 +28,9 @@ private fun sameSinger(a: String, b: String) = a == b || (a.length >= 2 && a in 
  *   both belong to the same show;
  * - a known song's name inside the candidate's title together with its singer or its show.
  */
-internal fun sameSong(title: String, artist: String, known: Collection<SongId>): Boolean {
-    val cand = songIdOf(title, artist)
+internal fun sameSong(title: String, artist: String, known: Collection<SongId>): Boolean = sameSong(songIdOf(title, artist), title, artist, known)
+
+private fun sameSong(cand: SongId, title: String, artist: String, known: Collection<SongId>): Boolean {
     var text = squash("$title $artist")
     cand.work?.let { text = text.replace(squash(it), " ") }
     return known.any { k ->
@@ -54,7 +55,8 @@ internal fun duplicateIndexes(items: List<Triple<String, String, Long>>): Set<In
     val extra = linkedSetOf<Int>()
     for (i in items.indices.sortedByDescending { items[it].third }) {
         val (title, artist, _) = items[i]
-        if (sameSong(title, artist, kept)) extra += i else kept += songIdOf(title, artist)
+        val id = songIdOf(title, artist)
+        if (sameSong(id, title, artist, kept)) extra += i else kept += id
     }
     return extra
 }
