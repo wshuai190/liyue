@@ -6,7 +6,10 @@ import Foundation
 enum SoundCloud {
     /// One sound of a song, and where to ask for its current address.
     struct Sound: Equatable { let ask: URL; let kbps: Int; let mp3: Bool }
-    struct Song { let title, artist, uploader: String; let seconds: Int; let page: String; let sounds: [Sound]; let pass: String }
+    struct Song {
+        let number: Int, title, artist, uploader: String, seconds: Int, page: String, picture: URL?, sounds: [Sound], pass: String
+        var track: Track { Track(id: "sc~\(number)", title: title, artist: artist.isEmpty ? uploader : artist, seconds: seconds, picture: picture, link: URL(string: page)) }
+    }
 
     private static let site = "https://soundcloud.com/", api = "https://api-v2.soundcloud.com/"
     private static let headers = ["User-Agent": SecondSource.headers["User-Agent"]!]
@@ -80,6 +83,12 @@ enum SoundCloud {
         try read(try await ask(URL(string: api + "search/tracks")!, ["q": words, "limit": "\(most)"]))
     }
 
+    /// The song of a track found there; nil when it cannot be heard in full any more.
+    static func song(_ track: Track) async throws -> Song? {
+        guard let number = Int(track.id.dropFirst(3)) else { return nil }
+        return try read(try await ask(URL(string: api + "tracks/\(number)")!, [:])).first
+    }
+
     static func read(_ data: Data) throws -> [Song] {
         guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { throw LiyueError("unreadable answer") }
         return ((root["collection"] as? [[String: Any]]) ?? [root]).compactMap(song)
@@ -102,9 +111,12 @@ enum SoundCloud {
             return Sound(ask: ask, kbps: Rx("(\\d+)k").first(in: preset).flatMap { Int($0.groups[1]) } ?? 128, mp3: mp3)
         }.sorted { ($0.mp3 ? 1 : 0, -$0.kbps) < ($1.mp3 ? 1 : 0, -$1.kbps) }
         guard !sounds.isEmpty else { return nil }
-        return Song(title: title, artist: ((o["publisher_metadata"] as? [String: Any])?["artist"] as? String ?? "").trimmed,
+        // A list of parts can only be saved when it holds AAC.
+        guard sounds.contains(where: { !$0.mp3 }), number("id") > 0 else { return nil }
+        let picture = (o["artwork_url"] as? String).flatMap { URL(string: $0.replacingOccurrences(of: "-large.", with: "-t500x500.")) }
+        return Song(number: number("id"), title: title, artist: ((o["publisher_metadata"] as? [String: Any])?["artist"] as? String ?? "").trimmed,
                     uploader: ((o["user"] as? [String: Any])?["username"] as? String ?? "").trimmed,
-                    seconds: length / 1000, page: page, sounds: sounds, pass: o["track_authorization"] as? String ?? "")
+                    seconds: length / 1000, page: page, picture: picture?.scheme == "https" ? picture : nil, sounds: sounds, pass: o["track_authorization"] as? String ?? "")
     }
 
     // MARK: Parts

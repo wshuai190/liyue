@@ -231,8 +231,9 @@ public func sameSong(title: String, artist: String, known: [SongID]) -> Bool {
 private let wordBreaks = Rx("[\\s\\p{P}]+")
 private func normal(_ s: String) -> String { wordBreaks.replacing(in: searchKey(s), with: " ").trimmed }
 
-/// Search results with the likely songs first: matching words up, episodes, covers and long videos down.
-public func ranked(_ tracks: [Track], for query: String) -> [Track] {
+/// Search results with the likely songs first: matching words up, episodes, covers and long videos down. Of songs that
+/// fit equally well, those `behind` come last.
+public func ranked(_ tracks: [Track], for query: String, behind: (Track) -> Bool = { _ in false }) -> [Track] {
     let q = normal(query), intent = versionOf(query)
     let tokens = q.split(separator: " ").map(String.init).filter { t in !versions.contains { $0.1.matchesAll(t) } }
     func score(_ t: Track) -> Int {
@@ -243,6 +244,7 @@ public func ranked(_ tracks: [Track], for query: String) -> [Track] {
         else if intent != .compilation, t.seconds > 20 * 60 { s -= 15 }
         else if (90...480).contains(t.seconds) { s += 6 }
         if title == q { s += 15 }
+        if behind(t) { s -= 20 }
         if let intent { s += hint == intent ? 25 : 0 }
         else if let hint, hint.isDifferentRecording { s -= 12 }
         else if hint == .lyrics { s -= 5 }

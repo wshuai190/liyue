@@ -43,7 +43,7 @@ struct SearchView: View {
 
     @ViewBuilder private var history: some View {
         if library.searches.isEmpty {
-            EmptyNote(icon: "music.quarternote.3", title: tr("发现音乐", "Find music"), text: tr("输入歌名或歌手，或粘贴 YouTube 链接", "Type a song or artist, or paste a YouTube link"))
+            EmptyNote(icon: "music.quarternote.3", title: tr("发现音乐", "Find music"), text: tr("同时搜索 YouTube、哔哩哔哩和 SoundCloud", "Searches YouTube, Bilibili and SoundCloud together"))
         } else {
             HStack {
                 Text(tr("最近搜索", "Recent searches")).font(.headline); Spacer()

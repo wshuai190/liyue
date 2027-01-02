@@ -36,17 +36,23 @@ public enum Audio {
                 }
             }
             try Task.checkCancellation()
-            if let song = await SecondSource.spare(track) {
-                let raw = work.appendingPathComponent(UUID().uuidString + ".m4a")
-                do {
-                    try await SoundCloud.save(song, to: raw, progress: progress)
-                    try await repack(raw)
-                    try keep(raw)
-                    return true
-                } catch { try Task.checkCancellation() }
+            if !track.onBilibili, let song = await SecondSource.spare(track) {
+                do { try await parts(song); return true } catch { try Task.checkCancellation() }
             }
             try Task.checkCancellation()
             return false
+        }
+        func parts(_ song: SoundCloud.Song) async throws {
+            let raw = work.appendingPathComponent(UUID().uuidString + ".m4a")
+            try await SoundCloud.save(song, to: raw, progress: progress)
+            try await repack(raw)
+            try keep(raw)
+        }
+
+        // Songs picked from the other sites come from there.
+        if track.site != nil {
+            if track.onSoundCloud { if let song = try await SoundCloud.song(track) { try await parts(song); return } } else if try await elsewhere() { return }
+            throw LiyueError(tr("这首歌在\(track.site!)上暂时不能完整播放，换一条结果试试。", "\(track.site!) does not play this song in full at the moment. Try another result."))
         }
 
         // While YouTube refuses this network it is only asked now and then.
