@@ -26,6 +26,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -118,7 +119,9 @@ fun MainScreen(vm: MainViewModel, onOpen: (String) -> Unit, openPlayer: MutableS
             val ground = MaterialTheme.colorScheme.background
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(dock + 20.dp)
                 .background(Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.3f to ground.copy(alpha = 0.9f), 0.5f to ground)))
-            SnackbarHost(desk.messages, Modifier.align(Alignment.BottomCenter).padding(bottom = dock))
+            SnackbarHost(desk.messages, Modifier.align(Alignment.BottomCenter).padding(bottom = dock)) {
+                Snackbar(it, shape = RoundedCornerShape(18.dp), containerColor = Surface3, contentColor = MaterialTheme.colorScheme.onSurface, actionColor = Accent)
+            }
             TabBar(pager, desk::show, Modifier.align(Alignment.BottomCenter).onSizeChanged { tabs = with(density) { it.height.toDp() } })
             MiniPlayer(place, tabs, onExpand = { openPlayer.value = true }) {
                 PlayerConnection.state.value.current?.let { desk.open(menuOf(it, vm.library.value.orEmpty(), Place.PLAYING)) }

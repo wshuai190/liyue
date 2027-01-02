@@ -10,8 +10,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -75,6 +77,7 @@ import com.wshuai.liyue.DownloadItem
 import com.wshuai.liyue.DownloadQueue
 import com.wshuai.liyue.MainViewModel
 import com.wshuai.liyue.SecondSource
+import com.wshuai.liyue.SoundCloud
 import com.wshuai.liyue.Source
 import com.wshuai.liyue.Track
 import com.wshuai.liyue.cleanTagsFor
@@ -100,7 +103,7 @@ import kotlinx.coroutines.launch
 
 /** What can be done with a song, in the order the menu shows it. */
 internal enum class SongAction {
-    PLAY, CANCEL, RETRY, NEXT, QUEUE, DOWNLOAD, VIDEO, PLAYLIST, FAVOURITE, SONG, ARTIST, TAGS, SHARE_FILE, COPY_LINK, SHARE_LINK, PAGE, SELECT, DELETE
+    PLAY, CANCEL, RETRY, NEXT, QUEUE, DOWNLOAD, VIDEO, PLAYLIST, FAVOURITE, SONG, ARTIST, TAGS, SHARE_FILE, COPY_LINK, SHARE_LINK, PAGE, SELECT, REMOVE, DELETE
 }
 
 /** Where the song was pressed: in the queue and in the player it does not have to be queued once more. */
@@ -130,6 +133,7 @@ internal fun actionsFor(
     if (artist) add(SongAction.ARTIST)
     if (page) { add(SongAction.COPY_LINK); add(SongAction.SHARE_LINK); add(SongAction.PAGE) }
     if (selects) add(SongAction.SELECT)
+    if (task != null && !busy) add(SongAction.REMOVE)
 }
 
 /** Something only one list can do with its songs, such as taking them out of a playlist. */
@@ -235,7 +239,7 @@ private fun SongSheet(desk: SongDesk, vm: MainViewModel, song: MenuSong, local: 
     val starred = local != null && local.uri.toString() in stars
     val actions = remember(song, local) {
         actionsFor(local != null, page != null, streams, singer.isNotBlank(), song.place, song.task?.state,
-            plays = song.onPlay != null, selects = song.onSelect != null, video = !open && online != null)
+            plays = song.onPlay != null, selects = song.onSelect != null, video = !open && online != null && !SoundCloud.owns(page.orEmpty()))
     }
     // The next thing opens when this sheet is gone: two of them moving at once look broken.
     fun then(next: () -> Unit) { scope.launch { sheet.hide() }.invokeOnCompletion { close(); next() } }
@@ -281,6 +285,7 @@ private fun SongSheet(desk: SongDesk, vm: MainViewModel, song: MenuSong, local: 
             SongAction.SHARE_LINK -> share(ctx, song.title) { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, page) }
             SongAction.PAGE -> launch(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(page)))
             SongAction.SELECT -> song.onSelect?.invoke()
+            SongAction.REMOVE -> song.task?.let { DownloadQueue.remove(it.jobId) }
             SongAction.DELETE -> if (local != null) desk.delete(listOf(local))
         }
     }
@@ -300,7 +305,7 @@ private fun SongSheet(desk: SongDesk, vm: MainViewModel, song: MenuSong, local: 
             Spacer(Modifier.height(14.dp))
             // The most used ones side by side, the others below each other.
             val first = actions.filter { it in quick }.take(4)
-            if (first.size > 1) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (first.size > 1) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 first.forEach { a -> Tile(iconOf(a, starred), labelOf(a, starred, singer), Modifier.weight(1f)) { run(a) } }
             }
             Spacer(Modifier.height(6.dp))
@@ -332,6 +337,7 @@ private fun iconOf(a: SongAction, starred: Boolean): ImageVector = when (a) {
     SongAction.COPY_LINK -> Icons.Filled.ContentCopy
     SongAction.PAGE -> Icons.Filled.Explore
     SongAction.SELECT -> Icons.Filled.CheckCircle
+    SongAction.REMOVE -> Icons.Filled.Close
     SongAction.DELETE -> Icons.Filled.Delete
 }
 
@@ -353,15 +359,16 @@ private fun labelOf(a: SongAction, starred: Boolean, singer: String): String = w
     SongAction.SHARE_LINK -> tr("分享链接", "Share link")
     SongAction.PAGE -> tr("打开原网页", "Open the page")
     SongAction.SELECT -> tr("多选", "Select several")
+    SongAction.REMOVE -> tr("从任务里去掉", "Remove from the list")
     SongAction.DELETE -> tr("删除", "Delete")
 }
 
-/** A large button of the menu or of the selection bar: an icon over a word. */
+/** A large button of the menu or of the selection bar: an icon over a word. As high as its row, which needs a height. */
 @Composable
 internal fun Tile(icon: ImageVector, label: String, modifier: Modifier, tint: Color = Color.Unspecified, onClick: () -> Unit) {
     val color = if (tint == Color.Unspecified) MaterialTheme.colorScheme.onSurface else tint
     Column(
-        modifier.heightIn(min = 72.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
+        modifier.fillMaxHeight().heightIn(min = 72.dp).clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f))
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 4.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {

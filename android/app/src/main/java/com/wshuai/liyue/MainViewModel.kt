@@ -234,8 +234,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun unselect() { _selected.value = emptySet() }
 
-    fun toggleAll() {
-        val all = _search.value.result?.tracks?.map { it.id }?.toSet() ?: return
+    /** Selects all of [shown], the results that a filter leaves; or none when they all are. */
+    fun toggleAll(shown: List<Track> = _search.value.result?.tracks.orEmpty()) {
+        val all = shown.map { it.id }.toSet()
         _selected.value = if (_selected.value.containsAll(all)) emptySet() else all
     }
 
@@ -244,8 +245,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return if (c != null && _subfolder.value) safeFileName(c) else null
     }
 
+    /** Saves [tracks], with their [picture] where the site has one. */
     fun download(tracks: List<Track>, picture: Boolean = video.value) {
-        DownloadQueue.enqueue(getApplication(), tracks, if (picture) videoQuality(getApplication()) else _quality.value, currentSubfolder())
+        val (films, songs) = tracks.partition { picture && !SoundCloud.owns(it.url.orEmpty()) }
+        DownloadQueue.enqueue(getApplication(), films, videoQuality(getApplication()), currentSubfolder())
+        DownloadQueue.enqueue(getApplication(), songs, _quality.value, currentSubfolder())
     }
 
     fun downloadSelected() {

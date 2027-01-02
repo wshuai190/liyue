@@ -59,7 +59,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,6 +91,7 @@ import com.wshuai.liyue.DownloadQueue
 import com.wshuai.liyue.MainViewModel
 import com.wshuai.liyue.SearchResult
 import com.wshuai.liyue.SecondSource
+import com.wshuai.liyue.SoundCloud
 import com.wshuai.liyue.Source
 import com.wshuai.liyue.Suggestion
 import com.wshuai.liyue.Track
@@ -221,22 +224,30 @@ private fun ColumnScope.Results(vm: MainViewModel, result: SearchResult, local: 
     val downloaded by vm.downloaded.collectAsStateWithLifecycle()
     val video by vm.video.collectAsStateWithLifecycle()
     val playing = rememberPlayingId()
+    val focus = LocalFocusManager.current
     // The state of a row's button is that of the kind of file it would fetch.
     val byTrack = remember(downloads, video) {
-        downloads.filter { (videoHeight(it.quality) != null) == video }.groupBy { it.track.id }.mapValues { it.value.first() }
+        downloads.filter { (videoHeight(it.quality) != null) == video || SoundCloud.owns(it.track.url.orEmpty()) }.groupBy { it.track.id }.mapValues { it.value.first() }
     }
     val selecting = selected.isNotEmpty()
+    val sites = remember(result) { result.tracks.map { it.site }.distinct() }
+    var site by rememberSaveable(vm.query.value) { mutableStateOf("") }
+    val shown = remember(result, site) { if (site in sites) result.tracks.filter { it.site == site } else result.tracks }
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            if (selecting) tr("已选 ${selected.size} 首", "${selected.size} selected") else if (result.collection != null) result.title else tr("${result.tracks.size} 条结果", "${result.tracks.size} result${if (result.tracks.size == 1) "" else "s"}"),
+            if (selecting) tr("已选 ${selected.size} 首", "${selected.size} selected") else if (result.collection != null) result.title else tr("${shown.size} 条结果", pluralText(shown.size, "result")),
             Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         FilterChip(video, { vm.video.value = !video }, { Text(tr("存成 MP4", "As MP4")) }, leadingIcon = { Icon(Icons.Filled.Videocam, null, Modifier.size(18.dp)) })
-        if (result.tracks.size > 1) {
-            val all = selected.size == result.tracks.size
-            TextButton(onClick = vm::toggleAll) { Text(if (all) tr("取消全选", "Deselect all") else tr("全选", "Select all"), color = Accent) }
+        if (shown.size > 1) {
+            val all = selecting && shown.all { it.id in selected }
+            TextButton(onClick = { vm.toggleAll(shown) }) { Text(if (all) tr("取消全选", "Deselect all") else tr("全选", "Select all"), color = Accent) }
         }
         if (selecting) IconButton(onClick = vm::unselect) { Icon(Icons.Filled.Close, tr("退出多选", "Exit selection")) }
+    }
+    if (sites.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = site !in sites, onClick = { site = "" }, label = { Text(tr("全部", "All")) })
+        sites.forEach { one -> FilterChip(selected = site == one, onClick = { site = if (site == one) "" else one }, label = { Text(one) }) }
     }
     if (result.tracks.isEmpty()) Text(
         tr("没找到，试试歌手名加歌名，或去掉版本关键词。", "Nothing found. Try artist plus title, or leave out version words."),
@@ -246,22 +257,25 @@ private fun ColumnScope.Results(vm: MainViewModel, result: SearchResult, local: 
     RewriteSuggestions(vm.query.collectAsStateWithLifecycle().value.trim(), visible = result.tracks.size < 5) { vm.runSearch(it) }
     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 2.dp, bottom = LocalDockSpace.current + if (selecting) 84.dp else 12.dp)) {
         if (local != null && !selecting) item(key = "here") { OnDeviceLine(local) { vm.play(listOf(local)) } }
-        items(result.tracks, key = { it.id }) { t ->
+        items(shown, key = { it.id }) { t ->
             val here = libraryKey(t.fileName) in downloaded
             val page = t.url
             val stream: (() -> Unit)? = if (here) ({ vm.playDownloadedTrack(t) }) else if (page == null) null else ({
                 SecondSource.note(page, t.title, t.artist, t.durationSec)
                 PlayerConnection.playStreams(ctx, listOf(StreamItem(t.title, t.artist, page)))
             })
-            fun menu() = desk.open(MenuSong(
-                t.title, t.artist, online = t, find = if (here) ({ vm.saved(t) }) else null, onPlay = stream,
-                onSelect = { vm.toggle(t.id) }, onDownload = { picture -> vm.download(listOf(t), picture) },
-            ))
+            fun menu() {
+                focus.clearFocus()
+                desk.open(MenuSong(
+                    t.title, t.artist, online = t, find = if (here) ({ vm.saved(t) }) else null, onPlay = stream,
+                    onSelect = { vm.toggle(t.id) }, onDownload = { picture -> vm.download(listOf(t), picture) },
+                ))
+            }
             ResultRow(
-                t, checked = if (selecting) t.id in selected else null, dl = byTrack[t.id], onDevice = here && !video, video = video,
+                t, checked = if (selecting) t.id in selected else null, dl = byTrack[t.id], onDevice = here && !(video && !SoundCloud.owns(page.orEmpty())), video = video && !SoundCloud.owns(page.orEmpty()),
                 playing = page != null && playing == streamMediaId(page), onDownload = { vm.download(listOf(t)) },
                 // A song without a page of its own can only be fetched, so a tap marks it for that.
-                onClick = if (selecting || stream == null) ({ vm.toggle(t.id) }) else stream,
+                onClick = { if (selecting || stream == null) vm.toggle(t.id) else { focus.clearFocus(); stream() } },
                 onLong = { if (selecting) vm.toggle(t.id) else menu() },
             )
         }
@@ -464,7 +478,7 @@ internal fun DownloadedChip() {
     ) {
         Icon(Icons.Outlined.DownloadDone, null, tint = Accent, modifier = Modifier.size(10.dp))
         Spacer(Modifier.width(3.dp))
-        Text(tr("已保存", "Saved"), color = Accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+        Text(tr("已保存", "Saved"), color = Accent, fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

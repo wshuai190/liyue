@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -433,7 +434,7 @@ private fun SelectionTray(
                 Text(tr("已选 $count 首", "$count selected"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 TextButton(onClick = onAll) { Text(if (everything) tr("取消全选", "Select none") else tr("全选", "Select all")) }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Tile(Icons.Filled.PlayArrow, tr("播放", "Play"), Modifier.weight(1f), onClick = onPlay)
                 Tile(Icons.AutoMirrored.Filled.PlaylistPlay, tr("下一首播放", "Play next"), Modifier.weight(1f), onClick = onNext)
                 Tile(Icons.AutoMirrored.Filled.PlaylistAdd, tr("加入歌单", "Add to list"), Modifier.weight(1f), onClick = onAdd)

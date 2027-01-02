@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -83,9 +84,11 @@ internal fun SearchField(
     onSearch: (() -> Unit)? = null, trailing: (@Composable () -> Unit)? = null,
 ) {
     val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     fun go() {
         if (value.isBlank() || !ready) return
         focus.clearFocus()
+        keyboard?.hide()
         onSearch?.invoke()
     }
     OutlinedTextField(
