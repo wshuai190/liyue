@@ -136,7 +136,9 @@ struct PlayerView: View {
         }.onDisappear { sorting = false }
     }
     private var songsQueued: some View {
-        List {
+        let mode: EditMode = sorting ? .active : .inactive
+        let move: ((IndexSet, Int) -> Void)? = sorting ? { player.move(from: $0, to: $1) } : nil
+        return List {
             ForEach(Array(player.queue.enumerated()), id: \.offset) { i, t in
                 Button { player.jump(to: i) } label: {
                     HStack {
@@ -144,8 +146,8 @@ struct PlayerView: View {
                         VStack(alignment: .leading) { Text(t.title).font(.subheadline).lineLimit(1); Text(t.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                     }.foregroundStyle(i == player.index ? Color.accent : .primary)
                 }.listRowBackground(Color.clear).songMenu(sorting ? nil : t, play: { player.jump(to: i) }, place: i, corner: 10)
-            }.onMove(perform: sorting ? player.move : nil).onDelete(perform: player.remove)
-        }.listStyle(.plain).scrollContentBackground(.hidden).environment(\.editMode, .constant(sorting ? .active : .inactive)).accessibilityIdentifier("songs-queued")
+            }.onMove(perform: move).onDelete(perform: player.remove)
+        }.listStyle(.plain).scrollContentBackground(.hidden).environment(\.editMode, Binding<EditMode>.constant(mode)).accessibilityIdentifier("songs-queued")
     }
 }
 
