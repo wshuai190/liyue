@@ -5,6 +5,7 @@ import base64, concurrent.futures, functools, http.server, json, os, subprocess,
 
 COVER = base64.b64decode("UklGRnwAAABXRUJQVlA4IHAAAADQBACdASpAACQAPu1grE6/pSQiLVzKS/AdiUAZ2/qQG22e6OyPJHBSZVsynRn3oAD+UsIMUs/428zwaC4+rj6+Hs84vv/36D9cF5a6cyWDzOYHIDhKJTkUdwHxfCxaxXrymSYX8nHPg76NWb9EwAAA")
 ytdlp, engines = os.path.abspath(sys.argv[1]), [os.path.abspath(a) for a in sys.argv[2:]]
+subprocess.run([sys.executable, "-I", ytdlp, "--version"], check=True)
 work = tempfile.mkdtemp(); site = os.path.join(work, "site"); os.mkdir(site)
 
 

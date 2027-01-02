@@ -72,6 +72,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5   # yt-dlp needs a newer one than the system's
+        with: { python-version: "3.12" }
       - name: Tools
         run: |
           sudo apt-get update -q
