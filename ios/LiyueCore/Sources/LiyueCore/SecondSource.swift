@@ -103,7 +103,7 @@ enum SecondSource {
     }
     private static let memory: Memory = { networks.start(queue: .global(qos: .utility)); return Memory() }()
 
-    private static let networks: NWPathMonitor = {
+    static let networks: NWPathMonitor = {
         let m = NWPathMonitor()
         m.pathUpdateHandler = { path in
             guard path.status == .satisfied else { return }

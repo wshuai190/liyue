@@ -74,8 +74,10 @@ final class SecondSourceTests: XCTestCase {
         XCTAssertEqual(other, "BV1")
     }
 
-    func testARefusalBelongsToOneNetwork() async {
+    func testARefusalBelongsToOneNetwork() async throws {
         func refusing() async -> Bool { await SecondSource.refusing }
+        // This computer's own network must not come in between.
+        _ = await refusing(); SecondSource.networks.cancel(); try await Task.sleep(nanoseconds: 300_000_000)
         await SecondSource.moved("home"); await SecondSource.welcome()
         var now = await refusing(); XCTAssertFalse(now)
         await SecondSource.refused(); now = await refusing(); XCTAssertTrue(now)
@@ -129,7 +131,7 @@ final class SecondSourceTests: XCTestCase {
     }
 
     func testAllSitesAreAskedAtOnce() async throws {
-        func t(_ id: String, _ n: Int) -> Track { Track(id: id == "s" ? "sc~\(n)" : id == "b" ? "BV" + String(format: "%010d", n) : "youtube" + String(format: "%04d", n), title: "Singer Song \(n)", artist: "", seconds: 200) }
+        @Sendable func t(_ id: String, _ n: Int) -> Track { Track(id: id == "s" ? "sc~\(n)" : id == "b" ? "BV" + String(format: "%010d", n) : "youtube" + String(format: "%04d", n), title: "Singer Song \(n)", artist: "", seconds: 200) }
         typealias Site = @Sendable (String) async throws -> [Track]
         let y: Site = { _ in (1...4).map { t("y", $0) } }, b: Site = { _ in (1...12).map { t("b", $0) } }, s: Site = { _ in [t("s", 1)] }
         let slow: Site = { _ in try await Task.sleep(nanoseconds: 5_000_000_000); return [t("s", 1)] }, down: Site = { _ in throw LiyueError("down") }
