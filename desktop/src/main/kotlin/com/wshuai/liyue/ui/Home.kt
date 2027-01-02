@@ -37,6 +37,8 @@ internal fun HomeScreen(main: MainViewModel, web: DiscoveryVM) {
     var bulk by remember { mutableStateOf(false) }
     val webResult by web.result.collectAsState()
     val webBusy by web.busy.collectAsState()
+    val asked by main.shared.collectAsState()
+    LaunchedEffect(asked) { if (asked > 0) { online = false; web.clear() } }
     val go = { text: String -> if (online) { main.query.value = text; web.search(text, DiscoveryMode.PRO, "", openOnly = true) } else main.runSearch(text) }
 
     Column(Modifier.fillMaxSize().padding(start = 20.dp, top = 18.dp, end = 8.dp)) {
@@ -46,7 +48,7 @@ internal fun HomeScreen(main: MainViewModel, web: DiscoveryVM) {
                 Modifier.weight(1f).onPreviewKeyEvent { e ->
                     if (e.key == Key.Enter && e.type == KeyEventType.KeyDown && query.isNotBlank()) { go(query); true } else false
                 },
-                placeholder = { Text(if (online) tr("描述想找的歌，例如：仙侠动画的片尾曲", "Describe a song, e.g. ending theme of a fantasy show") else tr("歌名、歌手，或粘贴 YouTube / 哔哩哔哩 / Spotify 链接", "Song, artist, or a YouTube / Bilibili / Spotify link"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                placeholder = { Text(if (online) tr("描述想找的歌，例如：仙侠动画的片尾曲", "Describe a song, e.g. ending theme of a fantasy show") else tr("歌名、歌手，或粘贴 YouTube / 哔哩哔哩 / SoundCloud / Spotify 链接", "Song, artist, or a YouTube / Bilibili / SoundCloud / Spotify link"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Icons.Filled.Search, null) }, singleLine = true, shape = MaterialTheme.shapes.extraLarge,
                 trailingIcon = { if (query.isNotEmpty()) Act(Icons.Filled.Close, tr("清空", "Clear")) { main.editQuery(""); web.clear() } },
             )
@@ -80,22 +82,29 @@ private fun Results(main: MainViewModel, ui: SearchUi, go: (String) -> Unit) {
         TextButton({ main.toggleAll() }) { Text(tr("全选", "Select all")) }
         TextButton({ PlayerConnection.playStreams(app, tracks.mapNotNull { it.stream() }) }, enabled = tracks.any { it.url != null }) { Text(tr("全部播放", "Play all")) }
     }
+    val sites = remember(tracks) { tracks.map { it.site }.distinct() }
+    var site by remember(ui.result.title) { mutableStateOf<String?>(null) }
+    if (sites.size > 1) Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        (listOf<String?>(null) + sites).forEach { s -> FilterChip(site == s, { site = s }, { Text(s ?: tr("全部", "All")) }) }
+    }
     ScrollList(Modifier.fillMaxSize()) {
-        items(tracks, key = { it.id }) { t ->
+        items(if (site == null) tracks else tracks.filter { it.site == site }, key = { it.id }) { t ->
             val there = libraryKey(t.fileName) in have
             val hint = versionHint(t.title)?.let(::label)
-            SongRow(t.title, listOfNotNull(t.artist.ifBlank { null }, hint).joinToString(" · "), t.thumbnail?.let(::secure), formatDuration(t.durationSec),
+            SongRow(t.title, listOfNotNull(t.artist.ifBlank { null }, t.site.takeIf { site == null && sites.size > 1 }, hint).joinToString(" · "), t.thumbnail?.let(::secure), formatDuration(t.durationSec),
                 t.url != null && currentId == streamMediaId(t.url), { main.listen(t, there) }, t.id in selected,
                 leading = { Checkbox(t.id in selected, { main.toggle(t.id) }, Modifier.size(30.dp)) },
                 menu = { onlineChoices(main, t, there, onArtist = go) + selectChoice(t.id in selected) { main.toggle(t.id) } }) {
                 if (there) Icon(Icons.Filled.CheckCircle, tr("已下载", "Downloaded"), Modifier.padding(7.dp).size(20.dp), tint = MaterialTheme.colorScheme.primary)
                 else Act(Icons.Filled.Download, tr("下载", "Download")) { main.download(listOf(t)); Notices.show(tr("已加入下载", "Added to downloads")) }
-                if (t.source != Source.ARCHIVE) Act(Icons.Filled.Videocam, tr("下载 MP4 视频", "Download MP4 video")) { saveVideo(t) }
+                if (t.hasVideo) Act(Icons.Filled.Videocam, tr("下载 MP4 视频", "Download MP4 video")) { saveVideo(t) }
                 if (t.url != null) Act(Icons.AutoMirrored.Filled.PlaylistAdd, tr("加入队列", "Add to queue")) { PlayerConnection.addStreams(app, listOfNotNull(t.stream())) }
             }
         }
     }
 }
+
+internal val Track.hasVideo get() = source != Source.ARCHIVE && !SoundCloud.owns(url.orEmpty())
 
 internal fun saveVideo(t: Track) {
     DownloadQueue.enqueue(App.instance, listOf(t), videoQuality(App.instance), null)
@@ -103,6 +112,9 @@ internal fun saveVideo(t: Track) {
 }
 
 internal fun Track.stream() = url?.takeIf { source != Source.ARCHIVE }?.let { rememberPicture(it, thumbnail); SecondSource.note(it, title, artist, durationSec); StreamItem(title, artist, it) }
+
+/** Searches from any page; the results show on the first one. */
+internal fun MainViewModel.lookFor(text: String) { shared.value++; runSearch(text) }
 
 /** Plays a result: the saved copy when there is one, else straight from its page. */
 internal fun MainViewModel.listen(t: Track, there: Boolean) {

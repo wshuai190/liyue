@@ -168,13 +168,13 @@ class SourcesTest {
     @Test fun allSitesAreAskedAtOnce() {
         val before = Sources.sites
         fun t(site: String, n: Int) = Track("Singer Song $n", site, 200, "https://$site.example/$n")
-        fun results() = runBlocking { Sources.everywhere("Singer Song").toList() }
+        fun results(refused: Boolean = false) = runBlocking { Sources.everywhere("Singer Song", refused).toList() }
         try {
-            SecondSource.welcome()
             Sources.sites = listOf({ (1..4).map { t("y", it) } }, { (1..12).map { t("b", it) } + Track("Singer Song film", "b", 7_200, "https://b.example/f") }, { Thread.sleep(1_500); listOf(t("s", 1)) })
             val both = results()
             assertEquals(2, both.size)
             assertEquals(listOf("y", "y", "b", "y", "y", "b"), both[0].tracks.take(6).map { it.artist })
+            assertEquals("more of what can be heard now", listOf("y", "b", "b", "y"), results(refused = true)[0].tracks.take(4).map { it.artist })
             assertEquals("a few of the others are enough", 8, both[0].tracks.count { it.artist == "b" })
             assertEquals("what comes late goes to the end", both[0].tracks + both[1].tracks.last(), both[1].tracks)
             assertEquals("s", both[1].tracks.last().artist)

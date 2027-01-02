@@ -142,7 +142,7 @@ internal fun onlineChoices(main: MainViewModel, t: Track, there: Boolean, task: 
         item?.let { Choice(tr("下一首播放", "Play next"), Icons.AutoMirrored.Filled.PlaylistPlay) { playNext(it) } },
         item?.let { Choice(tr("加入队列", "Add to queue"), Icons.AutoMirrored.Filled.QueueMusic) { PlayerConnection.addStreams(App.instance, listOf(it)) } },
         if (there || task) null else Choice(tr("下载", "Download"), Icons.Filled.Download) { main.download(listOf(t)); Notices.show(tr("已加入下载", "Added to downloads")) },
-        if (t.source == Source.ARCHIVE || task) null else Choice(tr("下载 MP4 视频", "Download MP4 video"), Icons.Filled.Videocam) { saveVideo(t) },
+        if (!t.hasVideo || task) null else Choice(tr("下载 MP4 视频", "Download MP4 video"), Icons.Filled.Videocam) { saveVideo(t) },
         artistChoice(t.title, t.artist, onArtist),
     ) + t.url?.let(::pageChoices).orEmpty()
 }
@@ -156,7 +156,7 @@ internal fun playNext(item: StreamItem) {
 }
 
 /** A song of the queue, which may be of either kind; [place] is where it is, or null for the one that is playing. */
-internal fun queueChoices(e: QueueEntry, place: Int?): List<Choice> {
+internal fun queueChoices(e: QueueEntry, place: Int?, onArtist: ((String) -> Unit)? = null): List<Choice> {
     val s = PlayerConnection.state.value
     val file = e.mediaId.toLongOrNull()?.let(LocalLibrary::fileOf)
     val page = if (isStreamId(e.mediaId)) streamPage(e.mediaId) else null
@@ -170,6 +170,7 @@ internal fun queueChoices(e: QueueEntry, place: Int?): List<Choice> {
             DownloadQueue.enqueue(App.instance, listOf(Track(e.title, e.artist, url = it)), quality, null)
             Notices.show(tr("已加入下载", "Added to downloads"))
         } },
+        artistChoice(e.title, e.artist, onArtist),
         file?.let(::folderChoice),
     ) + page?.let(::pageChoices).orEmpty() +
         listOfNotNull(if (place != null && place != s.index) Choice(tr("移出队列", "Remove from queue"), Icons.Filled.Close, danger = true) { PlayerConnection.removeAt(e.index) } else null)
@@ -178,9 +179,11 @@ internal fun queueChoices(e: QueueEntry, place: Int?): List<Choice> {
 /** A download: what can be done with the task first, then with its song. */
 internal fun taskChoices(main: MainViewModel, d: DownloadItem, saved: LocalTrack?, onDelete: (LocalTrack) -> Unit): List<Choice> = when {
     !d.finished -> listOf(Choice(tr("取消下载", "Cancel download"), Icons.Filled.Close, danger = true) { main.cancel(d) })
-    d.succeeded -> emptyList()
-    else -> listOf(Choice(tr("重试", "Retry"), Icons.Filled.Refresh) { main.retry(d) })
-} + if (saved != null) songChoices(saved, onDelete = onDelete) else onlineChoices(main, d.track, there = false, task = true)
+    d.succeeded -> listOf(offTheList(d))
+    else -> listOf(Choice(tr("重试", "Retry"), Icons.Filled.Refresh) { main.retry(d) }, offTheList(d))
+} + (if (saved != null) songChoices(saved, main::lookFor, onDelete = onDelete) else onlineChoices(main, d.track, there = false, task = true, onArtist = main::lookFor))
+
+private fun offTheList(d: DownloadItem) = Choice(tr("从列表移除", "Remove from this list"), Icons.Filled.Close) { DownloadQueue.remove(d.jobId) }
 
 /** A chart only names its songs; what can be played or saved is found by a search. */
 internal fun chartChoices(main: MainViewModel, c: ChartSong, go: (String) -> Unit): List<Choice> = listOfNotNull(

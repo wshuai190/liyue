@@ -54,6 +54,9 @@ internal fun LiyueWindow(models: Models, start: Page = Page.HOME) {
     val notice by Notices.current.collectAsState()
     val tasks by DownloadQueue.items.collectAsState()
     val focused = LocalWindowInfo.current.isWindowFocused
+    // A search begun on another page shows its results on the first one.
+    val asked by models.main.shared.collectAsState()
+    LaunchedEffect(asked) { if (asked > 0) page = Page.HOME }
     LaunchedEffect(focused, side) { PlayerConnection.calm = !focused && side != Side.LYRICS && side != Side.VIDEO }
     AppTheme {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

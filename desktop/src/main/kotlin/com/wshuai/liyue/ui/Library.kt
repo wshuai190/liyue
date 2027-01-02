@@ -179,7 +179,7 @@ internal fun PlaylistsScreen(main: MainViewModel) {
                         t != null && currentId == t.id.toString(), { if (t != null) main.play(playable, playable.indexOf(t)) },
                         menu = {
                             listOfNotNull(if (own != null && ref != null) Choice(tr("移出歌单", "Remove from playlist"), Icons.Filled.Close) { PlaylistStore.update(app) { removeFromPlaylist(it, own.id, i, ref) } } else null) +
-                                t?.let { songChoices(it) { doomed -> deleting = listOf(doomed) } }.orEmpty()
+                                t?.let { songChoices(it, main::lookFor) { doomed -> deleting = listOf(doomed) } }.orEmpty()
                         }) { hovered ->
                         if (hovered && own != null && ref != null) {
                             Act(Icons.Filled.KeyboardArrowUp, tr("上移", "Move up"), i > 0) { PlaylistStore.update(app) { moveInPlaylist(it, own.id, i, -1, ref) } }
