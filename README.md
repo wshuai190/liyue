@@ -33,9 +33,9 @@ Liyue (里乐, *lǐ yuè*) is a free and open-source music player. Type the name
 |---|---|---|
 | **Android** | 8.0 or later, arm64 | [APK](https://github.com/wshuai190/liyue/releases/latest) |
 | **iOS** (beta) | 16 or later, sideloading | [Unsigned IPA](https://github.com/wshuai190/liyue/releases/download/ios-v1.2.0/Liyue-iOS-1.2.0-unsigned.ipa) |
-| **Windows** | 10 or later, x64 | [Installer](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.2/Liyue-Desktop-1.2.2-Windows-x64.msi) · [Portable ZIP](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.2/Liyue-Desktop-1.2.2-Windows-x64-portable.zip) |
-| **macOS** | 12 or later | [Apple silicon](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.2/Liyue-Desktop-1.2.2-macOS-AppleSilicon.dmg) · [Intel](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.2/Liyue-Desktop-1.2.2-macOS-Intel.dmg) |
-| **Linux** | Debian or Ubuntu, x64 | [DEB](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.2/Liyue-Desktop-1.2.2-Linux-x64.deb) |
+| **Windows** | 10 or later, x64 | [Installer](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.3/Liyue-Desktop-1.2.3-Windows-x64.msi) · [Portable ZIP](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.3/Liyue-Desktop-1.2.3-Windows-x64-portable.zip) |
+| **macOS** | 12 or later | [Apple silicon](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.3/Liyue-Desktop-1.2.3-macOS-AppleSilicon.dmg) · [Intel](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.3/Liyue-Desktop-1.2.3-macOS-Intel.dmg) |
+| **Linux** | Debian or Ubuntu, x64 | [DEB](https://github.com/wshuai190/liyue/releases/download/desktop-v1.2.3/Liyue-Desktop-1.2.3-Linux-x64.deb) |
 
 The apps are not signed with a paid developer certificate, so each system asks for confirmation once. See [Installation](#installation).
 
@@ -112,7 +112,7 @@ Drag Liyue to Applications and open it. macOS says that “Apple could not verif
 <summary><b>Linux</b></summary>
 
 ```bash
-sudo apt install libpulse0 libxcb-shm0 ./Liyue-Desktop-1.2.2-Linux-x64.deb
+sudo apt install libpulse0 libxcb-shm0 ./Liyue-Desktop-1.2.3-Linux-x64.deb
 ```
 </details>
 
@@ -154,7 +154,7 @@ git clone https://github.com/wshuai190/liyue.git
 | Desktop | JDK 21 | `cd desktop && ./gradlew run`<br/>Installers: `packageDmg`, `packageMsi`, `packageDeb` |
 | iOS | Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen) | `cd ios && xcodegen generate && open Liyue.xcodeproj` |
 
-Sign the Android APK with your own key before installing it. The builds download what they include and check its SHA-256 hash: yt-dlp and QuickJS from their official releases, and a small FFmpeg made by [`engine/ffmpeg/build.sh`](engine/ffmpeg/build.sh) from [this repository's releases](https://github.com/wshuai190/liyue/releases/tag/engine-2).
+Sign the Android APK with your own key before installing it. The builds download what they include and check its SHA-256 hash: yt-dlp and QuickJS from their official releases, and a small FFmpeg made by [`engine/ffmpeg/build.sh`](engine/ffmpeg/build.sh) from [this repository's releases](https://github.com/wshuai190/liyue/releases/tag/engine-3).
 
 ### Tests
 
