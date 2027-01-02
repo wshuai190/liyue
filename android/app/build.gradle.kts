@@ -190,6 +190,7 @@ dependencies {
     val media3 = "1.5.1"
     implementation("androidx.media3:media3-exoplayer:$media3")
     implementation("androidx.media3:media3-session:$media3")
+    implementation("androidx.media3:media3-exoplayer-hls:$media3")   // songs on SoundCloud come in parts
 
     testImplementation("org.json:json:20240303")
     testImplementation("junit:junit:4.13.2")

@@ -168,6 +168,8 @@ class DesktopTest {
 
     @Test fun aSongThatIsNotThereIsLookedUpOnce() {
         val before = SecondSource.searcher
+        val spare = SecondSource.spare
+        SecondSource.spare = { emptyList() }
         var asked = 0
         try {
             SecondSource.searcher = { asked++; emptyList() }
@@ -180,6 +182,7 @@ class DesktopTest {
             assertEquals("another song is", "https://www.bilibili.com/video/BV1", SecondSource.find("https://www.youtube.com/watch?v=isthere0001", "Singer - Song", "", 200))
         } finally {
             SecondSource.searcher = before
+            SecondSource.spare = spare
         }
     }
 
@@ -210,7 +213,7 @@ class DesktopTest {
             assertTrue(SecondSource.refused(java.io.IOException("Sign in to confirm you're not a bot")))
             assertFalse(SecondSource.unsure())
             assertTrue(SecondSource.refusing())
-            assertTrue("kept for the next start", notes.getBoolean("refused", false))
+            assertTrue("kept for the next start", notes.getBoolean(SecondSource.key(), false))
         } finally {
             SecondSource.welcome()
         }
@@ -223,6 +226,8 @@ class DesktopTest {
         fun links(list: List<MusicPage>) = list.map { it.title.filter(Char::isDigit).take(1).toInt() }
         fun playable(picks: List<MusicPage>) = kotlinx.coroutines.runBlocking { links(playable(picks, 4)) }
         val before = SecondSource.searcher
+        val spare = SecondSource.spare
+        SecondSource.spare = { emptyList() }
         var asked = 0
         SecondSource.searcher = { words ->
             synchronized(this) { asked++ }
@@ -244,6 +249,7 @@ class DesktopTest {
             assertEquals("no answer is no reason to wait", listOf(6), playable(listOf(page(6))))
         } finally {
             SecondSource.searcher = before
+            SecondSource.spare = spare
             SecondSource.welcome()
         }
     }

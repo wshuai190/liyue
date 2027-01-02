@@ -27,6 +27,7 @@ class App private constructor() : Application() {
     private fun start() {
         Security.addProvider(LocalKeyStore(File(filesDir, "keys")))
         I18n.init(this)
+        SecondSource.finder = ::network
         prepStatus.value = tr("正在准备…", "Getting ready…")
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
@@ -40,6 +41,13 @@ class App private constructor() : Application() {
             ready.complete(Unit)
             updateEngineIfDue()
         }
+    }
+
+    /** Recognises a network by the range of addresses this computer has on it. Nothing is sent for that. */
+    private fun network(): String = java.net.DatagramSocket().use { s ->
+        s.connect(java.net.InetSocketAddress("8.8.8.8", 53))
+        val range = s.localAddress.address.let { it.copyOf(if (it.size == 4) 3 else 8) }
+        java.security.MessageDigest.getInstance("SHA-256").digest(range).take(8).joinToString("") { "%02x".format(it) }
     }
 
     /** Sites reject old versions of yt-dlp, so its official release is looked up once a day. */

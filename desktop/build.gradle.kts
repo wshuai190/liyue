@@ -14,8 +14,8 @@ val appVersion = "1.2.3"
 val androidSources = "../android/app/src/main/java"
 val sharedFiles = listOf(
     "BulkDownload", "Backup", "Catalog", "Charts", "CleanTags", "DirectDownload", "DiscoveryLinks", "DownloadQueue", "DownloadStore", "EngineBox", "EngineRelease", "EngineRun", "Http",
-    "I18n", "Keenable", "MainViewModel", "MediaError", "Model", "OpenSearch", "OpenTransfer", "RadioHistory", "Recommend",
-    "SearchHistory", "SearchOrder", "SecondSource", "Sources", "VideoQuality", "YouTubeCookies", "YtDlp", "ai/AiEngine", "ai/AiFeatures",
+    "I18n", "Keenable", "MainViewModel", "MediaError", "Model", "OpenSearch", "OpenTransfer", "Pace", "RadioHistory", "Recommend",
+    "SearchHistory", "SearchOrder", "SecondSource", "SoundCloud", "Sources", "VideoQuality", "YouTubeCookies", "YtDlp", "ai/AiEngine", "ai/AiFeatures",
     "player/Browse", "player/Categories", "player/Favourites", "player/Format", "player/Hanzi", "player/LakeTime",
     "player/LibraryFilter", "player/LibrarySort", "player/LibraryWork", "player/Lyrics", "player/Mix", "player/PlayStats",
     "player/PlaybackFailureGuard", "player/PlayerPrefs", "player/Playlists", "player/SmartLists", "player/SongIdentity",

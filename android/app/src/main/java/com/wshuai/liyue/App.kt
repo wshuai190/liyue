@@ -24,6 +24,7 @@ class App : Application() {
         I18n.init(this)
         prepStatus.value = tr("正在准备…", "Getting ready…")
         createNotificationChannel()
+        Networks.watch(this)
 
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             // Versions up to 1.0.17 unpacked another FFmpeg here.

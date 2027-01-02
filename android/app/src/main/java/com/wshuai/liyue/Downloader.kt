@@ -112,13 +112,13 @@ object Downloader {
                 withCoverIfPossible(tmp) { run(source, it) }
             }
             try {
-                fetch(SecondSource.first(wanted, track) ?: wanted)
+                fetch(SecondSource.first(wanted, track, film = height != null) ?: wanted.also(SecondSource::rest))
             } catch (e: YtDlp.Cancelled) {
                 throw e
             } catch (e: Exception) {
                 if (!SecondSource.refused(e) || cancelled()) throw e
                 onProgress(-1f, tr("YouTube 不放行，换个来源…", "YouTube refused, trying another source…"))
-                fetch(runCatching { SecondSource.find(wanted, track.title, track.artist, track.durationSec) }.getOrNull() ?: throw e)
+                fetch(runCatching { SecondSource.find(wanted, track.title, track.artist, track.durationSec, film = height != null) }.getOrNull() ?: throw e)
             }
 
             var file = tmp.listFiles()?.firstOrNull { it.extension.equals(kind, true) }

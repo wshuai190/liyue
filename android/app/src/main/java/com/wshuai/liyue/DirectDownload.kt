@@ -5,8 +5,8 @@ import java.io.IOException
 import kotlinx.coroutines.CancellationException
 
 /**
- * Saves a song or a video from a Bilibili page without starting yt-dlp: that alone takes seconds, and it only
- * tries the first of the servers a page names, of which some refuse some countries.
+ * Saves a song from a Bilibili or SoundCloud page, or a video from Bilibili, without starting yt-dlp: that alone
+ * takes seconds, and it only tries the first of the servers a page names, of which some refuse some countries.
  */
 internal object DirectDownload {
     /**
@@ -46,7 +46,7 @@ internal object DirectDownload {
         val out = File(dir, "audio.${fileKind(quality)}")
         fun make(cover: File?) = ffmpeg(
             if (video != null) videoArguments(video.path, sound.path, cover?.path, out.path, info.title, info.uploader, page)
-            else songArguments(sound.path, cover?.path, out.path, quality, evenOut, info.title, info.uploader, page)
+            else songArguments(sound.path, cover?.path, out.path, quality, evenOut, info.title, info.uploader, page, isMp3(sound))
         )
         val done = make(picture) || picture != null && make(null)
         // What was only copied cannot have become smaller, and even a small MP3 is no tenth of it.
@@ -55,6 +55,12 @@ internal object DirectDownload {
         listOfNotNull(video, sound, picture).forEach { it.delete() }
         return out.takeIf { done && it.length() > least } ?: run { out.delete(); null }
     }
+}
+
+/** An MP3 begins with its tags or with the eleven set bits of a frame. */
+internal fun isMp3(file: File): Boolean = file.inputStream().use { s ->
+    val b = ByteArray(3)
+    s.read(b) == 3 && (String(b, Charsets.ISO_8859_1) == "ID3" || b[0] == 0xFF.toByte() && b[1].toInt() and 0xE0 == 0xE0 && b[1].toInt() and 0x06 != 0)
 }
 
 /** What a cover needs: no more than 1000 pixels, as JPEG. [n] is the picture's place among the pictures of the file. */
@@ -70,13 +76,14 @@ internal fun videoArguments(video: String, sound: String, cover: String?, out: S
 /** FFmpeg's arguments to make a song file of a sound stream and a cover. */
 internal fun songArguments(
     sound: String, picture: String?, out: String, quality: String, evenOut: Boolean, title: String, artist: String, comment: String,
+    fromMp3: Boolean = false,   // an M4A file holds AAC
 ): List<String> = buildList {
     addAll(listOf("-v", "error", "-y", "-i", sound))
     if (picture != null) addAll(listOf("-i", picture))
     addAll(listOf("-map", "0:a:0"))
     if (picture != null) { addAll(listOf("-map", "1:v:0")); addAll(coverArguments(0)) }
     val mp3 = fileKind(quality) == "mp3"
-    addAll(if (mp3) listOf("-c:a", "libmp3lame", "-b:a", "${quality}k", "-id3v2_version", "3") else if (evenOut) listOf("-c:a", "aac", "-b:a", "192k") else listOf("-c:a", "copy"))
+    addAll(if (mp3) listOf("-c:a", "libmp3lame", "-b:a", "${quality}k", "-id3v2_version", "3") else if (evenOut || fromMp3) listOf("-c:a", "aac", "-b:a", "192k") else listOf("-c:a", "copy"))
     if (evenOut) addAll(listOf("-ar", "48000", "-af", LOUDNESS))
     addAll(textArguments(title, artist, comment))
     if (!mp3) addAll(listOf("-movflags", "+faststart"))

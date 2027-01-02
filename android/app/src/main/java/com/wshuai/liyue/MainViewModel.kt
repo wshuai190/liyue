@@ -165,13 +165,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _search.value = SearchUi(loading = true)
             try {
                 val began = android.os.SystemClock.elapsedRealtime()
-                val r = withContext(Dispatchers.IO) { orderResults(q, Sources.resolve(q)) }
-                android.util.Log.i("Liyue", "${r.tracks.size} results in ${android.os.SystemClock.elapsedRealtime() - began} ms")
-                if (plain && r.collection == null && r.tracks.size in 1..50)
-                    recent.put(q, android.os.SystemClock.elapsedRealtime() to r)
-                _selected.value = emptySet()
-                _search.value = SearchUi(result = r)
-                prepare(r.tracks)
+                fun show(r: SearchResult) {
+                    android.util.Log.i("Liyue", "${r.tracks.size} results in ${android.os.SystemClock.elapsedRealtime() - began} ms")
+                    if (plain && r.collection == null && r.tracks.size in 1..80)
+                        recent.put(q, android.os.SystemClock.elapsedRealtime() to r)
+                    _search.value = SearchUi(result = r)
+                }
+                if (!plain) show(withContext(Dispatchers.IO) { Sources.resolve(q) })
+                else Sources.everywhere(q).collect { r ->
+                    val first = _search.value.result == null
+                    show(r)
+                    if (first) prepare(r.tracks)
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -191,7 +196,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             for (t in found.filter { it.source != Source.ARCHIVE && it.url != null }.take(2)) {
                 ensureActive()
                 SecondSource.note(t.url!!, t.title, t.artist, t.durationSec)
-                runCatching { com.wshuai.liyue.player.StreamResolver.run { instead(t.url)?.let(::resolve) } }
+                runCatching { com.wshuai.liyue.player.StreamResolver.run { (instead(t.url) ?: t.url.takeIf(SecondSource::owns))?.let(::resolve) } }
             }
         }
     }

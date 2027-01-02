@@ -48,6 +48,7 @@ class SharedPreferences internal constructor(private val file: File) {
 
     @Synchronized private fun raw(key: String): Any? = values[key]
     fun contains(key: String) = raw(key) != null
+    val all: Map<String, Any> @Synchronized get() = HashMap(values)
     fun getString(key: String, default: String?): String? = raw(key) as? String ?: default
     fun getBoolean(key: String, default: Boolean): Boolean = raw(key) as? Boolean ?: default
     fun getInt(key: String, default: Int): Int = (raw(key) as? Number)?.toInt() ?: default

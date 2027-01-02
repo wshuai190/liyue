@@ -1,6 +1,15 @@
 package com.wshuai.liyue
 
+import com.wshuai.liyue.player.isYouTube
 import kotlin.concurrent.read
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -10,7 +19,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
-/** Finding music: YouTube search, YouTube links and Spotify links. */
+/** Finding music: search on YouTube, Bilibili and SoundCloud, and links to those or to Spotify. */
+@OptIn(ExperimentalCoroutinesApi::class)
 object Sources {
 
     const val USER_AGENT =
@@ -32,6 +42,48 @@ object Sources {
         // Shared text from apps often looks like "Check this out https://youtu.be/xyz"
         URL_RE.find(text)?.let { return linked(it.value) ?: youtubeUrl(it.value) }
         return youtubeSearch(text)
+    }
+
+    // ------------------------------------------------------------------ all sites at once
+
+    /** How long the other sites may take once the first one that matters has answered. */
+    private const val GRACE_MS = 700L
+    private const val FROM_OTHERS = 8
+
+    /** Replaced by tests: what each site finds for some words, by its rank. */
+    @Volatile internal var sites: List<(String) -> List<Track>> = listOf(
+        { q -> youtubeSearch(q).tracks }, { q -> SecondSource.tracks(q) }, { q -> SoundCloud.search(q, 20).map { it.track() } },
+    )
+
+    /**
+     * Asks all sites at once. The first list has what came in time; what comes later is added below it, so that
+     * nothing moves under a finger. Fails only when no site has anything to show.
+     */
+    fun everywhere(words: String): Flow<SearchResult> = channelFlow {
+        val refused = SecondSource.refusing()
+        val asked = sites.map { site -> async(Dispatchers.IO) { runCatching { runInterruptible { site(words) } } } }
+        // While YouTube refuses, what can be heard at once matters more than its own list.
+        asked[if (refused) 1 else 0].await()
+        withTimeoutOrNull(GRACE_MS) { asked.joinAll() }
+        if (asked.none { it.isCompleted && it.getCompleted().getOrNull()?.isNotEmpty() == true }) asked.joinAll()
+        val early = asked.map { a -> a.takeIf { it.isCompleted }?.getCompleted()?.getOrNull() }
+        val meant = SecondSource.isTalk(words)
+        fun best(n: Int, list: List<Track>?) = list.orEmpty().let { all ->
+            if (n == 0) all else orderResults(words, SearchResult("", all.filter { (it.durationSec ?: 0) in 45..1_800 && (meant || !SecondSource.isTalk(it.title)) })).tracks.take(FROM_OTHERS)
+        }
+        val mixed = mix(early.mapIndexed(::best), if (refused) listOf(1, 2, 1) else listOf(2, 1, 1))
+        if (mixed.isEmpty()) asked.firstNotNullOfOrNull { it.getCompleted().exceptionOrNull() }?.let { throw it }
+        // Anyone puts up anything on SoundCloud; and what YouTube does not play now is no use at the top.
+        val first = orderResults(words, SearchResult("“$words”", mixed)) { t -> t.url.orEmpty().let { SoundCloud.owns(it) || refused && isYouTube(it) } }
+        send(first)
+        val late = asked.indices.filter { early[it] == null }.flatMap { best(it, asked[it].await().getOrNull()) }
+        if (late.isNotEmpty()) send(first.copy(tracks = first.tracks + late))
+    }
+
+    /** Takes [shares] songs from each list in turn, so that every site shows up near the top. */
+    internal fun mix(lists: List<List<Track>>, shares: List<Int>): List<Track> {
+        val rest = lists.map { ArrayDeque(it) }
+        return buildList { while (rest.any { it.isNotEmpty() }) rest.forEachIndexed { i, r -> repeat(shares[i]) { r.removeFirstOrNull()?.let(::add) } } }
     }
 
     // ------------------------------------------------------------------ YouTube
@@ -85,7 +137,7 @@ object Sources {
      * Null leaves the link to the engine.
      */
     private fun linked(url: String): SearchResult? = try {
-        videoId(url)?.let(::youtubeVideo) ?: SecondSource.listed(url)
+        videoId(url)?.let(::youtubeVideo) ?: SoundCloud.listed(url) ?: SecondSource.listed(url)
     } catch (e: java.io.IOException) {
         if (Thread.currentThread().isInterrupted) throw e
         null

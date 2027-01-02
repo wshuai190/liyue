@@ -27,7 +27,7 @@ internal fun encodeDownloads(items: List<DownloadItem>): String {
             .put("album", t.album as Any?).put("bytes", t.expectedBytes as Any?).put("license", t.license as Any?)
         val row = JSONObject().put("track", track).put("state", d.state.name).put("quality", d.quality)
             .put("folder", d.subfolder as Any?).put("batch", d.batch).put("attempts", d.attempts)
-        if (d.finished) row.put("status", d.status).put("uri", d.uri as Any?).put("finishedAt", d.finishedAt)
+        if (d.finished) row.put("status", d.status).put("uri", d.uri as Any?).put("finishedAt", d.finishedAt).put("refused", d.refused)
         rows.put(row)
     }
     return JSONObject().put("version", 1).put("items", rows).toString()
@@ -61,7 +61,7 @@ internal fun decodeDownloads(text: String, now: Long): List<DownloadItem> {
             uri = if (open) null else o.text("uri"),
             quality = o.text("quality").orEmpty(), batch = o.optBoolean("batch"),
             attempts = o.number("attempts")?.toInt() ?: 0,
-            finishedAt = if (finishedAt > 0) finishedAt else now,
+            finishedAt = if (finishedAt > 0) finishedAt else now, refused = o.optBoolean("refused"),
         )
     }
 }
