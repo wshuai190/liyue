@@ -1,4 +1,5 @@
 name: Desktop
+run-name: Desktop
 
 on:
   push:
@@ -10,7 +11,25 @@ permissions:
   contents: read
 
 jobs:
+  # The same commit is not tested twice: it comes to the main branch after it has passed on the test branch.
+  known:
+    runs-on: ubuntu-latest
+    permissions: { actions: read }
+    outputs: { passed: "${{ steps.look.outputs.passed }}" }
+    steps:
+      - id: look
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          n=0
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/desktop.yml/runs?head_sha=$GITHUB_SHA&status=success" --jq '[.workflow_runs[] | select(.display_title == "Desktop")] | length' || echo 0)
+          fi
+          echo "$n earlier runs of this commit passed"
+          echo "passed=$([ "$n" -gt 0 ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+
   package:
+    needs: known
+    if: needs.known.outputs.passed != 'yes'
     strategy:
       fail-fast: false
       matrix:
