@@ -145,7 +145,7 @@ struct DiscoverView: View {
                         }
                     }
                 }
-                Text(tr("中文榜单", "Chinese charts")).font(.headline).padding(.top, 6)
+                Text(tr("各平台榜单", "Charts of other services")).font(.headline).padding(.top, 6)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) { ForEach(Catalogues.charts(), id: \.link) { c in Chip(text: c.name) { search(c.name) } } }.padding(1)
                 }

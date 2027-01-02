@@ -220,7 +220,7 @@ private fun Start(main: MainViewModel, web: DiscoveryVM, history: List<String>, 
             }
         }
         item {
-            Heading(tr("中文榜单", "Chinese charts"))
+            Heading(tr("各平台榜单", "Charts of other services"))
             FlowRow(Modifier.padding(start = 10.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { publicLists().forEach { (name, link) -> AssistChip({ main.openList(link, name) }, { Text(name) }) } }
         }
         if (chart.isNotEmpty()) {

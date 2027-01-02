@@ -191,11 +191,11 @@ private fun MostPlayedSection(most: List<LocalTrack>, onPlay: (List<LocalTrack>)
     }
 }
 
-/** Charts of the two big Chinese services, opened as lists of songs. */
+/** Charts of other services, opened as lists of songs. */
 @Composable
 private fun ListSection(onList: (String, String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionTitle(tr("中文榜单", "Chinese charts"))
+        SectionTitle(tr("各平台榜单", "Charts of other services"))
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             publicLists().forEach { (name, link) ->
                 Box(Modifier.height(48.dp).clip(CircleShape).background(Surface2).clickable { onList(link, name) }.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
