@@ -200,7 +200,10 @@ final class LiyueUITests: XCTestCase {
         let rows = app.collectionViews["songs-queued"].cells
         XCTAssertEqual(rows.count, 2)
         menu(rows.element(boundBy: 1), "Remove from queue"); shot("23-queue-menu")
-        app.buttons["Remove from queue"].tap(); sleep(1); XCTAssertEqual(rows.count, 1)
+        app.buttons["Remove from queue"].tap()
+        // A busy simulator takes its time to close the menu.
+        let removed = expectation(for: NSPredicate { _, _ in rows.count == 1 }, evaluatedWith: nil)
+        wait(for: [removed], timeout: 15)
         app.buttons["close"].tap()
 
         menu(song, "Search for “里乐”"); app.buttons["Search for “里乐”"].tap()
