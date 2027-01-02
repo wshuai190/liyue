@@ -81,6 +81,10 @@ final class LiyueUITests: XCTestCase {
     func testEqualizerWhilePlaying() {
         app.launch(); playTheTones()
         app.buttons["mini"].tap(); app.buttons["Repeat"].tap()
+        // On a slow machine both tones are over before they are set to repeat.
+        if !app.buttons["Pause"].firstMatch.waitForExistence(timeout: 2) {
+            app.buttons.matching(NSPredicate(format: "label == 'Play' AND identifier == ''")).firstMatch.tap()
+        }
         let rock = app.buttons["eq-rock"], off = app.buttons["eq-off"], note = app.staticTexts["eq-note"]
         /// Frames filtered so far, and the position in the song.
         func state() -> (frames: Double, position: Double) {
