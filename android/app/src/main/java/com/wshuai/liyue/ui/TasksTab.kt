@@ -1,5 +1,9 @@
 package com.wshuai.liyue.ui
 
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,7 +31,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -38,11 +44,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wshuai.liyue.DlState
 import com.wshuai.liyue.DownloadItem
 import com.wshuai.liyue.DownloadQueue
 import com.wshuai.liyue.MainViewModel
+import com.wshuai.liyue.SecondSource
 import com.wshuai.liyue.Storage
 import com.wshuai.liyue.player.LocalLibrary
 import com.wshuai.liyue.tr
@@ -64,6 +72,7 @@ internal fun TasksTab(vm: MainViewModel, onOpen: (String) -> Unit, onSettings: (
             if (done > 0) tr("$done 个已完成", "$done finished") else null,
             tr("存到 ${Storage.displayPath}", "Saved to ${Storage.displayPath}"),
         ).joinToString(" · "), onSettings)
+        RefusedCard(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         if (downloads.isEmpty()) {
             Column(
                 Modifier.fillMaxSize().padding(start = 32.dp, end = 32.dp, bottom = LocalDockSpace.current),
@@ -97,6 +106,36 @@ internal fun TasksTab(vm: MainViewModel, onOpen: (String) -> Unit, onSettings: (
                         find = if (id == null) null else ({ LocalLibrary.find(ctx, id) }), onPlay = if (d.succeeded) ({ d.uri?.let(onOpen) }) else null,
                     ))
                 }
+            }
+        }
+    }
+}
+
+/** Shown while YouTube refuses the network in use: what that means, and the two things that help. */
+@Composable
+internal fun RefusedCard(modifier: Modifier = Modifier) {
+    val blocked by SecondSource.blocked.collectAsStateWithLifecycle()
+    val checking by SecondSource.checking.collectAsStateWithLifecycle()
+    if (!blocked) return
+    val ctx = LocalContext.current
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = Surface1) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)) {
+            Text(tr("YouTube 暂时不放行当前网络", "YouTube refuses this network for now"), style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(4.dp))
+            Text(tr("歌会先从别的平台放。换到手机流量或别的 Wi-Fi、开关一次飞行模式，或重启路由器后，里乐会自动再试，没下成的歌也会接着下。",
+                "Songs come from the other sites meanwhile. Once you switch to mobile data or another Wi-Fi, turn airplane mode on and off, or restart the router, Liyue tries again by itself and goes on with the songs that failed."),
+                color = Muted, style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = {
+                    // The system's own panel with the switches for Wi-Fi and mobile data, on top of the app.
+                    val panel = if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_WIRELESS_SETTINGS
+                    runCatching { ctx.startActivity(Intent(panel)) }.onFailure { runCatching { ctx.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) } }
+                }) { Text(tr("换网络", "Change network"), color = Accent) }
+                TextButton(enabled = !checking, onClick = {
+                    SecondSource.check { still -> ContextCompat.getMainExecutor(ctx).execute {
+                        Toast.makeText(ctx, if (still) tr("YouTube 还是不放行", "YouTube still refuses") else tr("YouTube 可以用了", "YouTube works again"), Toast.LENGTH_SHORT).show()
+                    } }
+                }) { Text(if (checking) tr("正在试…", "Trying…") else tr("现在重试", "Try now"), color = if (checking) Muted else Accent) }
             }
         }
     }

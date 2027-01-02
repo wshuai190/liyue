@@ -52,6 +52,16 @@ func songNames(_ title: String, _ artist: String) -> SongNames {
     return SongNames(singers: distinct([singer].filter { !$0.trimmed.isEmpty } + channel), songs: spellings(song))
 }
 
+/// Whether YouTube refuses the network in use, for the screens.
+public enum YouTubeAccess {
+    /// Posted with a `Bool` as its object whenever that may have changed: true while it refuses.
+    public static let changed = Notification.Name("YouTubeAccess.changed")
+    static func tell(_ refused: Bool) { NotificationCenter.default.post(name: changed, object: refused) }
+    public static var isRefused: Bool { get async { await SecondSource.refusing } }
+    /// Asks once. Returns whether YouTube still refuses.
+    public static func check() async -> Bool { await SecondSource.askYouTube() ? false : await isRefused }
+}
+
 enum SecondSource {
     struct Candidate { let title, uploader: String; let seconds: Int; let id: String }
     private static let sameLength = 25
@@ -73,17 +83,32 @@ enum SecondSource {
 
         /// Whether YouTube's last answer here was a refusal, also one from before the app was last closed.
         var refusing: Bool { store.bool(forKey: key) }
-        func refused() {
+        func refused(_ id: String? = nil) {
+            defer { YouTubeAccess.tell(true) }
+            if let id { lastRefused = id }
             if refusing { patience = min(patience * 2, Memory.longestPause) }
             triedAt = Date(); store.set(true, forKey: key)
         }
-        func welcome() { patience = Memory.firstPause; if refusing { store.removeObject(forKey: key) } }
+        func welcome() {
+            patience = Memory.firstPause
+            if refusing { store.removeObject(forKey: key); YouTubeAccess.tell(false) }
+        }
+        /// What was refused last; else something that is always there, a film under a Creative Commons licence.
+        private(set) var lastRefused = "aqz-KE-bpKQ"
+        private var checkedAt = Date.distantPast
+        /// The connection is a new one: a router that was restarted often has another address, which is worth one question.
+        func reconnected() -> Bool {
+            guard refusing, checkedAt.timeIntervalSinceNow < -60 else { return false }
+            checkedAt = Date(); triedAt = Date(); patience = Memory.firstPause
+            return true
+        }
         /// The network in use is `to`: what YouTube answered on another one says nothing about this one.
         func moved(_ to: String) {
             guard to != place else { return }
             place = to; triedAt = .distantPast; patience = Memory.firstPause
             let old = store.dictionaryRepresentation().keys.filter { $0.hasPrefix("refused@") && $0 != key }
             if old.count > 30 { old.forEach(store.removeObject) }
+            YouTubeAccess.tell(refusing)
         }
         /// True now and then, less often with each refusal.
         func timeToTry() -> Bool {
@@ -110,18 +135,23 @@ enum SecondSource {
 
     static let networks: NWPathMonitor = {
         let m = NWPathMonitor()
+        // Only used in the handler, which runs for one change at a time.
+        var last = "", down = false
         m.pathUpdateHandler = { path in
-            guard path.status == .satisfied else { return }
+            guard path.status == .satisfied else { down = true; return }
             // Each connection to a mobile network comes with a new address; Wi-Fi is known by its router.
-            let name = path.usesInterfaceType(.cellular) ? "mobile \(Int(Date().timeIntervalSince1970))" : path.gateways.map(\.debugDescription).sorted().joined(separator: " ")
-            Task { await moved(name) }
+            let mobile = path.usesInterfaceType(.cellular)
+            let name = !mobile ? path.gateways.map(\.debugDescription).sorted().joined(separator: " ") : !down && last.hasPrefix("mobile") ? last : "mobile \(Int(Date().timeIntervalSince1970))"
+            let again = !last.isEmpty && (down || name != last)
+            last = name; down = false
+            Task { await moved(name); if again, await memory.reconnected() { await askYouTube(await memory.lastRefused) } }
         }
         return m
     }()
     static func moved(_ to: String) async { await memory.moved(to) }
 
     static var refusing: Bool { get async { await memory.refusing } }
-    static func refused() async { await memory.refused() }
+    static func refused(_ id: String? = nil) async { await memory.refused(id) }
     /// YouTube has answered: from now on it is asked first again.
     static func welcome() async { await memory.welcome() }
     static func avoid(_ url: URL) async { if let host = url.host { await memory.avoid(host) } }
@@ -129,7 +159,14 @@ enum SecondSource {
     /// Sees now and then whether YouTube still refuses, for example after a change of network.
     static func askYouTubeAgain(_ id: String) async {
         guard await memory.timeToTry() else { return }
-        Task.detached(priority: .utility) { if (try? await YouTubeSound.quick(id)) != nil { await welcome() } }
+        Task.detached(priority: .utility) { await askYouTube(id) }
+    }
+    /// Asks YouTube itself and remembers the answer, if there is one. True when it lets this network in.
+    @discardableResult static func askYouTube(_ id: String? = nil) async -> Bool {
+        let about: String
+        if let id { about = id } else { about = await memory.lastRefused }
+        do { if try await YouTubeSound.quick(about) != nil { await welcome(); return true } } catch is YouTubeSound.Refused { await refused(about) } catch {}
+        return false
     }
 
     // MARK: Songs that are only named

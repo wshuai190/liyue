@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 env:
-  VERSION_CODE: "24"
+  VERSION_CODE: "25"
 
 jobs:
   build:

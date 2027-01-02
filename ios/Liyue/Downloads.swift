@@ -72,7 +72,28 @@ struct BulkRun {
     @Published private(set) var bulk: BulkRun?
     private var bulkTask: Task<Void, Never>?
 
-    init(library: Library) { self.library = library }
+    /// While YouTube refuses the network in use.
+    @Published private(set) var youTubeRefuses = false
+    /// Songs that failed for it. They are fetched again once it lets a network in.
+    private var refused = Set<String>()
+    private var listening: NSObjectProtocol?
+
+    init(library: Library) {
+        self.library = library
+        listening = NotificationCenter.default.addObserver(forName: YouTubeAccess.changed, object: nil, queue: .main) { [weak self] note in
+            let now = note.object as? Bool ?? false
+            MainActor.assumeIsolated { self?.youTube(refuses: now) }
+        }
+        Task { youTubeRefuses = await YouTubeAccess.isRefused }
+    }
+
+    private func youTube(refuses: Bool) {
+        if youTubeRefuses != refuses { youTubeRefuses = refuses }
+        guard !refuses, !refused.isEmpty else { return }
+        let again = items.filter { if case .failed = $0.state { return refused.contains($0.id) } else { return false } }.map(\.track)
+        refused = []
+        add(again)
+    }
 
     var openCount: Int { items.filter(\.isOpen).count }
     func state(_ id: String) -> DownloadItem.State? { items.first { $0.id == id }?.state }
@@ -168,6 +189,7 @@ struct BulkRun {
             current = work
             do { try await work.value; set(next.id, .done) } catch is CancellationError {} catch {
                 set(next.id, .failed(error.localizedDescription))
+                if await YouTubeAccess.isRefused { refused.insert(next.id) }
             }
             current = nil
         }

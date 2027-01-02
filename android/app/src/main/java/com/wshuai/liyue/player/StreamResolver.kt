@@ -100,7 +100,13 @@ internal object StreamResolver {
     /** Asks YouTube in the background now and then while it refuses, so that it is used again once it answers. */
     fun tryAgain(pageUrl: String) {
         if (isYouTube(pageUrl) && (SecondSource.refusing() || SecondSource.unsure()) && SecondSource.timeToTry())
-            thread(isDaemon = true) { try { lookUp(pageUrl) } catch (e: Exception) { SecondSource.refused(e) } }
+            thread(isDaemon = true) { ask(pageUrl) }
+    }
+
+    /** Asks YouTube itself about a page, whatever is known already; [SecondSource] hears the answer. Blocking. */
+    fun ask(pageUrl: String) {
+        cache.remove(pageUrl)
+        try { lookUp(pageUrl) } catch (e: Exception) { if (!SecondSource.refused(e)) throw e; SecondSource.refusedPage(pageUrl) }
     }
 
     /** Like [resolve], but falls back to the same song elsewhere when YouTube refuses this network. */
@@ -113,6 +119,7 @@ internal object StreamResolver {
             lookUp(pageUrl)
         } catch (e: IOException) {
             if (!isYouTube(pageUrl) || !SecondSource.refused(e)) throw e
+            SecondSource.refusedPage(pageUrl)
             val other = runCatching { SecondSource.find(pageUrl) }.getOrNull() ?: throw e
             lookUp(other).also { onSecondSource(pageUrl) }
         }

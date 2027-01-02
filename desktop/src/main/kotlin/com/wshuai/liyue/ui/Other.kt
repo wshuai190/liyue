@@ -33,6 +33,25 @@ import kotlinx.coroutines.withContext
 
 // ---------------------------------------------------------------------- downloads
 
+/** Shown while YouTube refuses the network in use. */
+@Composable
+private fun RefusedCard() {
+    val blocked by SecondSource.blocked.collectAsState()
+    val checking by SecondSource.checking.collectAsState()
+    if (blocked) Surface(Modifier.fillMaxWidth().padding(end = 12.dp, bottom = 10.dp), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(tr("YouTube 暂时不放行当前网络", "YouTube refuses this network for now"), style = MaterialTheme.typography.titleSmall)
+                Text(tr("歌会先从别的平台放。换个网络后会自动再试，没下成的歌也会接着下；重启过路由器就点「现在重试」。",
+                    "Songs come from the other sites meanwhile. On another network it is tried again by itself, also for the songs that failed; after restarting the router, press “Try now”."), color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            TextButton({ SecondSource.check { still -> Notices.show(if (still) tr("YouTube 还是不放行", "YouTube still refuses") else tr("YouTube 可以用了", "YouTube works again")) } }, enabled = !checking) {
+                Text(if (checking) tr("正在试…", "Trying…") else tr("现在重试", "Try now"))
+            }
+        }
+    }
+}
+
 @Composable
 internal fun TasksScreen(main: MainViewModel) {
     val items = DownloadQueue.items.collectAsState().value
@@ -44,6 +63,7 @@ internal fun TasksScreen(main: MainViewModel) {
             if (open > 0) TextButton({ main.cancelAll() }) { Text(tr("全部取消", "Cancel all")) }
             if (items.any { it.finished }) TextButton({ main.clearFinished() }) { Text(tr("清除已结束", "Clear finished")) }
         }
+        RefusedCard()
         if (items.isEmpty()) Hint(tr("没有下载任务", "No downloads"))
         val library = main.library.collectAsState().value.orEmpty()
         val files = remember(library) { library.associateBy { it.uri.toString() } }

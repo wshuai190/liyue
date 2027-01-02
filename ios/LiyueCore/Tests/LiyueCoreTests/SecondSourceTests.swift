@@ -84,7 +84,10 @@ final class SecondSourceTests: XCTestCase {
         XCTAssertTrue(UserDefaults.standard.bool(forKey: "refused@home"), "kept for the next start")
         await SecondSource.moved("mobile"); now = await refusing(); XCTAssertFalse(now)
         await SecondSource.moved("home"); now = await refusing(); XCTAssertTrue(now, "still known")
+        // The screens hear of it, and what had failed can go on.
+        let told = expectation(forNotification: YouTubeAccess.changed, object: nil) { $0.object as? Bool == false }
         await SecondSource.welcome(); now = await refusing(); XCTAssertFalse(now)
+        await fulfillment(of: [told], timeout: 2)
     }
 
     func testTheNameOfATopicChannelIsTheSingers() {

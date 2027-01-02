@@ -73,7 +73,7 @@ public enum Audio {
                 try await save(url); return
             }
         } catch is YouTubeSound.Refused {
-            await SecondSource.refused()
+            await SecondSource.refused(track.site == nil ? track.id : nil)
             if !refusing, try await elsewhere() { return }
             throw LiyueError(tr("YouTube 暂时不让当前网络播放，别处也没找到同一首。换个网络（比如手机流量）或换一条结果试试。",
                                 "YouTube is refusing this network for now, and the song was not found elsewhere. Try another network, such as mobile data, or another result."))

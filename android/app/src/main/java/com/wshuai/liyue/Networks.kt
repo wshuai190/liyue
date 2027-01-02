@@ -20,10 +20,17 @@ internal object Networks {
             manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 // The system tells what a network can do first and then its addresses.
                 private var mobile = false
+                /** The network whose addresses are still to come; the first one after the start is no change. */
+                private var fresh = false
+                private var first = true
+                override fun onAvailable(network: Network) { fresh = !first; first = false }
                 override fun onCapabilitiesChanged(network: Network, can: NetworkCapabilities) {
                     mobile = can.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
                 }
-                override fun onLinkPropertiesChanged(network: Network, link: LinkProperties) = SecondSource.moved(name(link, mobile))
+                override fun onLinkPropertiesChanged(network: Network, link: LinkProperties) {
+                    SecondSource.moved(name(link, mobile))
+                    if (fresh) { fresh = false; SecondSource.reconnected() }
+                }
             })
         }.onFailure { android.util.Log.w("Liyue", "Cannot follow the network", it) }
     }

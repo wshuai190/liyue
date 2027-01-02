@@ -12,6 +12,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
@@ -108,7 +109,37 @@ internal object SecondSource {
     fun rest(page: String) {
         if (com.wshuai.liyue.player.isYouTube(page) && refusing() && System.currentTimeMillis() - refusedAt < 2 * 60_000L) throw IOException(REMEMBERED)
     }
-    /** Called after a move to a network on which YouTube is not known to refuse. */
+    /** For the screens: whether YouTube refuses the network in use, and whether it is being asked about that now. */
+    val blocked = MutableStateFlow(false)
+    val checking = MutableStateFlow(false)
+    private fun tell() { blocked.value = refusing() }
+
+    @Volatile private var lastRefused: String? = null
+    /** Something that is always there, for when nothing was refused since the start: a film under a Creative Commons licence. */
+    private const val ALWAYS_THERE = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+    /** Replaced by tests: asks YouTube about a page and reports the answer with [welcome] or [refused]. Blocking. */
+    @Volatile internal var askYouTube: (String) -> Unit = com.wshuai.liyue.player.StreamResolver::ask
+
+    /** Asks YouTube once whether it still refuses this network; [done] gets the answer. */
+    fun check(done: (stillRefused: Boolean) -> Unit = {}) {
+        if (!checking.compareAndSet(false, true)) return
+        triedAt = System.currentTimeMillis()
+        kotlin.concurrent.thread(isDaemon = true) {
+            try { askYouTube(lastRefused ?: ALWAYS_THERE) } catch (e: Exception) { Log.i("SecondSource", "YouTube did not answer: ${e.message?.take(80)}") } finally { checking.value = false }
+            done(refusing())
+        }
+    }
+
+    @Volatile private var checkedAt = 0L
+    /** The connection is a new one: a router that was restarted often has another address, which is worth one question. */
+    fun reconnected() {
+        if (!refusing() || System.currentTimeMillis() - checkedAt < 60_000L) return
+        checkedAt = System.currentTimeMillis()
+        patience = FIRST_PAUSE
+        check()
+    }
+
+    /** Called when YouTube is not known to refuse any more, here or on the network that was moved to. */
     @Volatile var onMoved: () -> Unit = {}
 
     /** The network in use is [to]: what YouTube answered on another one says nothing about this one. */
@@ -122,6 +153,7 @@ internal object SecondSource {
             val old = notes().all.keys.filter { it.startsWith("refused@") && it != key() }
             if (old.size > 30) notes().edit().apply { old.forEach(::remove) }.apply()
         }
+        tell()
         if (!refusing()) onMoved()
     }
 
@@ -131,11 +163,18 @@ internal object SecondSource {
     fun refused(e: Throwable): Boolean = generateSequence(e) { it.cause }.take(6).any { YouTubeCookies.isBotCheck(it.message) }
         .also { if (it && generateSequence(e) { x -> x.cause }.take(6).none { x -> x.message == REMEMBERED }) {
             if (refusedAt > 0) patience = (patience * 2).coerceAtMost(LONGEST_PAUSE)
-            triedAt = System.currentTimeMillis(); refusedAt = triedAt; remember(true)
+            triedAt = System.currentTimeMillis(); refusedAt = triedAt; remember(true); tell()
         } }
 
     /** YouTube has answered: from now on it is asked first again. */
-    fun welcome() { refusedAt = 0; patience = FIRST_PAUSE; remember(false) }
+    fun welcome() {
+        val before = refusing()
+        refusedAt = 0; patience = FIRST_PAUSE; remember(false)
+        tell()
+        if (before) onMoved()
+    }
+    /** Keeps a page that was refused, to ask about it again. */
+    fun refusedPage(page: String) { lastRefused = page }
 
     /** True now and then, less often with each refusal: time to see whether YouTube still refuses. */
     fun timeToTry(): Boolean = (System.currentTimeMillis() - triedAt > patience).also { if (it) triedAt = System.currentTimeMillis() }

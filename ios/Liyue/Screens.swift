@@ -182,6 +182,27 @@ struct DiscoverView: View {
 
 // MARK: Tasks
 
+/// Shown while YouTube refuses the network in use: what that means, and what helps.
+private struct RefusedCard: View {
+    @State private var trying = false
+    @State private var still = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(tr("YouTube 暂时不放行当前网络", "YouTube refuses this network for now")).font(.subheadline.weight(.semibold))
+            Text(tr("歌会先从别的平台放。在控制中心换到蜂窝数据或别的 Wi-Fi、开关一次飞行模式，或重启路由器后，里乐会自动再试，没下成的歌也会接着下。",
+                    "Songs come from the other sites meanwhile. Once you switch to mobile data or another Wi-Fi in Control Centre, turn airplane mode on and off, or restart the router, Liyue tries again by itself and goes on with the songs that failed."))
+                .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Button(trying ? tr("正在试…", "Trying…") : tr("现在重试", "Try now")) {
+                    trying = true; still = false
+                    Task { still = await YouTubeAccess.check(); trying = false }
+                }.disabled(trying).font(.subheadline.weight(.semibold)).accessibilityIdentifier("youtube-retry")
+                if still { Text(tr("YouTube 还是不放行", "YouTube still refuses")).font(.caption).foregroundStyle(.secondary) }
+            }
+        }.padding(14).frame(maxWidth: .infinity, alignment: .leading).background(Color.card, in: RoundedRectangle(cornerRadius: 16))
+    }
+}
+
 struct TasksView: View {
     @EnvironmentObject private var downloads: Downloads
     @EnvironmentObject private var player: Player
@@ -189,6 +210,7 @@ struct TasksView: View {
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 10) {
+                if downloads.youTubeRefuses { RefusedCard() }
                 BulkCard { showBulk = true }
                 if downloads.items.isEmpty {
                     EmptyNote(icon: "arrow.down.circle", title: tr("还没有任务", "No tasks yet"), text: tr("在搜索结果里点下载，歌曲会保存到曲库", "Tap download in the search results to save songs to the library"))

@@ -155,6 +155,37 @@ class SourcesTest {
         }
     }
 
+    /** A router that was restarted, or the button: YouTube is asked once, and what had failed goes on by itself. */
+    @Test fun aNewConnectionIsWorthOneQuestion() {
+        assertNotNull(App.instance)
+        val finder = SecondSource.finder; val ask = SecondSource.askYouTube; val before = SecondSource.onMoved
+        fun settled() { val end = System.currentTimeMillis() + 5_000; while (SecondSource.checking.value && System.currentTimeMillis() < end) Thread.sleep(5) }
+        val asked = java.util.concurrent.atomic.AtomicInteger(); val again = java.util.concurrent.atomic.AtomicInteger()
+        try {
+            SecondSource.finder = null; SecondSource.moved("router"); SecondSource.welcome()
+            SecondSource.onMoved = { again.incrementAndGet() }
+            SecondSource.askYouTube = { asked.incrementAndGet(); SecondSource.refused(IOException("Sign in to confirm you're not a bot")) }
+            SecondSource.reconnected(); settled()
+            assertEquals("nothing to find out while it works", 0, asked.get())
+            SecondSource.refused(IOException("Sign in to confirm you're not a bot"))
+            assertTrue(SecondSource.blocked.value)
+            SecondSource.reconnected(); settled()
+            assertEquals(1, asked.get()); assertTrue(SecondSource.blocked.value)
+            SecondSource.reconnected(); settled()
+            assertEquals("a shaky connection does not ask each time", 1, asked.get())
+            SecondSource.askYouTube = { asked.incrementAndGet(); throw IOException("timed out") }
+            var still: Boolean? = null
+            SecondSource.check { still = it }; settled(); Thread.sleep(50)
+            assertEquals("no answer changes nothing", true, still); assertEquals(0, again.get())
+            SecondSource.askYouTube = { asked.incrementAndGet(); SecondSource.welcome() }
+            SecondSource.check { still = it }; settled(); Thread.sleep(50)
+            assertEquals(3, asked.get()); assertEquals(false, still); assertFalse(SecondSource.blocked.value)
+            assertEquals("the failed downloads go on", 1, again.get())
+        } finally {
+            SecondSource.onMoved = {}; SecondSource.askYouTube = ask; SecondSource.welcome(); SecondSource.onMoved = before; SecondSource.finder = finder
+        }
+    }
+
     @Test fun longDownloadsSlowDown() {
         var now = 1_000_000_000L
         val pace = Pace { now }
