@@ -234,6 +234,9 @@ enum RepeatMode: String { case off, all, one }
     }
     func previous() { if position > 4 || index == 0 { seek(0) } else { begin(index - 1) } }
 
+    /// The song before this one, also when this one has been playing for a while.
+    func previousSong() { if index == 0 { seek(0) } else { begin(index - 1) } }
+
     func seek(_ seconds: Double) {
         position = max(0, min(seconds, duration))
         av.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)

@@ -188,9 +188,11 @@ final class LiyueUITests: XCTestCase {
 
         app.buttons["play-all"].tap(); app.buttons["toggle"].tap()
         app.buttons["mini"].tap(); app.buttons["queue"].tap(); sleep(1)
-        XCTAssertEqual(app.cells.count, 2)
-        menu(app.cells.element(boundBy: 1), "Remove from queue"); shot("23-queue-menu")
-        app.buttons["Remove from queue"].tap(); sleep(1); XCTAssertEqual(app.cells.count, 1)
+        // The pages behind the player are made of cells as well.
+        let rows = app.collectionViews["songs-queued"].cells
+        XCTAssertEqual(rows.count, 2)
+        menu(rows.element(boundBy: 1), "Remove from queue"); shot("23-queue-menu")
+        app.buttons["Remove from queue"].tap(); sleep(1); XCTAssertEqual(rows.count, 1)
         app.buttons["close"].tap()
 
         menu(song, "Search for “里乐”"); app.buttons["Search for “里乐”"].tap()

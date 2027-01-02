@@ -94,7 +94,7 @@ struct PlayerView: View {
         withAnimation(.easeIn(duration: 0.16)) { moved = next ? -width : width }
         Task {
             try? await Task.sleep(nanoseconds: 170_000_000)
-            if next { player.next() } else { player.previous() }
+            if next { player.next() } else { player.previousSong() }
             moved = next ? width : -width
             withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { moved = 0 }
         }
@@ -133,7 +133,7 @@ struct PlayerView: View {
                     }.foregroundStyle(i == player.index ? Color.accent : .primary)
                 }.listRowBackground(Color.clear).songMenu(t, play: { player.jump(to: i) }, place: i, corner: 10)
             }.onMove(perform: player.move).onDelete(perform: player.remove)
-        }.listStyle(.plain).scrollContentBackground(.hidden).environment(\.editMode, .constant(.active))
+        }.listStyle(.plain).scrollContentBackground(.hidden).environment(\.editMode, .constant(.active)).accessibilityIdentifier("songs-queued")
     }
 }
 
