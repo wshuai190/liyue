@@ -86,6 +86,12 @@ class SourcesTest {
         assertEquals("Magnetic ILLIT 160", film(listOf(c("Magnetic ILLIT", 160, "ILLIT"))))
     }
 
+    /** YouTube puts "- Topic" behind a singer's name where it lists the songs of an album by itself. */
+    @Test fun theNameOfATopicChannelIsTheSingers() {
+        assertEquals("zidong wang 甲乙丙丁", SecondSource.searches(songNames("甲乙丙丁", "Zidong Wang - Topic"), "甲乙丙丁").first().lowercase())
+        assertEquals("周杰伦 晴天", SecondSource.searches(songNames("晴天", "周杰伦 - Topic"), "晴天").first())
+    }
+
     @Test fun aSingerWithTwoNamesIsKnownByEither() {
         fun c(title: String, seconds: Int, by: String = "someone") = SecondSource.Candidate(title, by, seconds, title)
         val title = "陳奕迅 Eason Chan《十年(國) [OT : 明年今日]》[Official MV]"

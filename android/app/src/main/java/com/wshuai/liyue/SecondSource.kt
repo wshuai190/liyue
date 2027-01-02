@@ -55,7 +55,7 @@ internal fun songNames(title: String, artist: String): SongNames {
         val song = spellings(parts[1]).filterNot { squash(it.replace(decoration, "")).isEmpty() }
         if (song.isNotEmpty()) return SongNames((spellings(parts[0]) + channel).distinct(), song)
     }
-    val (song, singer) = lyricQuery(title, artist)
+    val (song, singer) = lyricQuery(title, artist.replace(topic, ""))
     return SongNames((listOf(singer).filter { it.isNotBlank() } + channel).distinct(), spellings(song))
 }
 

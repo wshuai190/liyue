@@ -48,7 +48,7 @@ func songNames(_ title: String, _ artist: String) -> SongNames {
         let song = spellings(halves[1]).filter { !squash(decoration.replacing(in: $0, with: "")).isEmpty }
         if !song.isEmpty { return SongNames(singers: distinct(spellings(halves[0]) + channel), songs: song) }
     }
-    let (song, singer) = songAndSinger(title: title, artist: artist)
+    let (song, singer) = songAndSinger(title: title, artist: topic.replacing(in: artist, with: ""))
     return SongNames(singers: distinct([singer].filter { !$0.trimmed.isEmpty } + channel), songs: spellings(song))
 }
 

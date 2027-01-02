@@ -87,6 +87,11 @@ final class SecondSourceTests: XCTestCase {
         await SecondSource.welcome(); now = await refusing(); XCTAssertFalse(now)
     }
 
+    func testTheNameOfATopicChannelIsTheSingers() {
+        XCTAssertEqual(SecondSource.searches(songNames("甲乙丙丁", "Zidong Wang - Topic"), "甲乙丙丁").first?.lowercased(), "zidong wang 甲乙丙丁")
+        XCTAssertEqual(SecondSource.searches(songNames("晴天", "周杰伦 - Topic"), "晴天").first, "周杰伦 晴天")
+    }
+
     func testASingerWithTwoNamesIsKnownByEither() {
         let title = "陳奕迅 Eason Chan《十年(國) [OT : 明年今日]》[Official MV]"
         XCTAssertEqual(SecondSource.searches(songNames(title, "x"), title).first, "陳奕迅 十年")
