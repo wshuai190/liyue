@@ -25,6 +25,9 @@ private val services = listOf(
     Service("汽水音乐", "Qishui", "douyin.com", "https://music\\.douyin\\.com/qishui/share/track\\?track_id=\\d+"),
     Service("Apple Music", "Apple Music", "music.apple.com", "https://music\\.apple\\.com/\\S+[?&]i=\\d+\\S*"),
     Service("Deezer", "Deezer", "deezer.com", "https://www\\.deezer\\.com/track/\\d+"),
+    Service("TIDAL", "TIDAL", "tidal.com", "https://tidal\\.com/track/\\d+"),
+    Service("KKBOX", "KKBOX", "kkbox.com", "https://www\\.kkbox\\.com/\\w\\w/\\w\\w/song/[\\w-]+"),
+    Service("Melon", "Melon", "melon.com", "https://www\\.melon\\.com/song/detail\\.htm\\?songId=\\d+"),
     Service("Spotify", "Spotify", "spotify.com", "https://open\\.spotify\\.com/track/[A-Za-z0-9]{10,}"),
 )
 
@@ -265,6 +268,19 @@ internal object Catalogues {
             val title = page.substringAfter("<title>", "").substringBefore("</title>").trim('\u200e', ' ').replace("&amp;", "&").split(" - ").first()
             list(title, songs.distinctBy { it.url })
         },
+        // ---- TIDAL, from the player it offers for other people's pages
+        Regex("tidal\\.com/(?:browse/)?(track|album|playlist)/([\\w-]+)") to { m ->
+            val page = text("https://embed.tidal.com/${m.groupValues[1]}s/${m.groupValues[2]}", TIDAL)
+            val name = Regex("<h1 class=\"media-\\w+\" title=\"\\w+: ([^\"]*)\"").find(page)?.let { plain(it.groupValues[1]) }.orEmpty()
+            if (m.groupValues[1] == "track") one(named(name, tidalSingers(page), 0, "https://tidal.com/track/${m.groupValues[2]}", tidalPicture(page), null))
+            else list(name, tidal(page))
+        },
+        // ---- Charts of KKBOX (Taiwan) and Melon (Korea). Neither says how long a song is.
+        Regex("kma\\.kkbox\\.com/charts/\\S*?cate(?:gory)?=(\\d+)") to { m ->
+            val o = ask(web("https://kma.kkbox.com/charts/api/v1/daily", "category" to m.groupValues[1], "lang" to "tc", "limit" to "50", "terr" to "tw", "type" to "song"), "https://kma.kkbox.com/")
+            list(tr("KKBOX 日榜", "KKBOX daily chart"), o.optJSONObject("data")?.optJSONObject("charts")?.optJSONArray("song").objects().mapNotNull(::kkbox))
+        },
+        Regex("https?://www\\.melon\\.com/chart/\\S*") to { m -> list(tr("Melon 榜单", "Melon chart"), melon(text(m.value.replace("http://", "https://"), "https://www.melon.com/"))) },
         // ---- Deezer
         Regex("deezer\\.com/(?:\\w\\w/)?(track|album|playlist)/(\\d+)") to { m ->
             val o = ask("https://api.deezer.com/${m.groupValues[1]}/${m.groupValues[2]}", DEEZER)
@@ -279,11 +295,38 @@ internal object Catalogues {
     private const val MIGU = "https://music.migu.cn/"
     private const val QISHUI = "https://music.douyin.com/"
     private const val APPLE = "https://music.apple.com/"
+    private const val TIDAL = "https://tidal.com/"
     private const val DEEZER = "https://www.deezer.com/"
     private fun kuwoPage(id: String) = "https://www.kuwo.cn/play_detail/$id"
     private fun qishuiPage(id: String) = "https://music.douyin.com/qishui/share/track?track_id=$id"
 
     private fun one(t: Track) = t.takeIf { it.title.isNotBlank() && isNamed(it.url!!) }?.let { SearchResult(it.title, listOf(it)) }
+
+    private val mark = Regex("<[^>]*>")
+    private fun plain(html: String) = html.replace(mark, "").replace("&#39;", "'").replace("&#x27;", "'").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ").replace("&amp;", "&").trim()
+
+    private val tidalRow = Regex("<list-item[^>]*product-id=\"(\\d+)\"[^>]*product-type=\"track\".*?</list-item>", RegexOption.DOT_MATCHES_ALL)
+    private fun tidalSingers(page: String) = Regex("<a href=\"https://tidal\\.com/(?:browse/)?artist/\\d+\"[^>]*>(.*?)</a>").findAll(page.substringBefore("<list-item")).map { plain(it.groupValues[1]) }.distinct().toList()
+    private fun tidalPicture(page: String) = Regex("https://resources\\.tidal\\.com/images/[\\w/-]+/\\d+x\\d+\\.jpg").find(page)?.value?.replaceAfterLast('/', "320x320.jpg")
+    internal fun tidal(page: String): List<Track> {
+        fun part(row: String, name: String) = plain(Regex("slot=\"$name\"[^>]*>(.*?)</(?:span|time)>", RegexOption.DOT_MATCHES_ALL).find(row)?.groupValues?.get(1).orEmpty().replace("</a>", ", </a>")).trim(',', ' ')
+        // In an album only the album itself names its singer.
+        val singers = tidalSingers(page)
+        val picture = tidalPicture(page)
+        return tidalRow.findAll(page).mapNotNull { m ->
+            val title = part(m.value, "title").ifBlank { return@mapNotNull null }
+            named(title, part(m.value, "artist").split(", ").filter { it.isNotBlank() }.ifEmpty { singers }, part(m.value, "duration").split(':').fold(0) { sum, n -> sum * 60 + (n.toIntOrNull() ?: 0) }, "https://tidal.com/track/${m.groupValues[1]}", picture, null)
+        }.toList()
+    }
+    internal fun kkbox(o: JSONObject): Track? {
+        val page = o.str("song_url").substringBefore('?')
+        return if (!isNamed(page)) null else named(o.str("song_name").ifBlank { return null }, listOf(o.str("artist_name")), 0, page, secure(o.optJSONObject("cover_image")?.str("small")?.ifBlank { null } ?: o.optJSONObject("cover_image")?.str("normal")), o.str("album_name"))
+    }
+    private val melonRow = Regex("<tr[^>]*data-song-no=\"(\\d+)\".*?</tr>", RegexOption.DOT_MATCHES_ALL)
+    internal fun melon(page: String): List<Track> = melonRow.findAll(page).mapNotNull { m ->
+        fun part(rank: String) = plain(Regex("class=\"ellipsis rank$rank\">.*?<a [^>]*>(.*?)</a>", RegexOption.DOT_MATCHES_ALL).find(m.value)?.groupValues?.get(1).orEmpty())
+        named(part("01").ifBlank { return@mapNotNull null }, listOf(part("02")), 0, "https://www.melon.com/song/detail.htm?songId=${m.groupValues[1]}", Regex("https://cdnimg\\.melon\\.co\\.kr/[^\"?]+").find(m.value)?.value, part("03"))
+    }.distinctBy { it.url }.toList()
 
     /** The object that a page's script gives to [name]. */
     internal fun inside(page: String, name: String): JSONObject? {
@@ -340,6 +383,9 @@ internal fun publicLists(): List<Pair<String, String>> = listOf(
     tr("网易云飙升榜", "NetEase rising songs") to "https://music.163.com/playlist?id=19723756",
     tr("QQ 热歌榜", "QQ hot songs") to "https://y.qq.com/n/ryqq/toplist/26",
     tr("QQ 新歌榜", "QQ new songs") to "https://y.qq.com/n/ryqq/toplist/27",
+    tr("KKBOX 华语日榜", "KKBOX Mandarin") to "https://kma.kkbox.com/charts/daily/song?lang=tc&terr=tw&cate=297",
+    tr("Melon 韩国榜", "Melon top 100") to "https://www.melon.com/chart/index.htm",
+    tr("Spotify 全球榜", "Spotify global top 50") to "https://open.spotify.com/playlist/37i9dQZEVXbMDoHDwVN2tF",
     tr("酷狗 TOP500", "Kugou top 500") to "https://www.kugou.com/yy/rank/home/1-8888.html",
     tr("酷我热歌榜", "Kuwo hot songs") to "https://www.kuwo.cn/rankList/16",
 )

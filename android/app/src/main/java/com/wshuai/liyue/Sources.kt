@@ -27,7 +27,7 @@ object Sources {
         "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36"
 
     private val SPOTIFY_RE =
-        Regex("""(?:open\.spotify\.com/(?:intl-[\w-]+/)?|spotify:)(track|album|playlist)[/:]([A-Za-z0-9]+)""")
+        Regex("""(?:open\.spotify\.com/(?:intl-[\w-]+/)?|spotify:)(track|album|playlist|artist)[/:]([A-Za-z0-9]+)""")
     private val URL_RE = Regex("""https?://\S+""")
 
     private val http = Http.base.newBuilder()
@@ -292,7 +292,10 @@ object Sources {
                 source = Source.SPOTIFY,
             )
         }
-        return SearchResult("Spotify：$name", tracks, collection = name)
+        // The public page shows the first hundred songs, and of a singer the ten that are played most.
+        val title = if (kind == "artist") tr("$name · Spotify 上最热的 ${tracks.size} 首", "$name · the ${tracks.size} most played on Spotify")
+            else if (tracks.size == 100) tr("$name（Spotify 网页最多公开前 100 首）", "$name (Spotify's site shows no more than the first 100)") else name
+        return SearchResult(title, tracks, collection = name)
     }
 
     private fun cover(entity: JSONObject): String? {
