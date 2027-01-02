@@ -6,6 +6,7 @@ struct StatsView: View {
     @EnvironmentObject private var player: Player
     @EnvironmentObject private var library: Library
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.searchFor) private var searchFor
     @State private var period = StatsPeriod.week
     @State private var plays: [Play]?
     /// The former page stays until the next one is ready.
@@ -24,7 +25,9 @@ struct StatsView: View {
             .frame(maxWidth: .infinity).background(Color.base.ignoresSafeArea())
             .navigationTitle(tr("听歌回顾", "Listening stats")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done")) { dismiss() }.accessibilityIdentifier("done") } }
-        }.task(id: period) { await update() }
+        }
+        .songDialogs().environment(\.searchFor) { text in dismiss(); searchFor(text) }
+        .task(id: period) { await update() }
     }
 
     private func update() async {

@@ -55,8 +55,10 @@ struct RootView: View {
     @State private var query = ""
     @State private var showPlayer = false
     @State private var showSettings = false
+    @State private var mini = MiniPlace.saved
 
     var body: some View {
+        let hasSong = player.current != nil || player.loading != nil
         VStack(spacing: 0) {
             HStack {
                 Text(tab.title).font(.largeTitle.bold()).accessibilityIdentifier("screen")
@@ -70,7 +72,12 @@ struct RootView: View {
                 TasksView().tag(Tab.tasks)
                 LibraryView().tag(Tab.library)
             }.tabViewStyle(.page(indexDisplayMode: .never))
-            if player.current != nil || player.loading != nil { MiniPlayer { showPlayer = true } }
+                .overlay { if hasSong, mini.aside { Bubble(place: $mini) { showPlayer = true }.transition(.opacity) } }
+            if hasSong, !mini.aside {
+                MiniPlayer { showPlayer = true } aside: { right in
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { mini = MiniPlace(aside: true, right: right) }
+                }.transition(.opacity)
+            }
             tabBar
         }
         .background(Color.base.ignoresSafeArea())
@@ -80,6 +87,9 @@ struct RootView: View {
         .alert(tr("提示", "Notice"), isPresented: Binding(get: { notice != nil && !showPlayer }, set: { if !$0 { clearNotice() } })) {
             Button(tr("好", "OK")) {}
         } message: { Text(notice ?? "") }
+        .songDialogs()
+        .environment(\.searchFor) { text in showPlayer = false; query = text; tab = .search }
+        .onChange(of: mini) { $0.save() }
     }
 
     private var notice: String? { player.message ?? library.problem }

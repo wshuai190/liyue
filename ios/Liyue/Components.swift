@@ -54,18 +54,22 @@ struct EmptyNote: View {
     }
 }
 
-/// A song in a list: tap to play, button to save, menu for the rest.
-struct TrackRow<Extra: View>: View {
+/// A song in a list: tap to play, button to save; a long press or the dots show the rest.
+struct TrackRow: View {
     let track: Track
     var detail: String?
+    /// The playlist it is shown in.
+    var list: UUID?
     let play: () -> Void
-    @ViewBuilder var extra: Extra
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var player: Player
     @EnvironmentObject private var downloads: Downloads
+    @EnvironmentObject private var dialogs: SongDialogs
+    @Environment(\.searchFor) private var searchFor
 
     var body: some View {
         let isCurrent = player.current?.id == track.id
+        let menu = SongMenu(track, player: player, library: library, downloads: downloads, dialogs: dialogs, searchFor: searchFor, play: play, list: list)
         HStack(spacing: 12) {
             Button(action: play) {
                 HStack(spacing: 12) {
@@ -84,15 +88,11 @@ struct TrackRow<Extra: View>: View {
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityIdentifier("song-\(track.id)")
             status
-            Menu {
-                Button { player.playNext(track) } label: { Label(tr("下一首播放", "Play next"), systemImage: "text.insert") }
-                Button { player.append(track) } label: { Label(tr("加入队列", "Add to queue"), systemImage: "text.append") }
-                ShareLink(item: track.page) { Label(tr("分享链接", "Share link"), systemImage: "square.and.arrow.up") }
-                extra
-            } label: { Image(systemName: "ellipsis").frame(width: 32, height: 44).contentShape(Rectangle()) }
+            Menu { menu } label: { Image(systemName: "ellipsis").frame(width: 32, height: 44).contentShape(Rectangle()) }
                 .foregroundStyle(.secondary).accessibilityLabel(tr("更多", "More"))
         }
         .padding(10).background(Color.card, in: RoundedRectangle(cornerRadius: 16))
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 16)).contextMenu { menu }
     }
 
     @ViewBuilder private var status: some View {
@@ -109,39 +109,5 @@ struct TrackRow<Extra: View>: View {
                     .foregroundStyle(.accent).accessibilityLabel(tr("下载", "Download"))
             }
         }
-    }
-}
-extension TrackRow where Extra == EmptyView {
-    init(track: Track, detail: String? = nil, play: @escaping () -> Void) { self.init(track: track, detail: detail, play: play) { EmptyView() } }
-}
-
-struct MiniPlayer: View {
-    let open: () -> Void
-    @EnvironmentObject private var player: Player
-    var body: some View {
-        HStack(spacing: 12) {
-            Button(action: open) {
-                HStack(spacing: 12) {
-                    Artwork(url: player.current?.artwork, size: 42)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(player.current?.title ?? tr("正在找歌…", "Finding songs…")).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Text(player.loading.map { $0 > 0 ? tr("加载中 \(Int($0 * 100))%", "Loading \(Int($0 * 100))%") : tr("正在找音源…", "Finding the audio…") } ?? player.current?.artist ?? "")
-                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                }.contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityIdentifier("mini")
-            Button { player.toggle() } label: { Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.title3).frame(width: 40, height: 44) }
-                .accessibilityLabel(player.isPlaying ? tr("暂停", "Pause") : tr("播放", "Play")).accessibilityIdentifier("toggle")
-            Button { player.next() } label: { Image(systemName: "forward.end.fill").frame(width: 36, height: 44) }.accessibilityLabel(tr("下一首", "Next"))
-        }
-        .foregroundStyle(.primary).padding(.horizontal, 12).padding(.vertical, 6)
-        .overlay(alignment: .bottomLeading) {
-            GeometryReader { g in
-                Capsule().fill(Color.accent).frame(width: player.duration > 0 ? g.size.width * min(1, player.position / player.duration) : 0, height: 2)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-            }.padding(.horizontal, 20).allowsHitTesting(false)
-        }
-        .background(Color.card, in: RoundedRectangle(cornerRadius: 22)).padding(.horizontal, 16)
     }
 }

@@ -79,6 +79,7 @@ struct DiscoverView: View {
     let search: (String) -> Void
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var player: Player
+    @EnvironmentObject private var downloads: Downloads
     @State private var chart: [ChartSong] = []
     @State private var failed: String?
 
@@ -109,7 +110,7 @@ struct DiscoverView: View {
                             ForEach(Array(recent.enumerated()), id: \.element.id) { i, t in
                                 Button { player.play(recent, at: i) } label: {
                                     VStack(alignment: .leading, spacing: 6) { Artwork(url: t.artwork, size: 120); Text(t.title).font(.caption).lineLimit(2).frame(width: 120, alignment: .leading) }
-                                }.buttonStyle(.plain)
+                                }.buttonStyle(.plain).songMenu(t, play: { player.play(recent, at: i) })
                             }
                         }
                     }
@@ -126,7 +127,14 @@ struct DiscoverView: View {
                             VStack(alignment: .leading) { Text(c.name).font(.subheadline.weight(.semibold)).lineLimit(1); Text(c.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                             Spacer()
                         }.contentShape(Rectangle())
-                    }.buttonStyle(.plain)
+                    }.buttonStyle(.plain).contextMenu {
+                        // A chart only names its songs; what can be played is found by the search.
+                        Button { search(c.query) } label: { Label(tr("搜索这首歌", "Search for this song"), systemImage: "magnifyingglass") }
+                        Button { search(c.artist) } label: { Label(tr("搜索「\(c.artist)」", "Search for “\(c.artist)”"), systemImage: "music.mic") }
+                        if !downloads.bulkActive {
+                            Button { downloads.startBulk([c.query], each: 1) } label: { Label(tr("下载最匹配的一首", "Download the best match"), systemImage: "arrow.down.circle") }
+                        }
+                    }
                 }
             }.padding(.horizontal, 16).padding(.vertical, 8)
         }.task { if chart.isEmpty { await load() } }.refreshable { await load() }
@@ -142,6 +150,7 @@ struct DiscoverView: View {
 
 struct TasksView: View {
     @EnvironmentObject private var downloads: Downloads
+    @EnvironmentObject private var player: Player
     @State private var showBulk = false
     var body: some View {
         ScrollView {
@@ -174,6 +183,7 @@ struct TasksView: View {
                         }
                         Button { downloads.cancel(item.id) } label: { Image(systemName: "xmark").frame(width: 30, height: 40) }.foregroundStyle(.secondary).accessibilityLabel(tr("移除", "Remove"))
                     }.padding(10).background(Color.card, in: RoundedRectangle(cornerRadius: 16))
+                        .songMenu(item.track, play: { player.play([item.track]) }, task: item)
                 }
             }.padding(.horizontal, 16).padding(.vertical, 8)
         }.sheet(isPresented: $showBulk) { BulkView() }
@@ -185,15 +195,11 @@ struct TasksView: View {
 struct LibraryView: View {
     @EnvironmentObject private var library: Library
     @EnvironmentObject private var player: Player
+    @EnvironmentObject private var dialogs: SongDialogs
     @State private var filter = ""
     @State private var onlyFavourites = false
     @State private var group: String?
     @State private var list: UUID?
-    @State private var newList = false
-    @State private var newName = ""
-    @State private var pendingSong: String?
-    @State private var deleting: Song?
-    @State private var editing: Song?
     @State private var showStats = false
     @AppStorage("sort") private var order = SortOrder.added
 
@@ -222,7 +228,7 @@ struct LibraryView: View {
                             Chip(text: "♪ " + p.name, selected: list == p.id) { list = list == p.id ? nil : p.id }
                                 .contextMenu { Button(tr("删除歌单", "Delete playlist"), role: .destructive) { if list == p.id { list = nil }; library.deletePlaylist(p.id) } }
                         }
-                        Chip(text: tr("＋ 歌单", "+ Playlist")) { pendingSong = nil; newName = ""; newList = true }
+                        Chip(text: tr("＋ 歌单", "+ Playlist")) { dialogs.newPlaylist() }
                         ForEach(library.groups, id: \.self) { g in Chip(text: g, selected: group == g) { group = group == g ? nil : g } }
                     }.padding(1)
                 }
@@ -237,24 +243,11 @@ struct LibraryView: View {
                     }
                 }
                 ForEach(Array(songs.enumerated()), id: \.element.id) { i, s in
-                    TrackRow(track: s.track) { player.play(tracks, at: i) } extra: { menu(s) }
+                    TrackRow(track: s.track, list: list) { player.play(tracks, at: i) }
                 }
             }.padding(.horizontal, 16).padding(.vertical, 8)
         }
         .scrollDismissesKeyboard(.immediately)
-        .alert(tr("新建歌单", "New playlist"), isPresented: $newList) {
-            TextField(tr("名称", "Name"), text: $newName)
-            Button(tr("取消", "Cancel"), role: .cancel) {}
-            Button(tr("创建", "Create")) {
-                let name = newName.trimmingCharacters(in: .whitespaces)
-                library.createPlaylist(name.isEmpty ? tr("新歌单", "New playlist") : name, with: [pendingSong].compactMap { $0 })
-            }
-        }
-        .alert(tr("删除这首歌？", "Delete this song?"), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { s in
-            Button(tr("删除", "Delete"), role: .destructive) { library.delete([s.id]) }
-            Button(tr("取消", "Cancel"), role: .cancel) {}
-        } message: { Text($0.track.title + "\n" + tr("文件会从手机上永久删除。", "The file is permanently removed from this phone.")) }
-        .sheet(item: $editing) { EditView(song: $0) }
         .sheet(isPresented: $showStats) { StatsView() }
     }
 
@@ -266,16 +259,6 @@ struct LibraryView: View {
             Button { showStats = true } label: { Label(tr("听歌回顾", "Stats"), systemImage: "chart.bar.fill") }.accessibilityIdentifier("stats")
             Menu { Picker("", selection: $order) { ForEach(SortOrder.allCases) { Text($0.label).tag($0) } } } label: { Label(order.label, systemImage: "arrow.up.arrow.down") }
         }.font(.caption).lineLimit(1)
-    }
-
-    @ViewBuilder private func menu(_ s: Song) -> some View {
-        Menu {
-            ForEach(library.playlists) { p in Button(p.name) { library.add(s.id, to: p.id) } }
-            Button { pendingSong = s.id; newName = ""; newList = true } label: { Label(tr("新建歌单", "New playlist"), systemImage: "plus") }
-        } label: { Label(tr("加入歌单", "Add to playlist"), systemImage: "music.note.list") }
-        if let list { Button { library.remove(s.id, from: list) } label: { Label(tr("从歌单移除", "Remove from playlist"), systemImage: "minus.circle") } }
-        Button { editing = s } label: { Label(tr("编辑歌名", "Edit title"), systemImage: "pencil") }
-        Button(role: .destructive) { deleting = s } label: { Label(tr("删除", "Delete"), systemImage: "trash") }
     }
 }
 
