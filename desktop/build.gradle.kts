@@ -8,7 +8,7 @@ plugins {
     id("org.jetbrains.compose") version "1.10.3"
 }
 
-val appVersion = "1.2.2"
+val appVersion = "1.2.3"
 
 // ---- Code shared with the Android app: these files are compiled from its source folder as they are. ----
 val androidSources = "../android/app/src/main/java"
@@ -126,27 +126,27 @@ class Part(val url: String, val sha256: String, val zipped: Boolean, val target:
 
 val ytDlp = "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12"
 // Made by engine/ffmpeg/build.sh in this repository, with only the parts that the app uses.
-val ffmpeg = "https://github.com/wshuai190/liyue/releases/download/engine-2/ffmpeg"
+val ffmpeg = "https://github.com/wshuai190/liyue/releases/download/engine-3/ffmpeg"
 val quickJs = "https://github.com/quickjs-ng/quickjs/releases/download/v0.19.0"
 val engines = mapOf(
     "macos-arm64" to listOf(
         Part("$ytDlp/yt-dlp_macos.zip", "29148ce37b511c90c7df1972b0c42746b20eef22dfc307224a1364ca3b5e1991", true, "yt-dlp"),
-        Part("$ffmpeg-macos-arm64.zip", "d039eae0488a8ce8e6b54e51d452dded95b9f800ff2284af48e2346172caf7d1", true, "ffmpeg"),
+        Part("$ffmpeg-macos-arm64.zip", "57dca338f6228c0cfb63eb1809bf76d913e5477d2f46a877b34aa20ca39207d7", true, "ffmpeg"),
         Part("$quickJs/qjs-darwin-arm64", "7d5cb645b74e3c3f69b5b3b1c0467851d8d6e597c6edff12f60492a5af09e662", false, "qjs"),
     ),
     "macos-x64" to listOf(
         Part("$ytDlp/yt-dlp_macos.zip", "29148ce37b511c90c7df1972b0c42746b20eef22dfc307224a1364ca3b5e1991", true, "yt-dlp"),
-        Part("$ffmpeg-macos-x64.zip", "6cd5a384a64dca1e7f1bf7d8488ccc8a9321ec97687853e486c791f852981313", true, "ffmpeg"),
+        Part("$ffmpeg-macos-x64.zip", "28d045b82a569e6d09aca688ef178941eda4271c51acbad210c0987762ee9eb6", true, "ffmpeg"),
         Part("$quickJs/qjs-darwin-x86_64", "e1238931b00aa6957cd47d87708d01004c316be42e35bc973e54b519f75ea0a1", false, "qjs"),
     ),
     "windows-x64" to listOf(
         Part("$ytDlp/yt-dlp_win.zip", "838224680e56894d2873fad6441c29a6f52641d96f7ecfd03dd3c799be53a9d7", true, "yt-dlp"),
-        Part("$ffmpeg-windows-x64.zip", "c84cb1e681c16caef55052e06c755ad409abfe4fed55da46e3f0759c27fa72ea", true, "ffmpeg"),
+        Part("$ffmpeg-windows-x64.zip", "300b2861a88ab2b8f0c7cbe1bef3bdfc23fc690ef9e61562785158007091d3a1", true, "ffmpeg"),
         Part("$quickJs/qjs-windows-x86_64.exe", "b1315b129faab4fd7fa466946289f33446917476e86cbb5ad523124318e6628c", false, "qjs.exe"),
     ),
     "linux-x64" to listOf(
         Part("$ytDlp/yt-dlp_linux.zip", "37490532c844b62736f0625b355ef7af7f9006ffc7a7fcb51a4a0edd07294367", true, "yt-dlp"),
-        Part("$ffmpeg-linux-x64.zip", "c905992bb591da7d7374b1773966dabd55aa84a5ad183cdfcc775a1d6374679d", true, "ffmpeg"),
+        Part("$ffmpeg-linux-x64.zip", "51556e04e55efe1a0987de9837c2565c7dded2e4bb1921fbb3a10169ce854e65", true, "ffmpeg"),
         Part("$quickJs/qjs-linux-x86_64", "a3ccc5e977de30b9441a9100fa07479f2e307330d9df6cd62dec0ea7e14393cb", false, "qjs"),
     ),
 )

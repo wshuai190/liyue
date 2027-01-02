@@ -63,9 +63,7 @@ object Downloader {
             // Optional: bring every download to the same loudness, so sources stop differing in volume.
             val evenOut = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("normalize", false)
             var direct = false
-            fun fetch(source: String) {
-                if (DirectDownload.song(source, quality, evenOut, tmp, cancelled, onProgress) { FfmpegTool.run(ctx, it) } != null) { direct = true; return }
-                kotlinx.coroutines.runBlocking { App.instance.ready.await() }
+            fun run(source: String, cover: Boolean) {
                 val req = engineRequest(source)
                     .apply {
                         if (height != null) {
@@ -82,8 +80,7 @@ object Downloader {
                             .addOption("--audio-quality", "${quality.ifBlank { DEFAULT_QUALITY }}K")
                         if (evenOut) addOption("--postprocessor-args", MP3_LOUDNESS)
                     }
-                    .addOption("--embed-thumbnail")
-                    .addOption("--convert-thumbnails", "jpg")
+                    .apply { if (cover) addOption("--embed-thumbnail").addOption("--convert-thumbnails", "jpg") }
                     .addOption("--add-metadata")
                     .addOption("--no-playlist")
                     .addOption("--no-mtime")
@@ -108,6 +105,11 @@ object Downloader {
                             onProgress(progress.coerceAtMost(99f), tr("下载中 ${progress.toInt()}%", "Downloading ${progress.toInt()}%"))
                     }
                 } }
+            }
+            fun fetch(source: String) {
+                if (DirectDownload.song(source, quality, evenOut, tmp, cancelled, onProgress) { FfmpegTool.run(ctx, it) } != null) { direct = true; return }
+                kotlinx.coroutines.runBlocking { App.instance.ready.await() }
+                withCoverIfPossible(tmp) { run(source, it) }
             }
             try {
                 fetch(SecondSource.first(wanted, track) ?: wanted)

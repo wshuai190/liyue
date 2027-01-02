@@ -88,8 +88,8 @@ android {
 /** The FFmpeg that engine/ffmpeg/build.sh made, from a release of this repository. */
 val fetchFfmpeg by tasks.registering {
     val parts = mapOf(
-        "arm64-v8a" to ("ffmpeg-android-arm64.zip" to "b5f81287818aa7db29292b118c17dddc9c459398577015213d33bcaf69f2bc82"),
-        "x86_64" to ("ffmpeg-android-x64.zip" to "d78643e9b2851131c4cd8350f6c34f0f92333f833ca0487191b96bd1a4913c4d"),
+        "arm64-v8a" to ("ffmpeg-android-arm64.zip" to "2fbb5ef6e208ed757272d3bd9c798d227b3925d3a07bcf382566ba452759eb7f"),
+        "x86_64" to ("ffmpeg-android-x64.zip" to "be7e9d77d775e36071c7511790c11e2bbeebd2d0f1a94b9d204d6eedadec563e"),
     )
     val out = layout.buildDirectory.dir("ffmpeg").get().asFile
     val kept = rootProject.file(".gradle/ffmpeg")
@@ -101,7 +101,7 @@ val fetchFfmpeg by tasks.registering {
             val (name, sha) = part
             fun hash(f: File) = MessageDigest.getInstance("SHA-256").digest(f.readBytes()).joinToString("") { "%02x".format(it) }
             val zip = File(kept, sha.take(12) + "-" + name)
-            if (!zip.exists() || hash(zip) != sha) uri("https://github.com/wshuai190/liyue/releases/download/engine-2/$name").toURL().openStream().use { i -> zip.outputStream().use { i.copyTo(it) } }
+            if (!zip.exists() || hash(zip) != sha) uri("https://github.com/wshuai190/liyue/releases/download/engine-3/$name").toURL().openStream().use { i -> zip.outputStream().use { i.copyTo(it) } }
             check(hash(zip) == sha) { "Checksum of $name does not match" }
             copy { from(zipTree(zip)) { include("*.so") }; into(File(out, abi)) }
         }

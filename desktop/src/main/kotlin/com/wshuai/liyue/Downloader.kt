@@ -70,11 +70,19 @@ object Downloader {
     ): Boolean {
         if (DirectDownload.song(source, quality, evenOut(ctx), tmp, cancelled, onProgress, ::runFfmpeg) != null) return true
         kotlinx.coroutines.runBlocking { App.instance.ready.await() }
-        val request = engineRequest(source)
-            .addOption("--embed-thumbnail").addOption("--convert-thumbnails", "jpg").addOption("--add-metadata")
+        withCoverIfPossible(tmp) { run(ctx, source, height, quality, it, tmp, jobId, cancelled, onProgress) }
+        return false
+    }
+
+    private fun run(
+        ctx: Context, source: String, height: Int?, quality: String, cover: Boolean, tmp: File, jobId: Long,
+        cancelled: () -> Boolean, onProgress: (Float, String) -> Unit,
+    ) {
+        val request = engineRequest(source).addOption("--add-metadata")
             .addOption("--no-playlist").addOption("--no-mtime").addOption("--no-warnings")
             .addOption("--socket-timeout", "20").addOption("--retries", "3").addOption("--concurrent-fragments", "4")
             .addOption("-o", "${tmp.absolutePath}/audio.%(ext)s")
+        if (cover) request.addOption("--embed-thumbnail").addOption("--convert-thumbnails", "jpg")
         if (height != null) request.addOption("-f", videoFormat(height)).addOption("--merge-output-format", "mp4").addOption("--remux-video", "mp4")
         else if (fileKind(quality) == "m4a") request.addOption("-f", soundFormat(quality)).addOption("-x").addOption("--audio-format", "m4a")
         else {
@@ -92,7 +100,6 @@ object Downloader {
                 progress > 0f -> onProgress(progress.coerceAtMost(99f), tr("下载中 ${progress.toInt()}%", "Downloading ${progress.toInt()}%"))
             }
         }
-        return false
     }
 
     private fun evenOut(ctx: Context) = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE).getBoolean("normalize", false)
